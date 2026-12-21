@@ -5,7 +5,7 @@ body { display: block; overflow: hidden; }
 .slot { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .42s var(--spring); }
 .slot.in { grid-template-rows: 1fr; }
 .slot > div { min-height: 0; }
-.ban { position: relative; display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px 40px 12px 14px; min-height: 68px; border-radius: 20px; background: #2c2c2c; border: 1px solid var(--edge); box-shadow: 0 6px 16px rgba(0,0,0,.4); cursor: default; transform: translateY(-150px); opacity: 0; transition: transform .46s var(--spring), opacity .2s ease-out, background .15s; touch-action: none; }
+.ban { position: relative; display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px 40px 12px 14px; min-height: 68px; border-radius: 20px; background: #2c2c2c; border: 1.5px solid color-mix(in srgb, var(--c, #f7941d) 80%, transparent); box-shadow: 0 6px 16px rgba(0,0,0,.4), 0 0 18px color-mix(in srgb, var(--c, #f7941d) 28%, transparent); cursor: default; transform: translateY(-150px); opacity: 0; transition: transform .46s var(--spring), opacity .2s ease-out, background .15s; touch-action: none; }
 .slot.in .ban { transform: none; opacity: 1; }
 .slot.out { transition-duration: .26s; transition-timing-function: ease-in-out; }
 .slot.out .ban { transition: transform .24s ease-in, opacity .24s ease-in; }

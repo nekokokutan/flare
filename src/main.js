@@ -22,6 +22,7 @@ app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('in-process-gpu'); // sem placa de vídeo, o processo dela só ocuparia memória
 
 const dir = app.getPath('userData');
+const { colorOf, defaultColor, isColor } = require('./core/colors');
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
 const INTERVALS = [1, 2, 5, 10, 15, 30];
 const justUpdated = process.argv.includes('--updated'); // o instalador abriu depois de atualizar
@@ -52,8 +53,9 @@ function snapshot() {
   const { config, state, secrets } = store;
   const accounts = Object.fromEntries(Object.entries(secrets).filter(([k]) => networks[k]?.account).map(([k, v]) => [k, { label: v.label }]));
   for (const [k, s] of Object.entries(sites)) if (s.loggedIn) accounts[k] = { label: s.user || 'Minha conta' };
+  const nets = netInfo.map((n) => ({ ...n, color: colorOf(config, n.id), ownColor: colorOf(config, n.id) !== defaultColor(n.id) }));
   return {
-    version: app.getVersion(), update: update.file ? { version: update.info.version, busy: update.busy, skipped: config.skipVersion === update.info.version } : null, networks: netInfo, accounts,
+    version: app.getVersion(), update: update.file ? { version: update.info.version, busy: update.busy, skipped: config.skipVersion === update.info.version } : null, networks: nets, accounts,
     channels: config.channels.map(({ id, name, error, discord, webhookUrl }) => ({ id, name, error, hook: maskHook(webhookUrl), discord: { name: discord?.name || '', photo: preview(discord?.photo) } })),
     marks: config.marks,
     look: { name: config.discord.name, photo: preview(config.discord.photo) },
@@ -267,11 +269,12 @@ const actions = {
     if (INTERVALS.includes(p.intervalMinutes)) c.intervalMinutes = p.intervalMinutes;
     if (INTERVALS.includes(p.vgenMinutes)) c.vgenMinutes = p.vgenMinutes;
     if (typeof p.autoStart === 'boolean') { c.autoStart = p.autoStart; applyAutoStart(); }
+    if (p.color && networks[p.color.id]) { if (isColor(p.color.value) && p.color.value.toLowerCase() !== defaultColor(p.color.id)) c.colors[p.color.id] = p.color.value.toLowerCase(); else delete c.colors[p.color.id]; }
     if (typeof p.autoUpdate === 'boolean') { c.autoUpdate = p.autoUpdate; installQuiet(); }
     for (const k of ['on', 'flash', 'windows', 'game']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
     store.saveConfig(); engine.schedule(); changed();
   },
-  screenTest() { showNow({ title: 'Ana mandou uma mensagem', text: 'Oi! Vi seu trabalho e adorei. Ainda tem vaga?', network: 'x' }); },
+  screenTest() { showNow({ title: 'Ana mandou uma mensagem', text: 'Oi! Vi seu trabalho e adorei. Ainda tem vaga?', network: 'x', color: colorOf(store.config, 'x') }); },
   async updateCheck() { await checkUpdate({ manual: true }); return { found: !!update.file }; },
   updateInstall() { return installUpdate(); },
   // Pessoas e cargos guardados pelo nome: o ID só é pedido uma vez.
@@ -335,7 +338,7 @@ function showOnPc(x) {
 function showNow(x) {
   const c = store.config.screen;
   if (c.on) banner.show(x);
-  if (c.flash) banner.flash();
+  if (c.flash) banner.flash(x.color);
   if (c.windows && Notification.isSupported() && !process.env.AVISANTE_TEST) {
     const n = new Notification({ title: x.title, body: x.text || x.label || '', icon: ICON });
     toasts.add(n); if (toasts.size > 30) toasts.delete(toasts.values().next().value);

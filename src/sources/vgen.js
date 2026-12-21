@@ -93,7 +93,7 @@ function readChannels(body, st, now = Date.now()) {
 }
 
 module.exports = {
-  id: 'vgen', name: 'VGen', color: 0xffb000, icon: 'vgen', describe, readChatFrame, readChannels,
+  id: 'vgen', name: 'VGen', color: 0xb8ff26, icon: 'vgen', describe, readChatFrame, readChannels,
   requiresAccount: 'vgen', ownOnly: true,
   events: [
     { key: 'commission', label: 'Comissões e pedidos', sample: 'Exemplo de comissão', def: true },

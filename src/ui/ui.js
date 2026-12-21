@@ -114,11 +114,16 @@ const KICK_KEYS = 'https://kick.com/settings/developer';
 const WEBHOOK_HELP = 'https://support.discord.com/hc/pt-br/articles/228383668';
 
 // Nome e foto com que os avisos aparecem no Discord. channelId vazio = geral.
+// Uma cor por rede em uso: vale no Discord, no aviso da tela e no brilho.
+const colorCard = () => {
+  const used = S.networks.filter((n) => S.sources.some((x) => x.network === n.id));
+  return used.length ? `<h2>Cores</h2><div class="card" data-key="cores">${used.map((n) => `<div class="row" data-key="cor-${n.id}">${logo(n.id)}<div class="grow t">${esc(n.name)}</div>${n.ownColor ? `<button class="link" data-act="colorReset" data-id="${n.id}">Padrão</button>` : ''}<input type="color" data-chg="color" data-id="${n.id}" value="${n.color}" aria-label="Cor: ${esc(n.name)}"></div>`).join('')}</div>` : '';
+};
 const lookCard = (look, channelId, fallback = 'Nome da rede', inherit = '') => `<div class="card" data-key="look-${channelId}"><label class="row"><span class="grow t">Nome</span><input class="inline wide" data-chg="lookName" data-ch="${channelId}" maxlength="80" placeholder="${esc(fallback)}" value="${esc(look.name)}" autocomplete="off" spellcheck="false"></label><div class="row"><div class="grow t">Foto</div>${look.photo || inherit ? `<img class="face ${look.photo ? '' : 'inherit'}" src="${look.photo || inherit}" alt="Foto atual">` : ''}${look.photo ? `<button type="button" class="btn" data-act="photoClear" data-ch="${channelId}">Remover</button>` : ''}<button type="button" class="btn" data-act="photo" data-ch="${channelId}">Escolher…</button></div><div class="row dcrow">${dcPreview(look.name || (channelId && S.look.name) || 'YouTube', look.photo || inherit)}</div></div>`;
 // Prévia de como o aviso aparece no Discord (cores do próprio Discord, tema escuro).
 const DC_AVATAR = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#5865f2"/><path fill="#fff" d="M27.6 13.6a17 17 0 0 0-4.2-1.3l-.5 1a16 16 0 0 0-4.8 0l-.5-1a17 17 0 0 0-4.2 1.3c-2.7 4-3.4 7.8-3 11.6a17 17 0 0 0 5.1 2.6l1.1-1.8a11 11 0 0 1-1.7-.8l.4-.3a12 12 0 0 0 10.4 0l.4.3-1.7.8 1.1 1.8a17 17 0 0 0 5.1-2.6c.5-4.4-.8-8.2-3-11.6ZM16.7 22.9c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>');
 const hhmm = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-const dcPreview = (name, photo, avatar = '') => `<div class="dc" aria-label="Prévia no Discord">${avatar || `<img class="dc-av" src="${photo || DC_AVATAR}" alt="">`}<div class="dc-body"><div class="dc-head"><b class="dc-name">${esc(name)}</b><span class="dc-app">APP</span><span class="dc-time">Hoje às ${hhmm()}</span></div><div class="dc-embed"><div class="dc-title">Novo vídeo no canal</div><div class="dc-text">Assista agora.</div><div class="dc-foot">YouTube · Novo vídeo</div></div><span class="dc-btn">Ver mais <svg viewBox="0 0 12 12"><path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span></div></div>`;
+const dcPreview = (name, photo, avatar = '') => `<div class="dc" aria-label="Prévia no Discord">${avatar || `<img class="dc-av" src="${photo || DC_AVATAR}" alt="">`}<div class="dc-body"><div class="dc-head"><b class="dc-name">${esc(name)}</b><span class="dc-app">APP</span><span class="dc-time">Hoje às ${hhmm()}</span></div><div class="dc-embed" style="border-color:${net('youtube').color}"><div class="dc-title">Novo vídeo no canal</div><div class="dc-text">Assista agora.</div><div class="dc-foot">YouTube · Novo vídeo</div></div><span class="dc-btn">Ver mais <svg viewBox="0 0 12 12"><path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span></div></div>`;
 const empty = (icon, title, btn = '') => `<div class="empty"><div class="sym">${icon}</div><b>${title}</b>${btn}</div>`;
 const view = {
   avisos() {
@@ -167,6 +172,7 @@ const view = {
     <div class="row"><div class="grow t">Modo de jogo</div>${sw(s.screen.game !== false, 'screenSet', 'data-k="game"', 'Modo de jogo')}</div>
     ${s.screen.on || s.screen.flash || s.screen.windows ? '<div class="row" data-key="teste"><div class="grow t">Teste</div><button class="btn" data-act="screenTest">Mostrar</button></div>' : ''}</div>
     <h2>No Discord</h2>${lookCard(look, '')}
+    ${colorCard()}
     <h2>Conferir a cada</h2><div class="card"><div class="row"><div class="grow t">Redes e sites</div><select data-chg="interval" aria-label="Frequência das redes">${opts(mins, s.intervalMinutes)}</select></div>
     <div class="row"><div class="grow t">VGen</div><select data-chg="vgenInterval" aria-label="Frequência do VGen">${opts(mins, s.vgenMinutes)}</select></div></div>
     <h2>Sobre</h2><div class="card"><div class="row"><div class="grow t">Atualizar sozinho</div>${sw(s.autoUpdate, 'autoupdate', '', 'Atualizar sozinho')}</div><div class="row"><div class="grow t">Versão ${esc(S.version)}</div>${S.update ? '' : '<button class="btn" data-act="updateCheck">Procurar atualização</button>'}</div>${S.update ? `<div class="row" data-key="nova"><div class="grow t">Versão ${esc(S.update.version)} disponível</div><button class="btn main" data-act="updateInstall" ${S.update.busy ? 'disabled' : ''}>${S.update.busy ? 'Atualizando…' : 'Atualizar'}</button></div>` : ''}<div class="row"><div class="grow t">Pasta de dados</div><button class="btn" data-act="data">Abrir…</button></div></div>`;
@@ -383,6 +389,7 @@ const acts = {
   pause: (_d, el) => call('pause', { on: flip(el) }),
   screenSet: (d, el) => call('settings', { screen: { [d.k]: flip(el) } }),
   screenTest: () => call('screenTest'),
+  colorReset: (d) => call('settings', { color: { id: d.id, value: '' } }),
   autoupdate: (_d, el) => call('settings', { autoUpdate: flip(el) }),
   autostart: (_d, el) => call('settings', { autoStart: flip(el) }),
   ev(d) {
@@ -488,6 +495,7 @@ const changes = {
     return save(v);
   },
   pendKind(d, v) { sheet.pend[d.i].kind = v; },
+  color: (d, v) => call('settings', { color: { id: d.id, value: v } }),
   lookName: (d, v) => call('discordName', { channelId: d.ch, name: v }),
   interval: (_d, v) => call('settings', { intervalMinutes: +v }),
   vgenInterval: (_d, v) => call('settings', { vgenMinutes: +v }),

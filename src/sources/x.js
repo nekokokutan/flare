@@ -16,7 +16,7 @@ function toItem(n) {
   return { event, title: n.title || 'Nova notificação', text: n.text, url: n.url || 'https://x.com/notifications', avatar: n.avatar, id: n.key, key: 'x:' + n.key, when: n.when, quiet: n.quiet };
 }
 module.exports = {
-  id: 'x', name: 'X (Twitter)', color: 0x000000, icon: 'x', toItem,
+  id: 'x', name: 'X (Twitter)', color: 0xe7e9ea, icon: 'x', toItem,
   requiresAccount: 'x', ownOnly: true,
   site: { home: 'https://x.com/notifications', login: 'https://x.com/login', domain: 'x.com', cookie: 'auth_token', staleMinutes: 30 },
   events: [

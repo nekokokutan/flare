@@ -212,6 +212,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     ok(await bj(`document.querySelectorAll('.slot.in').length===1&&document.querySelector('.ban b').textContent==='Ana mandou uma mensagem'`), 'aviso desce no topo da tela');
     ok(!b.isFocusable() && b.getBounds().y === require('electron').screen.getPrimaryDisplay().workArea.y, 'no topo do monitor principal, sem roubar o teclado');
     ok(!!page('flash.html'), 'as bordas brilham');
+    ok(await bj(`getComputedStyle(document.querySelector('.ban')).getPropertyValue('--c').trim()==='#e7e9ea'`) && await page('flash.html').webContents.executeJavaScript(`getComputedStyle(document.documentElement).getPropertyValue('--c').trim()==='#e7e9ea'`), 'aviso e brilho na cor padrão da rede');
     for (let i = 0; i < 4; i++) await js(`call('screenTest')`);
     await sleep(600); ok(await bj(`document.querySelectorAll('.slot:not(.out)').length<=3&&document.body.scrollWidth<=innerWidth`), 'no máximo três de uma vez');
     for (let i = 0; i < 3; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(120); }
@@ -219,6 +220,12 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     await bj(`document.querySelector('.slot:not(.out) .x').click()`); await sleep(400);
     const t0 = Date.now(); while (Date.now() - t0 < 25000 && await bj(`document.querySelectorAll('.slot').length`)) await sleep(200);
     ok(await bj(`!document.querySelector('.slot')`), 'some sozinho');
+    // Cor de cada rede
+    ok(await js(`document.querySelector('[data-chg=color][data-id=youtube]').value==='#ff0000'&&!document.querySelector('[data-act=colorReset]')`), 'cada rede já vem com a sua cor');
+    await js(`(()=>{const i=document.querySelector('[data-chg=color][data-id=youtube]');i.value='#12ab34';i.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`document.querySelector('[data-act=colorReset][data-id=youtube]')`, 'cor trocada');
+    ok(await js(`getComputedStyle(document.querySelector('.dc-embed')).borderLeftColor==='rgb(18, 171, 52)'`), 'a prévia do Discord mostra a cor nova');
+    await js(`document.querySelector('[data-key=cores]').scrollIntoView({block:'center'})`); await shot('cores'); await shot('cores-estreito', 560, 480); win.setContentSize(940, 680);
+    await click('[data-act=colorReset][data-id=youtube]'); await until(`!document.querySelector('[data-act=colorReset]')&&document.querySelector('[data-chg=color][data-id=youtube]').value==='#ff0000'`, 'volta à cor padrão'); ok(true, 'Padrão volta à cor da rede');
     // Modo de jogo: espera a tela cheia acabar
     ok(await js(`document.querySelector('[data-act=screenSet][data-k=game]').getAttribute('aria-checked')==='true'`), 'modo de jogo vem ligado');
     global.__flareGame = true; for (let i = 1; i <= 2; i++) global.__flareShow({ title: 'Jogo ' + i, network: 'x' });

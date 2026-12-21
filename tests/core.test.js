@@ -287,3 +287,11 @@ test('modo de jogo: tela cheia conta; maximizada ou coberta por outra janela nã
   assert.equal(covers([{ r: { left: 800, top: 0, right: 1100, bottom: 60 }, caption: false }, full], m), true, 'enfeite pequeno por cima não atrapalha');
   assert.equal(covers([{ r: { left: 1920, top: 0, right: 3840, bottom: 1080 }, caption: false }], m), false, 'outro monitor');
 });
+test('cor por rede: padrão combina, a escolhida vale no Discord e no aviso da tela', async () => {
+  const { defaultColor } = require('../src/core/colors');
+  assert.equal(defaultColor('twitch'), '#9146ff'); assert.equal(new Set(Object.keys(nets).map(defaultColor)).size, Object.keys(nets).length, 'nenhuma rede repete cor');
+  const d = await discord(), t = setup(d, [], { network: 'youtube', target: { id: 'UC1', name: 'Canal' }, events: { video: ev('a') } });
+  t.engine.emit(t.src, { event: 'video', id: '1', title: 'a' }); t.store.config.colors.youtube = '#12ab34'; t.engine.emit(t.src, { event: 'video', id: '2', title: 'b' });
+  t.store.config.colors.youtube = '#000000'; t.engine.emit(t.src, { event: 'video', id: '3', title: 'c' });
+  await t.engine.queue.drainAll(); assert.deepEqual(d.got.map((g) => g.body.embeds[0].color), [0xff0000, 0x12ab34, 0x010101]); d.close();
+});

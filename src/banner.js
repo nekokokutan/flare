@@ -3,6 +3,7 @@
 const { BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('path');
 const W = 440, H = 340;
+const { FLARE } = require('./core/colors'), HEX = /^#[0-9a-f]{6}$/i;
 
 function createBanner({ icon, log, onOpen, hidden = false }) {
   let win = null, ready = null, seq = 0, bye = null;
@@ -30,23 +31,23 @@ function createBanner({ icon, log, onOpen, hidden = false }) {
   // Sem nada na tela, a janela some; um tempo depois, devolve a memória.
   ipcMain.on('banner-empty', (e) => { if (!from(e)) return; win.hide(); clearTimeout(bye); bye = setTimeout(() => { if (win && !win.isDestroyed()) win.destroy(); }, 60000); });
 
-  async function show({ title, text = '', label = '', network = '', avatar = '', url = '' }) {
+  async function show({ title, text = '', label = '', network = '', avatar = '', url = '', color = '' }) {
     try {
       await ensure();
       if (!win || win.isDestroyed()) return;
       const id = ++seq;
       urls.set(id, url);
       if (!hidden && !win.isVisible()) win.showInactive();
-      win.webContents.send('banner', { id, title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 300), label, network, link: /^https?:/.test(url || ''), avatar: /^https:/.test(avatar || '') ? avatar : '' });
+      win.webContents.send('banner', { id, title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 300), label, network, color: HEX.test(color) ? color : FLARE, link: /^https?:/.test(url || ''), avatar: /^https:/.test(avatar || '') ? avatar : '' });
     } catch (e) { log('Aviso na tela não abriu:', e.message); }
   }
   // Brilho nas bordas do monitor: dois pulsos suaves, bem abaixo do ritmo que faz mal a quem é sensível a luz.
   let glow = null;
-  function flash() {
+  function flash(color) {
     if (glow && !glow.isDestroyed()) return;
     const w = glow = new BrowserWindow({ ...base, ...screen.getPrimaryDisplay().bounds, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
     lock(w);
-    w.loadFile(path.join(__dirname, 'ui', 'flash.html')).then(() => { if (!w.isDestroyed() && !hidden) w.showInactive(); }).catch(() => {});
+    w.loadFile(path.join(__dirname, 'ui', 'flash.html')).then(() => w.webContents.insertCSS(`:root{--c:${HEX.test(color) ? color : FLARE}}`)).then(() => { if (!w.isDestroyed() && !hidden) w.showInactive(); }).catch(() => {});
     setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 2600);
   }
   return { show, flash, window: () => win };

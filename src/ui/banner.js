@@ -27,6 +27,7 @@ function add(x) {
   const slot = el('div', 'slot'), clip = el('div'), card = el('div', 'ban' + (x.link ? ' go' : '')), body = el('div', 'grow'), close = el('button', 'x');
   close.setAttribute('aria-label', 'Dispensar');
   close.innerHTML = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m1.500 1.500 7 7m0-7-7 7"/></svg>';
+  card.style.setProperty('--c', x.color);
   body.append(el('b', '', x.title));
   if (x.text || x.label) body.append(el('p', '', x.text || x.label));
   card.append(face(x), body, close); clip.append(card); slot.append(clip);

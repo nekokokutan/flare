@@ -1,5 +1,6 @@
 // Confere cada fonte, descobre o que é novo e manda pro canal certo.
 const { hideCodes } = require('./privacy');
+const { colorOf, toNumber } = require('./colors');
 const { createQueue, buildPayload } = require('./discord');
 const { newId } = require('./store');
 const networks = require('../sources');
@@ -27,10 +28,10 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     if (!def || !ev || !ev.channelId || (!test && (!ev.on || !source.enabled || config.paused))) return null;
     const full = { label: def.label, author: source.target.name, avatar: source.target.avatar, authorUrl: source.target.url, ...item };
     if (/^(dm|message|group|other)$/.test(item.event)) { full.text = hideCodes(full.text, full.title); full.title = hideCodes(full.title, full.text); }
-    onShow({ title: full.title, text: full.text, label: `${net.name} · ${def.label}`, network: source.network, avatar: full.avatar, url: full.url });
+    onShow({ title: full.title, text: full.text, label: `${net.name} · ${def.label}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url });
     return queue.push({
       id: newId(), at: Date.now(), channelId: ev.channelId, network: source.network, title: full.title, label: def.label, url: full.url, test,
-      payload: buildPayload(net, full, test ? '' : ev.mention),
+      payload: buildPayload({ ...net, color: toNumber(colorOf(config, source.network)) }, full, test ? '' : ev.mention),
     });
   }
 
@@ -43,9 +44,9 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     if (!channelId) return null;
     const title = test ? 'Teste do aviso de login' : `${net.name}: conta desconectada`;
     const text = test ? 'É aqui que o Flare vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Flare.`;
-    onShow({ title, text: text.split('\n')[0], network: test ? '' : network });
+    onShow({ title, text: text.split('\n')[0], network: test ? '' : network, color: colorOf(config, test ? '' : network) });
     return queue.push({ id: newId(), at: Date.now(), channelId, network: test ? null : network, title, label: 'Login', test,
-      payload: buildPayload(test ? { name: 'Flare', color: 0xf7941d } : net, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
+      payload: buildPayload(test ? { name: 'Flare', color: 0xf7941d } : { ...net, color: toNumber(colorOf(config, network)) }, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
   }
   function loginLost(network, key, reason) {
     const id = `${network}:${key}`, known = Object.keys(state.login);
