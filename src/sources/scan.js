@@ -8,9 +8,13 @@ function scanPage() {
   const LOGIN = /\/(login|signin|sign_in|i\/flow\/login|accounts\/login|ServiceLogin|v3\/signin)\b/i;
   const shown = (e) => e.getClientRects().length > 0;
   const chat = /^\/(messages|i\/chat|direct)(\/|$)/.test(location.pathname);
-  const pass = [...document.querySelectorAll('input[type=password]')].some(shown);
+  // O chat novo do X mora em "shadow roots": pedaços isolados da página, que a busca comum não enxerga. Aqui entra em cada um.
+  const roots = [document];
+  if (chat) for (let i = 0; i < roots.length && roots.length < 200; i++) for (const e of roots[i].querySelectorAll('*')) if (e.shadowRoot) roots.push(e.shadowRoot);
+  const deep = (q) => roots.flatMap((r) => [...r.querySelectorAll(q)]);
+  const pass = deep('input[type=password]').some(shown);
   // O chat novo do X pede um código próprio para abrir as mensagens. Isso não é "saiu da conta".
-  const locked = chat && !LOGIN.test(location.href) && (/\/pin(\/|$)/.test(location.pathname) || pass || [...document.querySelectorAll('input[inputmode=numeric],input[autocomplete=one-time-code]')].some(shown));
+  const locked = chat && !LOGIN.test(location.href) && (/\/pin(\/|$)/.test(location.pathname) || pass || deep('input[inputmode=numeric],input[autocomplete=one-time-code],input[pattern="[0-9]*"],[data-testid="pin-title"],[data-testid="pin-code-input-container"],[data-testid="pin-onboarding-title"]').some(shown));
   const loggedOut = LOGIN.test(location.href) || (pass && !locked);
   const TIME = /(\bhá\s+)?\b\d{1,3}\s?(s|seg|min|m|h|d|sem|w|mo|a|y)\b(\s+(atrás|ago))?|\b(agora|now|ontem|yesterday|just now)\b/gi;
   const chrome = (e) => e.closest('nav,header,footer,aside,[role=navigation],[role=banner],[role=dialog],[role=menu],[aria-hidden="true"]');
@@ -34,18 +38,35 @@ function scanPage() {
   if (chat) {
     const talk = (a) => { try { return (new URL(a.href).pathname.match(/^\/(?:messages|i\/chat|direct\/t)\/([\w:-]*\d[\w:-]*)\/?$/) || [])[1]; } catch { return null; } };
     const rows = new Map();
-    for (const a of document.querySelectorAll('a[href]')) {
+    for (const a of deep('a[href]')) {
       const id = talk(a);
       if (id && !rows.has(id) && !a.closest('nav,header')) rows.set(id, a.closest('[role=listitem],[role=row],li,[data-testid*="conversation" i]') || a);
     }
     if (rows.size) best = [...new Set(rows.values())];
+    else if (/(^|\.)x\.com$/.test(location.hostname)) best = null; // sem conversa na tela, uma lista qualquer não é mensagem
   } else {
     // Notificações marcadas como <article>: valem mesmo que sejam só uma ou duas.
     const arts = [...document.querySelectorAll('main article')].filter((a) => !a.parentElement.closest('article'));
     if (arts.length && location.pathname.startsWith('/notifications')) best = arts;
   }
   const linkScore = (h) => (/\d{5,}/.test(h) ? 2 : 0) + h.split('/').length / 10;
-  const items = (best || []).map((c) => {
+  // Chat novo do X: nome, hora, última mensagem e bolinha de não lida ficam sempre nos mesmos lugares da linha.
+  const DM = 'dm-conversation-item-';
+  const talks = chat ? deep(`[data-testid^="${DM}"],[data-testid="dm-message-requests-inbox-row"]`).filter(shown).map((c) => {
+    const id = c.getAttribute('data-testid'), ask = !id.startsWith(DM), a = c.matches('a[href]') ? c : c.querySelector('a[href*="/chat/"]');
+    const row = c.querySelector('[data-inbox-row]') || c, box = row.lastElementChild || row;
+    const line = (e) => ((e && e.innerText) || '').replace(/\s+/g, ' ').trim();
+    const [head, body] = box.children, img = c.querySelector('img');
+    const all = (c.innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    const title = line(head && (head.firstElementChild || head)) || all[0] || '';
+    return {
+      dm: true, ask, title: title.slice(0, 200), text: (line(body && (body.firstElementChild || body)) || '').slice(0, 600),
+      age: head && head.childElementCount > 1 ? line(head.lastElementChild) : '',
+      unread: !!c.querySelector('[data-inbox-row-dot="unread"],svg[data-icon="icon-circle-fill"]'), typing: !!c.querySelector('[data-testid="dm-typing-indicator"]'),
+      url: a ? a.href : 'https://x.com/i/chat/' + id.slice(DM.length).replace(/:/g, '-'), avatar: img && /^https:/.test(img.src) ? img.src : undefined,
+    };
+  }).filter((t) => t.title).map((t) => ({ ...t, key: `${t.url} ${t.text}` })) : [];
+  const items = talks.length ? talks : (best || []).map((c) => {
     const r = c.getBoundingClientRect();
     if (!r.height) return null;
     const t = c.querySelector('time');
@@ -80,9 +101,9 @@ function scanPage() {
   }
   // Só a estrutura (sem nomes, textos nem números de conta), para o registro ajudar quando o site mudar.
   const mask = (s) => s.replace(/[\w-]*\d[\w-]*/g, '#');
-  const shape = chat ? { at: mask(location.pathname), ids: [...new Set([...document.querySelectorAll('main [data-testid]')].map((e) => mask(e.getAttribute('data-testid'))))].slice(0, 25), links: [...new Set([...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href').split('?')[0]).filter((h) => /^\/(messages|i\/chat)/.test(h)).map(mask))].slice(0, 10) } : undefined;
+  const shape = chat ? { at: mask(location.pathname), partes: roots.length - 1, novas: talks.filter((t) => t.unread).length, ids: [...new Set(deep('[data-testid]').map((e) => e.getAttribute('data-testid').replace(/\d+/g, '#')).filter((s) => /^(dm-|pin-|conversation|message)/i.test(s)))].slice(0, 25), links: [...new Set(deep('a[href]').map((a) => a.getAttribute('href').split('?')[0]).filter((h) => /^\/(messages|i\/chat)/.test(h)).map(mask))].slice(0, 10) } : undefined;
   const title = +((document.title.match(/^\((\d+)\+?\)/) || [])[1] || 0);
-  return { shape, loggedOut, locked, items, badges, title, url: location.href, life: window.__avm || 0 };
+  return { shape, inbox: talks.length > 0 || deep('[data-testid="dm-inbox-panel"]').some(shown), loggedOut, locked, items, badges, title, url: location.href, life: window.__avm || 0 };
 }
 
 // Só o que é novo. Se quase tudo "virou novo" de uma vez, o site mudou o visual: marca sem avisar.
@@ -105,6 +126,26 @@ function directs(items, seen, prefix, memo) {
     title: `${n.title} mandou uma mensagem`, text: said(n).replace(/\s*·\s*\d+\s*\w+$/, '').slice(0, 300),
   }));
 }
+// "now", "2m", "3 h", "1 sem" em minutos. Data ou texto desconhecido: null.
+function ageOf(s) {
+  if (/^(now|agora)/i.test(s || '')) return 0;
+  const m = /^(?:há\s+)?(\d+)\s*(s|seg|min|m|h|d|sem|w)\b/i.exec(s || '');
+  return m ? m[1] * { s: 0, seg: 0, m: 1, min: 1, h: 60, d: 1440, sem: 10080, w: 10080 }[m[2].toLowerCase()] : null;
+}
+// Chat novo do X: a bolinha diz o que está sem ler. Avisa quando a conversa ganha a bolinha, muda de texto ou fica mais recente.
+function chats(items, memo) {
+  const first = !Object.keys(memo).length, out = [];
+  for (const i of items) {
+    if (i.typing) continue; // "digitando…" no lugar da mensagem
+    const was = memo[i.url], age = ageOf(i.age);
+    memo[i.url] = { t: i.text, u: i.unread, a: age };
+    if (first || !i.unread || MINE.test(i.text)) continue;
+    // Conversa que nunca apareceu: só é novidade se for recente (a lista antiga pode ir chegando aos poucos).
+    const isNew = was ? !was.u || was.t !== i.text || (age !== null && was.a !== null && age < was.a) : age === null ? !i.age : age <= 60;
+    if (isNew) out.push({ event: 'dm', id: `${i.url} ${Date.now()}`, key: `xdm:${i.key}:${Date.now()}`, avatar: i.avatar, url: i.url, title: i.ask ? 'Novo pedido de mensagem no X' : `${i.title} mandou uma mensagem`, text: i.text.slice(0, 300) });
+  }
+  return out;
+}
 // Tipo do aviso pelo texto, em português e inglês. O que não bate cai em "other".
 const classify = (text, rules) => (rules.find(([, re]) => re.test(text)) || ['other'])[0];
 // Números de "não lido": mensagens de um lado, o resto do outro.
@@ -113,4 +154,4 @@ function unread(r) {
   const all = r.badges.reduce((a, b) => a + b.n, 0);
   return { message: msg, other: Math.max(all - msg, r.title - msg, 0) };
 }
-module.exports = { directs, scanPage, pickNew, classify, unread };
+module.exports = { directs, chats, scanPage, pickNew, classify, unread };

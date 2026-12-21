@@ -219,7 +219,7 @@ const actions = {
     changed();
     recheck(network);
   },
-  siteOpen({ network, chat }) { return sites[network].open(chat && network === 'x' ? 'https://x.com/messages' : undefined); },
+  siteOpen({ network, chat }) { return chat && network === 'x' ? sites.x.askPin('https://x.com/messages') : sites[network].open(); },
   async siteStatus({ network }) {
     const loggedIn = await sites[network].status();
     if (loggedIn && authStuck(network)) { siteLogin(network); await recheck(network); }
@@ -305,6 +305,14 @@ const lastResult = () => { const a = store.state.activity[0]; return { status: a
 const recheck = (network) => Promise.all(store.config.sources.filter((s) => s.network === network && s.enabled).map((s) => engine.checkSource(s)));
 const authStuck = (network) => store.config.sources.some((s) => s.network === network && engine.status[s.id]?.kind === 'auth' && engine.status[s.id].ok === false);
 // Entrou pela janela do site: tira o erro velho na hora e confere de novo, sem esperar a próxima rodada.
+// O chat pediu o código: avisa que as DMs estão paradas, e depois que voltaram.
+let pinBalloon = null;
+function pinNotice(id, done) {
+  if (!Notification.isSupported() || process.env.AVISANTE_TEST) return;
+  pinBalloon = new Notification(done ? { title: 'Chat do X liberado', body: 'Os avisos de DM voltaram.', icon: ICON, silent: true } : { title: 'Avisos de DM parados', body: 'Digite o código do chat do X para eles voltarem.', icon: ICON, silent: true });
+  if (!done) pinBalloon.on('click', () => sites[id].askPin('https://x.com/messages'));
+  pinBalloon.show();
+}
 const loginWas = {};
 function siteLogin(id) {
   const now = sites[id].loggedIn, before = loginWas[id];
@@ -455,7 +463,7 @@ app.whenReady().then(() => {
   sites.vgen = vgen;
   for (const n of Object.values(networks)) {
     if (!n.site) continue;
-    sites[n.id] = createSite({ id: n.id, name: n.name.split(' ')[0], site: n.site, icon: ICON, log, onHint: () => recheck(n.id),
+    sites[n.id] = createSite({ id: n.id, name: n.name.split(' ')[0], site: n.site, icon: ICON, log, onHint: () => recheck(n.id), ghost: !!process.env.AVISANTE_TEST, onPin: (done) => pinNotice(n.id, done),
       onChange: () => siteLogin(n.id) });
     sites[n.id].status();
   }

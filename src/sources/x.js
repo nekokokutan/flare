@@ -1,7 +1,7 @@
 // X sem token: a pessoa entra na própria conta numa janela do app e a página de notificações fica aberta.
 // Para acompanhar outro perfil, basta ligar o sininho dele no X: as publicações viram notificação.
 const { SourceError } = require('../core/http');
-const { pickNew, classify, directs, unread } = require('./scan');
+const { pickNew, classify, directs, chats, unread } = require('./scan');
 
 let lastTrace = '';
 const INBOX = 'https://x.com/messages';
@@ -45,11 +45,18 @@ module.exports = {
       const after = count(page), last = ctx.data.dms;
       const more = typeof last === 'number' ? Math.max(0, before - last) + Math.max(0, after - before) : 0;
       ctx.data.dms = after;
-      const named = box ? directs(box.items, ctx.seen, 'xdm:', (ctx.data.talks ??= {})).map((d) => ({ ...d, url: d.url || INBOX })) : [];
+      const names = (b) => (b?.items[0]?.dm ? chats(b.items, (ctx.data.chats ??= {})) : b ? directs(b.items, ctx.seen, 'xdm:', (ctx.data.talks ??= {})) : []).map((d) => ({ ...d, url: d.url || INBOX }));
+      let named = names(box);
+      // Chegou entre uma leitura e outra: olha a lista mais uma vez, para dizer quem foi.
+      if (more && box?.items[0]?.dm && !named.length) named = names(await ctx.sites.x.read(INBOX, { list: true, maxAge: 1 }).catch(() => null));
       out.push(...named);
       // A lista não contou a novidade (chat trancado, pedido de mensagem, visual novo): o número de não lidas avisa assim mesmo.
       if (more && !named.some((d) => !d.quiet)) out.push({ event: 'dm', id: String(Date.now()), title: more === 1 ? 'Nova mensagem no X' : `${more} mensagens novas no X`, url: INBOX, when: Date.now() });
-      if (box?.locked) ctx.note?.({ text: 'O X pede o código do chat para mostrar quem mandou.', page: INBOX });
+      if (box?.locked) {
+        ctx.note?.({ text: 'Avisos de DM parados: falta o código do chat.', page: INBOX });
+        // Abre a tela do código sozinho, no máximo uma vez por dia. Depois disso, o botão "Abrir…" continua no app.
+        if (!(Date.now() - ctx.data.pinAt < 864e5)) { ctx.data.pinAt = Date.now(); ctx.sites.x.askPin?.(INBOX); }
+      } else if (box?.items.length) delete ctx.data.pinAt;
       const trace = JSON.stringify({ trancado: !!box?.locked, conversas: box?.items.length ?? -1, naoLidas: [before, after], ...box?.shape });
       if (trace !== lastTrace) { lastTrace = trace; ctx.log?.('X mensagens:', trace); }
       if (boxError && !rest.length) throw boxError;

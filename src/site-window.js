@@ -8,10 +8,12 @@ const { scanPage } = require('./sources/scan');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIN = 60000;
 
-function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.now }) {
+const PIN_TIP = 'Digite o código do chat. Sem ele, os avisos de DM ficam parados.';
+
+function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, log, now = Date.now, ghost = false }) {
   const fem = id === 'twitch', dname = (fem ? 'da ' : 'do ') + name, oname = (fem ? 'a ' : 'o ') + name; // "da Twitch", "do X"
   let win = null, quitting = false, hooked = false, timer = null, ticks = 0;
-  let loadedAt = 0, loadedReal = 0, loadStarted = 0, lastNet = 0, lastLife = 0, lastSig = null, frozenSince = 0, nextReload = 0, lastHint = 0, fails = 0, wanted = null;
+  let loadedAt = 0, loadedReal = 0, loadStarted = 0, lastNet = 0, lastLife = 0, lastSig = null, frozenSince = 0, nextReload = 0, lastHint = 0, fails = 0, wanted = null, pin = null;
   const self = { loggedIn: null, user: null, health: { ok: true } };
   const ses = () => session.fromPartition('persist:' + id);
   const alive = () => !!(win && !win.isDestroyed());
@@ -44,8 +46,10 @@ function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.no
     hook();
     win = new BrowserWindow({ width: 1000, height: 820, show: false, title: name, icon, autoHideMenuBar: true, webPreferences: { partition: 'persist:' + id, backgroundThrottling: false, contextIsolation: true, sandbox: true } });
     const wc = win.webContents;
+    wc.on('before-input-event', () => { if (pin) pin.at = now(); });
+    wc.on('dom-ready', () => { if (pin) tip(); });
     wc.setAudioMuted(true);
-    win.on('close', (e) => { if (quitting) return; e.preventDefault(); win.hide(); self.status().then(() => load(home() || wanted)); });
+    win.on('close', (e) => { if (quitting) return; e.preventDefault(); pin = null; win.hide(); self.status().then(() => load(home() || wanted)); });
     win.on('page-title-updated', (e) => e.preventDefault());
     wc.on('will-prevent-unload', (e) => e.preventDefault());
     wc.on('did-start-loading', () => { loadStarted = now(); });
@@ -69,7 +73,7 @@ function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.no
   function drop() {
     clearInterval(timer); timer = null;
     if (alive()) win.destroy();
-    win = null; loadedAt = 0; lastSig = null; frozenSince = 0;
+    win = null; loadedAt = 0; lastSig = null; frozenSince = 0; pin = null;
   }
   function load(url = wanted || home()) { if (alive() && url) { loadedAt = 0; lastSig = null; wanted = url; win.loadURL(url).catch(() => {}); } }
 
@@ -88,7 +92,7 @@ function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.no
   async function watch() {
     if (!alive()) return;
     // À mostra, a pessoa está usando: só confere o login a cada 2 s, para dizer "deu certo" sem ela clicar em nada.
-    if (win.isVisible()) { self.status(); return; }
+    if (win.isVisible()) { self.status(); return pin ? pinWatch() : undefined; }
     if (++ticks % 7) return; // escondida, o vigia passa a cada 14 s
     const t = now();
     if (frozenSince && t - frozenSince > 20000) return heal('a página travou');
@@ -112,6 +116,26 @@ function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.no
     }
   }
 
+  // Faixa no topo da página, feita só com CSS: não mexe em nada do site.
+  const tip = () => win.webContents.insertCSS(`html::before{content:"${PIN_TIP}";position:fixed;z-index:2147483647;top:0;left:0;right:0;padding:12px 16px;text-align:center;font:600 14px/20px "Segoe UI",sans-serif;color:#fff;background:#0a84ff}`).catch(() => {});
+  // Tela do código do chat: abre, espera a pessoa digitar e se fecha sozinha. Esquecida, some depois de 5 min para os outros avisos voltarem.
+  self.askPin = async (page) => {
+    if (self.visible()) return;
+    pin = { at: now() };
+    if (!alive()) ensure(page); else load(page);
+    if (ghost) win.setOpacity(0);
+    if (ghost) win.showInactive(); else { win.show(); win.focus(); }
+    onPin(false);
+  };
+  async function pinWatch() {
+    const p = pin, r = loadedAt ? await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null) : null;
+    if (!alive() || pin !== p) return;
+    const done = !!(r && !r.locked && !r.loggedOut && r.inbox);
+    if (!done && now() - p.at < 5 * MIN) return;
+    pin = null; win.hide(); load(home());
+    if (done) { onPin(true); onHint(); }
+  }
+
   // list: só serve com a lista na tela (os números do menu aparecem antes dela).
   // maxAge: se a página foi aberta há mais tempo que isso, recarrega antes de ler.
   self.read = async (url = home(), { list = false, maxAge = 0 } = {}) => {
@@ -121,13 +145,17 @@ function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.no
     ensure(url);
     if (win.isVisible()) throw new SourceError('network', `A janela ${dname} está aberta. Os avisos voltam quando você fechar.`);
     if (!fresh && (wanted !== url || (maxAge && loadedAt && Date.now() - loadedReal > maxAge))) load(url);
-    const end = Date.now() + 30000; // espera em tempo real (o relógio do vigia pode ser outro nos testes)
+    let last = '';
+    const end = Date.now() + (list ? 45000 : 30000); // espera em tempo real (o relógio do vigia pode ser outro nos testes)
     while (Date.now() < end) {
       const since = loadedAt ? Date.now() - loadedReal : 0;
       if (loadedAt && since > 2500) {
         const r = await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null);
         if (r && r.loggedOut) { setLogin(false); throw new SourceError('auth', `${fem ? "A" : "O"} ${name} pediu para entrar de novo. Abra em Contas.`); }
-        if (r && (r.items.length || r.locked || (!list && r.badges.length) || since > (list ? 20000 : 12000))) { if (r.items.length || r.badges.length) healthy(); return r; }
+        // Conversas: espera a lista parar de mudar, porque ela chega aos poucos.
+        const keys = r && r.items[0]?.dm ? r.items.map((i) => i.key).join('|') : '', calm = !keys || keys === last;
+        last = keys;
+        if (r && calm && (r.items.length || r.locked || (!list && r.badges.length) || since > (!list || r.inbox ? 12000 : r.shape ? 35000 : 20000))) { if (r.items.length || r.badges.length) healthy(); return r; }
       }
       await sleep(600);
       if (!alive()) break;

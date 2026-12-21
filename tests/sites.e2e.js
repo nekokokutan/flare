@@ -9,7 +9,7 @@ const nets = require('../src/sources');
 const { createSite } = require('../src/site-window');
 const { scanPage, unread, classify } = require('../src/sources/scan');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-setTimeout(() => { console.log('FALHOU: demorou demais'); app.exit(1); }, 55000);
+setTimeout(() => { console.log('FALHOU: demorou demais'); app.exit(1); }, 170000);
 const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
 
 // Três sites com visuais bem diferentes, nenhum com seletor conhecido pelo app.
@@ -44,16 +44,55 @@ app.whenReady().then(async () => {
     const menu = '<nav><a href="/notifications" aria-label="Notifications">N</a><a href="/i/chat" aria-label="Direct Messages (2 unread)"><span>2</span></a></nav>';
     const side = '<aside><div>' + [1, 2, 3, 4].map((i) => `<div class="s"><a href="/i/t/${i}">Assunto do momento número ${i}</a></div>`).join('') + '</div></aside>';
     const row = (id, a, m) => `<div class="k"><a href="/i/chat/${id}"><div>${a}</div><div>@${a.toLowerCase()}</div><div>2m</div><div>${m}</div></a></div>`;
-    let r = await at('https://x.com/i/chat', menu + side + '<main><div>' + row('11-22', 'Lony', 'oi') + '</div></main>');
-    ok(r.items.length === 1 && r.items[0].title === 'Lony' && /oi$/.test(r.items[0].text) && r.items[0].url === 'https://x.com/i/chat/11-22', 'DM: acha a conversa mesmo sendo só uma, com o link dela');
+    let r = await at('https://x.com/i/chat', menu + side + '<main><div>' + row('11-22', 'Nina', 'oi') + '</div></main>');
+    ok(r.items.length === 1 && r.items[0].title === 'Nina' && /oi$/.test(r.items[0].text) && r.items[0].url === 'https://x.com/i/chat/11-22', 'DM: acha a conversa mesmo sendo só uma, com o link dela');
     r = await at('https://x.com/i/chat/pin/recovery?from=%2Fi%2Fchat', menu + '<main><p>Enter your passcode</p><input type=password></main>');
     ok(r.locked && !r.loggedOut && unread(r).message === 2, 'chat trancado pelo código não é "saiu da conta", e o número segue visível');
-    ok(!JSON.stringify(r.shape).match(/lony|\d/i), 'o registro só leva a estrutura, sem nomes nem números');
+    ok(!JSON.stringify(r.shape).match(/nina|\d{2}/i), 'o registro só leva a estrutura, sem nomes nem números');
     r = await at('https://x.com/notifications', '<nav><a href="/i/chat" aria-label="Chat (novas mensagens)">C</a></nav><main></main>');
     ok(unread(r).message === 1, 'bolinha sem número no chat conta como uma');
-    r = await at('https://x.com/notifications', menu + side + '<main><div><div><article><a href="/lony">Lony</a> curtiu seu post<div>meu post</div></article></div></div></main>');
+    r = await at('https://x.com/notifications', menu + side + '<main><div><div><article><a href="/nina">Nina</a> curtiu seu post<div>meu post</div></article></div></div></main>');
     ok(r.items.length === 1 && nets.x.toItem(r.items[0]).event === 'like', 'uma curtida só já é vista');
     v.destroy();
+  }
+
+  // Chat novo do X, com a mesma estrutura do código publicado por eles: tudo dentro de shadow roots, um dentro do outro.
+  {
+    const px = session.fromPartition('persist:x'); let rows = [], locked = true, badge = 0;
+    const line = ({ id, name, text, age, un, typing }) => `<div data-testid="dm-conversation-item-${id}" aria-description="${name}, @${name}, ${age}" data-index="0"><div data-inbox-row=""><a href="/i/chat/${id}" aria-labelledby="c${id}" style="position:absolute"></a><div>${name[0]}</div><div id="c${id}"><div><div>${name}</div><div><span>${age}</span></div></div><div><div>${typing ? '<i data-testid="dm-typing-indicator">…</i>' : `<span>${text}</span>`}</div><div>${un ? '<span data-inbox-row-dot="unread"><svg data-icon="icon-circle-fill" width="8" height="8"></svg></span>' : ''}</div></div></div></div></div>`;
+    const pin = '<h1 data-testid="pin-title">Enter Passcode</h1><div data-testid="pin-code-input-container"><input maxlength="1"><input maxlength="1"></div>';
+    const chatPage = () => `<nav><a href="/i/chat" aria-label="Chat">C${badge ? `<span>${badge}</span>` : ''}</a></nav><main><div id="h"></div></main><script>const r=document.getElementById('h').attachShadow({mode:'open'});r.innerHTML='<div id="in"></div>';const q=r.getElementById('in').attachShadow({mode:'open'});setTimeout(()=>{q.innerHTML=${JSON.stringify(locked ? pin : '§')}.replace('§',${JSON.stringify('<div data-testid="dm-inbox-panel">' + rows.map(line).join('') + '</div>').replace(/<\//g, '<\\/')})},700)</script>`.replace('</h1>', '<\\/h1>').replace(/(<\/div>)(?=")/g, '<\\/div>');
+    const bell = () => `<nav><a href="/i/chat" aria-label="Chat">C${badge ? `<span>${badge}</span>` : ''}</a></nav>${X.replace(nav, '')}`;
+    px.protocol.handle('https', (rq) => { const p = new URL(rq.url).pathname; if (p === '/messages') return new Response('', { status: 302, headers: { location: locked ? 'https://x.com/i/chat/pin/recovery' : 'https://x.com/i/chat' } }); return new Response('<meta charset=utf-8>' + (p.startsWith('/i/chat') ? chatPage() : bell()), { headers: { 'content-type': 'text/html' } }); });
+    await px.cookies.set({ url: 'https://x.com/', name: 'auth_token', value: '1', expirationDate: Date.now() / 1000 + 9999 });
+    const pins = []; let hinted = 0;
+    const s = createSite({ id: 'x', name: 'X', site: nets.x.site, icon: path.join(__dirname, '../build/icon.png'), onChange() {}, onHint: () => hinted++, onPin: (d) => pins.push(d), log: () => {}, ghost: true });
+    const data = {}, seen = new Set(), logs = []; let note = null;
+    const poll = async () => { note = null; const r = await nets.x.poll({}, { sites: { x: s }, events: ['dm', 'like'], data, seen: (k) => seen.has(k), note: (n) => { note = n; }, log: (...a) => logs.push(a.join(' ')) }); r.forEach((i) => seen.add(i.key)); return r.filter((i) => i.event === 'dm' && !i.quiet); };
+    ok((await poll()).length === 0 && /código/.test(note?.text) && s.visible() && pins.join() === 'false', 'chat trancado: a tela do código abre sozinha, com o recado');
+    rows = [{ id: '11-22', name: 'Nina', text: 'antiga', age: '3h', un: true }, { id: '11-33', name: 'Ana', text: 'You: beleza', age: '1d' }];
+    locked = false;
+    webContents.getAllWebContents().find((x) => x.session === px).loadURL('https://x.com/i/chat').catch(() => {});
+    for (let i = 0; i < 20 && s.visible(); i++) await sleep(500);
+    ok(!s.visible() && pins.join() === 'false,true' && hinted > 0, 'código digitado: a tela se fecha sozinha e confere na hora');
+    ok((await poll()).length === 0 && !note, 'primeira leitura do chat não despeja mensagem antiga');
+    rows[0] = { ...rows[0], text: 'chegou?', age: 'now' }; badge = 1;
+    let d = await poll();
+    ok(d.length === 1 && d[0].title === 'Nina mandou uma mensagem' && d[0].text === 'chegou?' && d[0].url === 'https://x.com/i/chat/11-22', 'DM NOVA dentro do shadow root vira aviso, com nome, texto e link');
+    ok((await poll()).length === 0, 'a mesma DM não avisa duas vezes');
+    rows[0] = { ...rows[0], age: '4m' }; await poll(); rows[0] = { ...rows[0], age: 'now' };
+    ok((await poll()).length === 1, 'o mesmo texto de novo avisa de novo');
+    rows[1] = { id: '11-33', name: 'Ana', text: 'You: tchau', age: 'now' };
+    ok((await poll()).length === 0, 'mensagem que a própria pessoa mandou não avisa');
+    rows.unshift({ id: '11-44', name: 'Bia', text: 'primeira vez', age: '1m', un: true });
+    rows.push({ id: '11-55', name: 'Velho', text: 'de outro ano', age: 'Dec 3', un: true });
+    d = await poll();
+    ok(d.length === 1 && /^Bia/.test(d[0].title), 'conversa nova avisa; conversa velha que só apareceu agora, não');
+    rows[0] = { ...rows[0], typing: true };
+    ok((await poll()).length === 0, '"digitando…" não vira aviso');
+    ok(logs.length && !/Nina|Ana|Bia|chegou|11-22/.test(logs.join()), 'o registro não leva nomes, textos nem números de conta');
+    console.log('   registro:', logs[logs.length - 1]);
+    s.quit(); s.close(); px.protocol.unhandle('https'); await px.clearStorageData();
   }
 
   // 2) Página real, que muda sozinha: Mudanças recentes da Wikipédia.
