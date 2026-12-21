@@ -1,6 +1,6 @@
 <p align="center"><img src="media/icon.png" alt="" width="96"></p>
 
-<h1 align="center">Flare</h1>
+<h1 align="center">Flare <sup><sub>beta</sub></sup></h1>
 
 <h3 align="center">New commission? Someone went live? A DM? Flare tells you.</h3>
 
