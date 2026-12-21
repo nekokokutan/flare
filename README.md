@@ -1,29 +1,52 @@
-# Vigia
+<p align="center"><img src="media/icon.png" alt="" width="96"></p>
 
-**Alerts from all your networks, each one in its own Discord channel.** Vigia sits in the Windows tray and posts to Discord webhooks when something happens.
+<h1 align="center">Vigia</h1>
+
+<h3 align="center">Alerts from all your networks, each one in its own Discord channel.</h3>
+
+<p align="center">
+  New commission on VGen, a raid on Twitch, a DM on X: Vigia sees it and posts it to the right channel<br>
+  of your Discord server. It runs in the Windows tray, so you set it up once and forget about it.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="media/download.png" alt="Download Vigia" width="320"></a>
+</p>
+
+<p align="center"><a href="../../releases/latest">All downloads</a> · <a href="#run-from-source">Run from source</a> · <a href="LICENSE">MIT license</a></p>
+
+<br>
+
+<p align="center"><img src="media/highlights.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick and sites or blogs. Log in with a window, one channel per alert, ping who you want, see more right there, stays on your PC, free and open source." width="100%"></p>
+
+<p align="center"><img src="media/add.gif" alt="Add an alert in seconds" width="100%"></p>
+<p align="center"><img src="media/pages.gif" alt="Channels, activity and accounts" width="100%"></p>
+<p align="center"><img src="media/look.gif" alt="Your name on Discord" width="100%"></p>
+
+<p align="center"><sub>Recorded from the real app with sample data. The interface is in Portuguese for now.</sub></p>
+
+## ✦ What it watches
 
 | Network | What it watches |
 |---|---|
-| VGen | commissions, orders, messages and other notifications |
-| Twitch | going live, activity feed |
-| YouTube | new videos, lives, comments |
-| X | notifications and DMs |
-| Instagram | notifications and DMs |
+| VGen | commissions, orders, chat messages and other notifications |
+| Twitch | going live, follows, subs, bits, raids |
+| YouTube | new videos, Shorts, lives, comments on your channel |
+| X | DMs, replies and mentions, follows, likes and reposts |
+| Instagram | DMs, likes, comments and follows |
 | Bluesky | new posts |
 | Kick | going live |
 | Sites and blogs | new posts (RSS / Atom, Mastodon) |
 
-### How it works
+## ✦ Get started
 
-- **Log in with a window.** No tokens, no client IDs, no developer portals. You log in on the real site inside the app, and Vigia notices by itself.
-- **One webhook per alert.** Send commissions to one channel and lives to another. Custom webhook name and avatar, and you can ping someone.
-- **"See more" opens the exact place**, like the chat or the order the alert is about.
-- Your logins and webhooks stay on your PC, encrypted with Windows' own storage.
-- **Updates itself from this repo's Releases.** The installer is only run if its SHA-256 matches.
+1. Download and install Vigia from **[Releases](../../releases/latest)**.
+2. In Discord, open the channel you want the alerts in, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. In Vigia, paste it in **Canais** (Channels).
+3. In **Avisos** (Alerts), press **+**, paste a profile link or pick a network, and choose what to watch. If a network needs your login, Vigia opens the real site in a window for you.
 
-> The interface is in Portuguese for now.
+That's it. Vigia starts with Windows and checks in the background. It updates itself from this repo's Releases, and only runs an installer whose SHA-256 matches.
 
-### Run from source
+## ✦ Run from source
 
 Needs [Node.js](https://nodejs.org) 20+.
 
@@ -34,10 +57,12 @@ npm test         # unit tests
 npm run dist     # build the Windows installer into dist/
 ```
 
-### Heads up
+## ✦ Heads up
 
 Some networks are read through your own logged-in session, the same way your browser sees them. Sites change, so a network can break until it's updated. Use it with your own accounts and at your own risk.
 
-### License
+Your logins and webhooks stay on your PC, encrypted with Windows' own storage.
+
+## ✦ License
 
 [MIT](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan) · 7ZONE.
