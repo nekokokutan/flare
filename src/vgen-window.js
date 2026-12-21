@@ -8,8 +8,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log }) {
   let win = null, clientId = null, quitting = false, cookiesReady = false;
-  const self = { loggedIn: null };
-  const setLogin = (v) => { if (self.loggedIn !== v) { self.loggedIn = v; onChange(); } };
+  const self = { loggedIn: store.state.vgen.loggedIn ?? (store.state.vgen.initialized ? true : null) };
+  const setLogin = (v) => { if (self.loggedIn !== v) { self.loggedIn = v; store.state.vgen.loggedIn = v; store.saveState(); onChange(); } }; // lembrado: a página só abre na hora de conferir
 
   // O login do VGen vem num cookie "de sessão", que o Electron joga fora ao fechar o app.
   // Damos 30 dias de validade a ele, como o navegador faz em "continuar de onde parei".

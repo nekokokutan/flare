@@ -57,6 +57,17 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await until(`document.querySelector('.empty')`, 'tela vazia');
   await shot('vazio');
   ok(await js(`matchMedia('(prefers-color-scheme: dark)').matches`), 'escuro mesmo com o Windows claro');
+  // Estado de fábrica, sem nenhum aviso: tudo do aviso na tela já está à vista
+  await click('[data-page=naTela]'); await sleep(400);
+  ok(await js(`!S.settings.screen.on&&!!document.querySelector('.mini')&&document.querySelectorAll('.spot').length===9*S.settings.displays.length&&['[data-chg=scale]','[data-chg=stay]','[data-k=flash]','[data-k=windows]','[data-k=game]','.demo'].every(q=>document.querySelector(q))&&document.querySelectorAll('[data-chg=color]').length===S.networks.length`), 'de fábrica, desligado: monitor, posição, tamanho, duração e todas as cores à vista');
+  await shot('natela-fabrica'); await shot('natela-estreito', 560, 480); await shot('natela-largo', 1600, 900); win.setContentSize(940, 680);
+  await click('.spot.center'); await until(`S.settings.screen.on&&S.settings.screen.pos==='center'&&document.querySelector('.mini.center')`, 'liga ao escolher o lugar'); ok(true, 'clicar num lugar já liga o aviso na tela');
+  await sleep(900); { const b = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('banner.html')); const a = require('electron').screen.getPrimaryDisplay().workArea, r = b.getBounds();
+    ok(Math.abs(r.y + r.height / 2 - (a.y + a.height / 2)) <= 1 && Math.abs(r.x + r.width / 2 - (a.x + a.width / 2)) <= 1, 'no meio da tela, bem no centro');
+    for (let i = 0; i < 8; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(100); } fs.writeFileSync(path.join(out, '94-meio.png'), (await b.webContents.capturePage(undefined, { stayHidden: true })).toPNG());
+    ok(await b.webContents.executeJavaScript(`(()=>{const r=document.querySelector('.slot.in .ban').getBoundingClientRect();return Math.abs(r.top+r.height/2-innerHeight/2)<3})()`), 'o aviso fica centralizado'); b.destroy(); }
+  await shot('natela-meio');
+  await js(`call('settings',{screen:{pos:'top',on:false}})`); await sleep(200); await js(`call('settings',{screen:{on:false}})`); await until('!S.settings.screen.on', 'volta ao de fábrica'); await click('[data-page=avisos]'); await until(`document.querySelector('.empty')`, 'vazio');
   await click('[data-act=add]'); await until(`document.querySelector('.grid')`, 'redes');
   await shot('redes');
   // Primeiro uso: escolhe o YouTube sem ter canal nenhum
@@ -83,6 +94,8 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await type('[name=url]', base + '/videos'); await type('[name=name]', 'vídeos'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta aos tipos');
   ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='true'&&document.querySelector('[data-chg=dcChannel]').selectedOptions[0].textContent==='vídeos'`), 'canal criado já vem ligado e escolhido');
   ok(await js(`document.querySelectorAll('#sheet select').length===1`), 'um canal só para o aviso inteiro'); await shot('editar-dois-lugares');
+  // Ajustar monitor, posição e tamanho sem sair do aviso
+  await click('[data-act=screenPage]'); await until(`document.querySelector('#sheet .mini')`, 'ajustar'); await shot('ajustar-no-aviso'); await shot('ajustar-no-aviso-estreito', 560, 480); win.setContentSize(940, 680); await click('#sheet .spot.bottom'); await until(`S.settings.screen.pos==='bottom'&&document.querySelector('#sheet .mini.bottom')`, 'muda ali'); await click('.sf .main'); await until(`document.querySelector('[data-chg=dcChannel]')`, 'volta ao aviso'); ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='true'`), 'ajustar a tela e voltar não perde nada do aviso'); await js(`call('settings',{screen:{pos:'top'}})`);
   // Um canal para cada tipo
   await click('[data-act=split]'); await until(`document.querySelector('[data-chg=evChannel][data-ev=short]')`, 'separado');
   await choose('[data-chg=evChannel][data-ev=short]', 'Novo canal…'); await until(`document.querySelector('[name=url]')`, 'segundo canal');
@@ -129,7 +142,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await click('[data-act=account][data-id=x]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'entrar no X'); await shot('conta-x');
   ok(await js(`document.querySelector('.sf .err').textContent===''`), 'nada de "false" no rodapé');
   await require('electron').session.fromPartition('persist:x').cookies.set({ url: 'https://x.com/', name: 'auth_token', value: '1', expirationDate: Date.now() / 1000 + 600 });
-  await js(`call('siteStatus',{network:'x'})`); await until(`S.accounts.x&&document.querySelector('[data-act=disconnect]')`, 'login visto'); await shot('x-conectado');
+  await js(`call('siteStatus',{network:'x'})`); await until(`S.accounts.x&&document.querySelector('[data-act=wherePc]')`, 'login visto'); ok(true, 'conectou em Contas: já segue para criar o aviso'); await click('[data-act=back]'); await click('[data-act=close]'); await sleep(300); await click('[data-act=account][data-id=x]'); await until(`document.querySelector('[data-act=disconnect]')`, 'conta'); await shot('x-conectado');
   ok(await js(`document.querySelector('.sf .err').textContent===''`), 'logado: some o "desconectou" e mostra Conectado');
   await click('[data-act=disconnect]'); await click('#alert [value=y]'); await until('!S.accounts.x', 'desconecta');
   await click('[data-act=close]'); await sleep(250);
@@ -139,7 +152,9 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     for (let i = 0; i < 60 && !xwin(); i++) await sleep(50); ok(xwin(), 'abre a janela do X');
     await require('electron').session.fromPartition('persist:x').cookies.set({ url: 'https://x.com/', name: 'auth_token', value: '1', expirationDate: Date.now() / 1000 + 600 });
     await until(`document.querySelector('[data-act=wherePc]')&&S.accounts.x`, 'segue para o aviso', 8000); for (let i = 0; i < 60 && xwin(); i++) await sleep(50);
-    ok(!xwin(), 'entrou: a janela fecha sozinha e o aviso já está pronto para salvar'); await shot('x-novo'); await click('[data-act=back]'); await click('[data-act=close]'); await js(`call('accountDisconnect',{network:'x'})`); await until('!S.accounts.x', 'sai'); await sleep(300); }
+    ok(!xwin(), 'entrou: a janela fecha sozinha e o aviso já está pronto para salvar'); await shot('x-novo'); await click('[data-act=back]'); await click('[data-act=close]'); await sleep(300);
+    ok(await js(`!!document.querySelector('[data-key=livre-x] [data-act=pick]')`), 'X conectado sem aviso: a lista oferece criar'); await shot('x-sem-aviso'); await click('[data-page=contas]'); await sleep(200); await shot('contas-sem-aviso'); await click('[data-key=x] [data-act=pick]'); await until(`document.querySelector('[data-act=wherePc]')`, 'criar aviso'); ok(true, 'Criar aviso em Contas vai direto para o aviso do X'); await click('[data-act=back]'); await click('[data-act=close]'); await sleep(300);
+    await js(`call('accountDisconnect',{network:'x'})`); await until('!S.accounts.x', 'sai'); await sleep(300); }
   await click('[data-page=ajustes]'); await shot('ajustes');
   await click('[data-act=pause]'); await until('S.paused', 'pausa'); await click('[data-page=avisos]'); await shot('pausado');
   await click('[data-act=resume]'); await until('!S.paused', 'retoma');
@@ -214,10 +229,9 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   ok(await js(`!JSON.stringify(S.sources).includes('223456789012345678')`), 'remover a pessoa tira de todos os avisos');
   // Aviso no topo da tela
   {
-    await click('[data-page=ajustes]'); await sleep(300);
-    await click('[data-act=screenSet][data-k=on]'); await until(`!document.querySelector('[data-act=screenTest]')&&!document.querySelector('[data-k=game]')`, 'tudo desligado'); ok(true, 'sem avisos no PC, some o que não serve');
+    await click('[data-page=naTela]'); await sleep(300); await click('[data-act=screenSet][data-k=on]'); await until(`!S.settings.screen.on`, 'desliga');
     for (const k of ['on', 'flash', 'windows']) { await click(`[data-act=screenSet][data-k=${k}]`); await until(`S.settings.screen.${k}`, k); }
-    await sleep(300); await js(`document.querySelector('[data-key=pc]').scrollIntoView({block:'center'})`); await shot('no-pc'); await shot('no-pc-estreito', 560, 480); win.setContentSize(940, 680);
+    await sleep(300); await shot('no-pc'); await shot('no-pc-estreito', 560, 480); win.setContentSize(940, 680);
     const page = (f) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(f));
     await click('[data-act=screenTest]'); for (let i = 0; i < 60 && !page('banner.html'); i++) await sleep(50);
     const b = page('banner.html'); if (b.webContents.isLoading()) await new Promise((r) => b.webContents.once('did-finish-load', r));
@@ -247,7 +261,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
       for (let i = 0; i < 3; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(120); }
       fs.writeFileSync(path.join(process.argv.at(-1), '93-embaixo.png'), (await b.webContents.capturePage(undefined, { stayHidden: true })).toPNG());
       await js(`(()=>{const i=document.querySelector('[data-chg=stay]');i.value='0';i.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.screen.stay===0`, 'duração');
-      await js(`document.querySelector('[data-key=pc]').scrollIntoView({block:'start'})`); await shot('mapa'); await shot('mapa-estreito', 560, 480); win.setContentSize(940, 680);
+      await shot('mapa'); await shot('mapa-estreito', 560, 480); win.setContentSize(940, 680);
       await sleep(7500); ok(await bj(`document.querySelectorAll('.slot:not(.out)').length>=1`), 'até eu fechar: não some sozinho');
       await bj(`document.querySelectorAll('.slot .x').forEach((x)=>x.click())`); await sleep(500);
       if (n > 1) { await click('[data-act=follow]'); await until(`S.settings.screen.monitor==='cursor'&&document.querySelectorAll('.mon').length===1`, 'segue'); ok(true, 'no monitor em uso: um desenho só'); await click('[data-act=follow]'); await until(`S.settings.screen.monitor===''`, 'volta'); }
@@ -256,9 +270,9 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
       await js(`(()=>{S.settings.displays=[{id:'2',main:false,x:-1080,y:-400,width:1080,height:1920},{id:'1',main:true,x:0,y:0,width:2560,height:1440},{id:'3',main:false,x:2560,y:200,width:1920,height:1080}];repaint()})()`); await sleep(200); await shot('mapa-tres', 560, 480); win.setContentSize(940, 680);
       await bj(`document.querySelectorAll('.slot .x').forEach((x)=>x.click())`); await js(`call('settings',{})`); await sleep(900); }
     // Cor de cada rede
-    ok(await js(`document.querySelector('[data-chg=color][data-id=youtube]').value==='#ff0000'&&!document.querySelector('[data-act=colorReset]')`), 'cada rede já vem com a sua cor');
-    await js(`(()=>{const i=document.querySelector('[data-chg=color][data-id=youtube]');i.value='#12ab34';i.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`document.querySelector('[data-act=colorReset][data-id=youtube]')`, 'cor trocada');
-    ok(await js(`getComputedStyle(document.querySelector('.dc-embed')).borderLeftColor==='rgb(18, 171, 52)'`), 'a prévia do Discord mostra a cor nova');
+    await js(`document.querySelector('#main').scrollTop=0`); ok(await js(`document.querySelector('[data-chg=color][data-id=youtube]').value==='#ff0000'&&!document.querySelector('[data-act=colorReset]')`), 'cada rede já vem com a sua cor');
+    await js(`(()=>{const i=document.querySelector('[data-chg=color][data-id=youtube]');i.value='#12ab34';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`document.querySelector('[data-act=colorReset][data-id=youtube]')`, 'cor trocada');
+    ok(await js(`document.querySelector('.demo').style.getPropertyValue('--c')==='#12ab34'`), 'o exemplo do aviso muda de cor na hora'); await click('[data-page=ajustes]'); await sleep(200); ok(await js(`getComputedStyle(document.querySelector('.dc-embed')).borderLeftColor==='rgb(18, 171, 52)'`), 'a prévia do Discord mostra a cor nova'); await click('[data-page=naTela]'); await sleep(200);
     await js(`document.querySelector('[data-key=cores]').scrollIntoView({block:'center'})`); await shot('cores'); await shot('cores-estreito', 560, 480); win.setContentSize(940, 680);
     await click('[data-act=colorReset][data-id=youtube]'); await until(`!document.querySelector('[data-act=colorReset]')&&document.querySelector('[data-chg=color][data-id=youtube]').value==='#ff0000'`, 'volta à cor padrão'); ok(true, 'Padrão volta à cor da rede');
     // Modo de jogo: espera a tela cheia acabar

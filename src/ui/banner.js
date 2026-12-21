@@ -56,7 +56,7 @@ document.addEventListener('mousemove', (e) => hover(!!e.target.closest?.('.ban')
 document.documentElement.addEventListener('mouseleave', () => hover(false));
 window.banner.on((x) => {
   if (x.example) live().filter((s) => s._x.example).forEach(leave); // um exemplo por vez
-  zoom = x.scale / 100; stack.style.zoom = zoom; const ms = x.stay * 1000 && x.stay * 1000 + 500, other = ms !== stay; stay = ms; down = x.pos.startsWith('bottom'); document.body.classList.toggle('down', down);
+  zoom = x.scale / 100; stack.style.zoom = zoom; const ms = x.stay * 1000 && x.stay * 1000 + 500, other = ms !== stay; stay = ms; down = x.pos.startsWith('bottom'); document.body.classList.toggle('down', down); document.body.classList.toggle('mid', !/^(top|bottom)/.test(x.pos));
   if (other && !over) live().forEach((s) => arm(s)); // a duração nova vale para o que já está na tela
   if (live().length >= MAX) { waiting.push(x); if (waiting.length > 10) waiting.shift(); if (!over) arm(live().at(-1), 400); } else add(x);
 });

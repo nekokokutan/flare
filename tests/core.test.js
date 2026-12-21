@@ -299,7 +299,7 @@ test('lugar do aviso: monitor escolhido, canto, tamanho e monitor desligado', ()
   const { pickDisplay, box } = require('../src/core/place'), a = { id: 1 }, b = { id: 2 }, d = { all: [a, b], primary: a, cursor: b };
   assert.equal(pickDisplay({ monitor: '' }, d), a); assert.equal(pickDisplay({ monitor: '2' }, d), b); assert.equal(pickDisplay({ monitor: '9' }, d), a, 'monitor desligado: principal'); assert.equal(pickDisplay({ monitor: 'cursor' }, d), b);
   const w = { x: 1920, y: 0, width: 1920, height: 1040 };
-  assert.deepEqual(box(w, 'top', 100), { x: 2660, y: 0, width: 440, height: 340 }); assert.deepEqual(box(w, 'bottom-right', 150), { x: 3180, y: 530, width: 660, height: 510 }); assert.deepEqual(box(w, 'top-left', 80), { x: 1920, y: 0, width: 352, height: 272 });
+  assert.deepEqual(box(w, 'top', 100), { x: 2660, y: 0, width: 440, height: 340 }); assert.deepEqual(box(w, 'bottom-right', 150), { x: 3180, y: 530, width: 660, height: 510 }); assert.deepEqual(box(w, 'center', 100), { x: 2660, y: 350, width: 440, height: 340 }); assert.deepEqual(box(w, 'right', 200), { x: 2960, y: 180, width: 880, height: 680 }); assert.deepEqual(box(w, 'top-left', 80), { x: 1920, y: 0, width: 352, height: 272 });
 });
 test('onde avisar: só na tela, só no Discord, nos dois, e conta caída sem Discord', async () => {
   const d = await discord(), shown = []; let list = [{ id: 'v1' }];

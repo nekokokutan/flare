@@ -22,7 +22,7 @@ app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('in-process-gpu'); // sem placa de vídeo, o processo dela só ocuparia memória
 
 const dir = app.getPath('userData');
-const { POS, SCALES, STAYS } = require('./core/place');
+const { POS, isScale, STAYS } = require('./core/place');
 const { colorOf, defaultColor, isColor } = require('./core/colors');
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
 const INTERVALS = [1, 2, 5, 10, 15, 30];
@@ -290,18 +290,19 @@ const actions = {
     if (typeof p.autoStart === 'boolean') { c.autoStart = p.autoStart; applyAutoStart(); }
     if (p.color && networks[p.color.id]) { if (isColor(p.color.value) && p.color.value.toLowerCase() !== defaultColor(p.color.id)) c.colors[p.color.id] = p.color.value.toLowerCase(); else delete c.colors[p.color.id]; }
     if (typeof p.autoUpdate === 'boolean') { c.autoUpdate = p.autoUpdate; installQuiet(); }
+    if (['monitor', 'pos', 'scale', 'stay'].some((k) => k in (p.screen || {}))) c.screen.on = true; // mexeu no lugar ou no tamanho: quer o aviso na tela
     for (const k of ['on', 'flash', 'windows', 'game']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
     if (!had && anyStyle() && !c.sources.some((s) => s.pc)) for (const s of c.sources) s.pc = true; // ligou os avisos no PC: valem para todos
     // Lugar, tamanho e duração: mudou, um exemplo aparece na hora.
     const v = p.screen || {}, was = JSON.stringify(c.screen);
     if (v.monitor === '' || v.monitor === 'cursor' || screen.getAllDisplays().some((d) => String(d.id) === v.monitor)) c.screen.monitor = v.monitor;
     if (POS.includes(v.pos)) c.screen.pos = v.pos;
-    if (SCALES.includes(v.scale)) c.screen.scale = v.scale;
+    if (isScale(v.scale)) c.screen.scale = v.scale;
     if (STAYS.includes(v.stay)) c.screen.stay = v.stay;
     if (['monitor', 'pos', 'scale', 'stay'].some((k) => k in v) && JSON.stringify(c.screen) !== was) { banner.moved(); if (c.screen.on) banner.show(EXAMPLE()); if (c.screen.flash && 'monitor' in v) banner.flash(EXAMPLE().color); }
     store.saveConfig(); engine.schedule(); changed();
   },
-  screenTest() { showNow(EXAMPLE()); },
+  screenTest() { showOnPc(EXAMPLE(), true); },
   async updateCheck() { await checkUpdate({ manual: true }); return { found: !!update.file }; },
   updateInstall() { return installUpdate(); },
   // Pessoas e cargos guardados pelo nome: o ID só é pedido uma vez.
@@ -543,7 +544,7 @@ app.whenReady().then(() => {
     decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')),
   });
   vgen = createVgen({ store, icon: ICON, log, onChange: () => siteLogin('vgen'), onClosed: () => siteClosed('vgen'), onMessage: (item) => store.config.sources.filter((s) => s.network === 'vgen').forEach((s) => engine.emit(s, item)) });
-  sites.vgen = vgen;
+  sites.vgen = vgen; loginWas.vgen = vgen.loggedIn;
   for (const n of Object.values(networks)) {
     if (!n.site) continue;
     sites[n.id] = createSite({ id: n.id, name: n.name.split(' ')[0], site: n.site, icon: ICON, log, onHint: () => recheck(n.id), ghost: !!process.env.AVISANTE_TEST, onPin: (done) => pinNotice(n.id, done),
