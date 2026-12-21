@@ -5,7 +5,8 @@
 <h3 align="center">New commission? Someone went live? A DM? Flare tells you.</h3>
 
 <p align="center">
-  Flare watches VGen, Twitch, YouTube, X, Instagram and more, and lets you know the way you like:<br>
+  For artists and streamers. Flare watches VGen, Twitch, YouTube, X, Instagram and more,<br>
+  and lets you know the way you like:<br>
   <b>right on your screen, on Discord, or both.</b> And when you're playing, it waits.
 </p>
 
@@ -71,9 +72,9 @@ All of it lives in one page of the app, **Na tela** (On screen). Every version i
 2. In **Avisos** (Alerts), click **Novo aviso** (New alert), then paste a profile link or pick a network. If it needs your login, Flare opens the real site in a window for you.
 3. Pick where to alert (**Na tela do PC**, on your screen, or **No Discord**) and what to alert about. **Testar** shows you one before you save.
 
-**Want it on Discord too?** You need a server where you can edit channels. Open the channel, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. Paste it in Flare when it asks. A webhook is just a link that lets Flare post in that channel.
+**Want it on Discord too?** You need a server where you can edit channels. Open the channel, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. Paste it in Flare when it asks. A webhook is just a link that lets Flare post in that channel. DM alerts post the message there too, so use a channel only you can see for those.
 
-That's it. Flare starts with Windows and checks in the background (every 2 minutes by default, VGen every 5, both adjustable).
+That's it. Flare starts with Windows (there's a switch for that in **Ajustes**, Settings) and checks in the background (every 2 minutes by default, VGen every 5, both adjustable).
 
 ## ✦ Is it safe?
 
