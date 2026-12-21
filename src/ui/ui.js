@@ -164,6 +164,7 @@ const view = {
     <h2>No PC</h2><div class="card" data-key="pc"><div class="row"><div class="grow t">Aviso no topo da tela</div>${sw(s.screen.on, 'screenSet', 'data-k="on"', 'Aviso no topo da tela')}</div>
     <div class="row"><div class="grow t">Brilho nas bordas da tela</div>${sw(s.screen.flash, 'screenSet', 'data-k="flash"', 'Brilho nas bordas da tela')}</div>
     <div class="row"><div class="grow t">Notificação do Windows</div>${sw(s.screen.windows, 'screenSet', 'data-k="windows"', 'Notificação do Windows')}</div>
+    <div class="row"><div class="grow t">Modo de jogo</div>${sw(s.screen.game !== false, 'screenSet', 'data-k="game"', 'Modo de jogo')}</div>
     ${s.screen.on || s.screen.flash || s.screen.windows ? '<div class="row" data-key="teste"><div class="grow t">Teste</div><button class="btn" data-act="screenTest">Mostrar</button></div>' : ''}</div>
     <h2>No Discord</h2>${lookCard(look, '')}
     <h2>Conferir a cada</h2><div class="card"><div class="row"><div class="grow t">Redes e sites</div><select data-chg="interval" aria-label="Frequência das redes">${opts(mins, s.intervalMinutes)}</select></div>

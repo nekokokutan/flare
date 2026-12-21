@@ -279,3 +279,11 @@ test('Pinterest: perfil e pasta pelo RSS do próprio site', async () => {
   assert.deepEqual(asked, ['https://www.pinterest.com/nasa/feed.rss', 'https://www.pinterest.com/nasa/lua.rss']); assert.equal(b.name, 'NASA');
   const [i] = await p.poll({ target: a }, ctx); assert.equal(i.id, '123'); assert.equal(i.title, 'NASA: novo pin'); assert.equal(i.text, 'Lua'); assert.match(i.image, /736x/);
 });
+test('modo de jogo: tela cheia conta; maximizada ou coberta por outra janela não', () => {
+  const { covers } = require('../src/fullscreen'), m = { left: 0, top: 0, right: 1920, bottom: 1080 }, full = { r: m, caption: false };
+  assert.equal(covers([full], m), true);
+  assert.equal(covers([{ r: { left: -8, top: -8, right: 1928, bottom: 1088 }, caption: true }], m), false);
+  assert.equal(covers([{ r: { left: 100, top: 50, right: 1800, bottom: 1000 }, caption: true }, full], m), false);
+  assert.equal(covers([{ r: { left: 800, top: 0, right: 1100, bottom: 60 }, caption: false }, full], m), true, 'enfeite pequeno por cima não atrapalha');
+  assert.equal(covers([{ r: { left: 1920, top: 0, right: 3840, bottom: 1080 }, caption: false }], m), false, 'outro monitor');
+});

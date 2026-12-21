@@ -52,7 +52,7 @@ module.exports = {
       if (box?.locked) {
         ctx.note?.({ text: 'Avisos de DM parados: falta o código do chat.', page: INBOX });
         // Abre a tela do código sozinho, no máximo uma vez por dia. Depois disso, o botão "Abrir…" continua no app.
-        if (!(Date.now() - ctx.data.pinAt < 864e5)) { ctx.data.pinAt = Date.now(); ctx.sites.x.askPin?.(INBOX); }
+        if (!(Date.now() - ctx.data.pinAt < 864e5) && !ctx.busy?.()) { ctx.data.pinAt = Date.now(); ctx.sites.x.askPin?.(INBOX); }
       } else if (box?.items.length) delete ctx.data.pinAt;
       const trace = JSON.stringify({ trancado: !!box?.locked, conversas: box?.items.length ?? -1, naoLidas: unreadNow, ...box?.shape });
       if (trace !== lastTrace) { lastTrace = trace; ctx.log?.('X mensagens:', trace); }

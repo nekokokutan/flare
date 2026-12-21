@@ -27,12 +27,15 @@ function scanPage() {
     if (p.childElementCount < 3) continue;
     const groups = new Map();
     for (const c of p.children) { const k = sig(c); groups.set(k, (groups.get(k) || []).concat(c)); }
-    for (const list of groups.values()) {
-      if (list.length < 3) continue;
-      const lens = list.map((c) => c.textContent.trim().length).filter((n) => n >= 6 && n <= 1500);
-      if (lens.length < 3) continue;
-      const score = lens.length * Math.min(lens.reduce((a, b) => a + b, 0) / lens.length, 160);
-      if (score > bestScore && !chrome(p)) { best = list; bestScore = score; }
+    for (const all of groups.values()) {
+      const rate = (list) => {
+        const lens = list.map((c) => c.textContent.trim().length).filter((n) => n >= 6 && n <= 1500);
+        return lens.length < 3 ? 0 : lens.length * Math.min(lens.reduce((a, b) => a + b, 0) / lens.length, 160);
+      };
+      if (all.length < 3 || rate(all) <= bestScore || chrome(p)) continue;
+      // Menu escondido com muito texto não pode ganhar da lista que está na tela.
+      const list = all.filter(shown), score = rate(list);
+      if (score > bestScore) { best = list; bestScore = score; }
     }
   }
   // Caixa de mensagens: uma linha por conversa, mesmo que só exista uma.

@@ -219,6 +219,15 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     await bj(`document.querySelector('.slot:not(.out) .x').click()`); await sleep(400);
     const t0 = Date.now(); while (Date.now() - t0 < 25000 && await bj(`document.querySelectorAll('.slot').length`)) await sleep(200);
     ok(await bj(`!document.querySelector('.slot')`), 'some sozinho');
+    // Modo de jogo: espera a tela cheia acabar
+    ok(await js(`document.querySelector('[data-act=screenSet][data-k=game]').getAttribute('aria-checked')==='true'`), 'modo de jogo vem ligado');
+    global.__flareGame = true; for (let i = 1; i <= 2; i++) global.__flareShow({ title: 'Jogo ' + i, network: 'x' });
+    await sleep(700); ok(await bj(`!document.querySelector('.slot')`), 'em tela cheia, nada aparece');
+    global.__flareGame = false; await sleep(900); ok(await bj(`document.querySelectorAll('.slot.in').length===2`), 'saiu da tela cheia: desce o que chegou');
+    global.__flareGame = true; for (let i = 1; i <= 5; i++) global.__flareShow({ title: 'Jogo ' + i, network: 'x' });
+    await sleep(300); global.__flareGame = false; await sleep(900); ok(await bj(`[...document.querySelectorAll('.ban b')].filter(x=>x.textContent==='5 avisos novos').length===1`), 'muitos viram um só'); for (let i = 0; i < 3; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(120); } fs.writeFileSync(path.join(process.argv.at(-1), '92-juntos.png'), (await b.webContents.capturePage(undefined, { stayHidden: true })).toPNG());
+    global.__flareGame = true; await click('[data-act=screenSet][data-k=game]'); await sleep(200); global.__flareShow({ title: 'Sem esperar', network: 'x' }); await sleep(700);
+    ok(await bj(`[...document.querySelectorAll('.ban b')].some(x=>x.textContent==='Sem esperar')`), 'desligado: aparece na hora'); global.__flareGame = false;
     for (const k of ['on', 'flash', 'windows']) await click(`[data-act=screenSet][data-k=${k}]`);
     b.destroy();
   }

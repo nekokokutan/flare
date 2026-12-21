@@ -268,10 +268,10 @@ const actions = {
     if (INTERVALS.includes(p.vgenMinutes)) c.vgenMinutes = p.vgenMinutes;
     if (typeof p.autoStart === 'boolean') { c.autoStart = p.autoStart; applyAutoStart(); }
     if (typeof p.autoUpdate === 'boolean') { c.autoUpdate = p.autoUpdate; installQuiet(); }
-    for (const k of ['on', 'flash', 'windows']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
+    for (const k of ['on', 'flash', 'windows', 'game']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
     store.saveConfig(); engine.schedule(); changed();
   },
-  screenTest() { showOnPc({ title: 'Ana mandou uma mensagem', text: 'Oi! Vi seu trabalho e adorei. Ainda tem vaga?', network: 'x' }); },
+  screenTest() { showNow({ title: 'Ana mandou uma mensagem', text: 'Oi! Vi seu trabalho e adorei. Ainda tem vaga?', network: 'x' }); },
   async updateCheck() { await checkUpdate({ manual: true }); return { found: !!update.file }; },
   updateInstall() { return installUpdate(); },
   // Pessoas e cargos guardados pelo nome: o ID só é pedido uma vez.
@@ -314,7 +314,25 @@ const actions = {
 // ---------------------------------------------------------------- avisos no próprio PC
 const toasts = new Set(); // guardadas: soltas, o clique se perde
 const openAlert = (url) => (/^https?:\/\//.test(url || '') ? shell.openExternal(url) : showWindow());
+// Modo de jogo: com algo em tela cheia, nada aparece no PC. O que chegou espera e desce quando a tela cheia acaba. O Discord recebe na hora.
+const { fullscreen } = require('./fullscreen');
+const inGame = () => store.config.screen.game !== false && (process.env.AVISANTE_TEST ? !!global.__flareGame : fullscreen(log));
+const held = []; let heldTimer = null;
+function release() {
+  if (inGame()) return;
+  clearInterval(heldTimer); heldTimer = null;
+  const list = held.splice(0);
+  if (list.length <= 3) list.forEach((x) => showNow(x));
+  else showNow({ title: `${list.length} avisos novos`, text: [...new Set(list.map((x) => x.title))].slice(-3).reverse().join(' · ') });
+}
 function showOnPc(x) {
+  const c = store.config.screen;
+  if (!c.on && !c.flash && !c.windows) return;
+  if (!held.length && !inGame()) return showNow(x);
+  held.push(x); if (held.length > 200) held.shift();
+  heldTimer ??= setInterval(release, process.env.AVISANTE_TEST ? 200 : 3000);
+}
+function showNow(x) {
   const c = store.config.screen;
   if (c.on) banner.show(x);
   if (c.flash) banner.flash();
@@ -425,6 +443,8 @@ async function checkUpdate({ manual = false } = {}) {
 // Sozinho: uma vez por versão. Se não der certo, da próxima vez pergunta, para nunca virar um vai e volta.
 const autoOk = () => store.config.autoUpdate !== false && store.state.autoTried !== update.info?.version;
 function popup() {
+  if (inGame()) { update.wait = true; return; } // volta a tentar no próximo minuto
+  update.wait = false;
   if (update.pop && !update.pop.isDestroyed()) return;
   const { workArea: a } = screen.getPrimaryDisplay(), width = 380, height = 128;
   const p = update.pop = new BrowserWindow({ width, height, x: a.x + a.width - width - 16, y: a.y + a.height - height - 16, show: false, frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
@@ -451,8 +471,11 @@ function balloon(title, body, onClick) {
   update.balloon.on('show', () => log('Balão:', title));
   update.balloon.show();
 }
+if (process.env.AVISANTE_TEST) global.__flareShow = showOnPc;
 if (process.env.AVISANTE_TEST) global.__vigiaCheck = (again) => { if (again) update.askAt = 0; return checkUpdate(); };
 function installQuiet() {
+  if (update.file && inGame()) return;
+  if (update.wait && update.file) return popup();
   if (update.file && autoOk() && store.config.skipVersion !== update.info.version && Date.now() >= update.askAt && !(win && !win.isDestroyed() && win.isVisible()) && !Object.values(sites).some((s) => s.visible?.())) { store.state.autoTried = update.info.version; store.saveState(); installUpdate(); }
 }
 async function installUpdate() {
@@ -495,7 +518,7 @@ app.whenReady().then(() => {
     sites[n.id].status();
   }
   banner = createBanner({ icon: ICON, log, onOpen: openAlert, hidden: !!process.env.AVISANTE_TEST });
-  engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites, onShow: showOnPc });
+  engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites, onShow: showOnPc, busy: inGame });
   applyAutoStart();
   tray = new Tray(nativeImage.createFromPath(ICON.replace(/png$/, 'ico')));
   tray.on('click', showWindow);

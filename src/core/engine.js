@@ -8,11 +8,11 @@ const SEEN_MAX = 600;
 const BURST_MAX = 10; // depois de muito tempo desligado, não inunda o canal
 const DAY = 86400000;
 
-function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => {}, vgen = null, sites = {}, onShow = () => {} }) {
+function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => {}, vgen = null, sites = {}, onShow = () => {}, busy = () => false }) {
   const { config, state } = store;
   const status = {}; // por fonte: { ok, error, kind, at, fails }
   const queue = createQueue({ store, fetch: fetchFn, onChange, log });
-  const ctx = { fetch: fetchFn, secrets: store.secrets, saveSecrets: store.saveSecrets, vgen, sites, log };
+  const ctx = { fetch: fetchFn, secrets: store.secrets, saveSecrets: store.saveSecrets, vgen, sites, log, busy };
   let running = null;
   let lastVgen = 0;
   let timer = null;

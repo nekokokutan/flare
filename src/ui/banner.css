@@ -19,3 +19,4 @@ body { display: block; overflow: hidden; }
 .ban:hover .x { opacity: 1; }
 .ban .x:hover { background: var(--fill-2); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .ban, .slot.out .ban { transform: none; transition: opacity .2s; } .slot { transition: none; } }
+.who .logo.pic img { border-radius: inherit; background: none; }

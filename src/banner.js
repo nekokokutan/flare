@@ -7,7 +7,7 @@ const W = 440, H = 340;
 function createBanner({ icon, log, onOpen, hidden = false }) {
   let win = null, ready = null, seq = 0, bye = null;
   const urls = new Map();
-  const base = { show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, icon, title: 'Vigia' };
+  const base = { show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, icon, title: 'Flare' };
   const lock = (w) => {
     w.setAlwaysOnTop(true, 'screen-saver');
     w.setIgnoreMouseEvents(true, { forward: true }); // o clique passa para o que está embaixo
