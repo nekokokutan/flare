@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { createStore, newId } = require('./core/store');
 const { createEngine } = require('./core/engine');
-const { inspect, WEBHOOK_RE, buildPayload, checkName, setAvatar } = require('./core/discord');
+const { inspect, WEBHOOK_RE, buildPayload, parseMention, checkName, setAvatar } = require('./core/discord');
 const crypto = require('crypto');
 const networks = require('./sources');
 const { createVgen } = require('./vgen-window');
@@ -19,7 +19,8 @@ app.setAppUserModelId('com.vgen.notifier');
 const dir = app.getPath('userData');
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
 const INTERVALS = [1, 2, 5, 10, 15, 30];
-const startHidden = process.argv.includes('--hidden');
+const justUpdated = process.argv.includes('--updated'); // o instalador abriu depois de atualizar
+const startHidden = justUpdated || process.argv.includes('--hidden');
 const sites = {}; // redes lidas pela página aberta com o login da pessoa
 let store, engine, vgen, win = null, tray = null, quitting = false;
 
@@ -47,6 +48,7 @@ function snapshot() {
   return {
     version: app.getVersion(), networks: netInfo, accounts,
     channels: config.channels.map(({ id, name, error, discord }) => ({ id, name, error, discord: { name: discord?.name || '', photo: preview(discord?.photo) } })),
+    marks: config.marks,
     look: { name: config.discord.name, photo: preview(config.discord.photo) },
     sources: config.sources.map((s) => {
       const mine = s.network === 'twitch' && !!sites.twitch?.user && (s.target.handle || s.target.id) === sites.twitch.user;
@@ -74,7 +76,7 @@ const fail = (m) => { throw Object.assign(new Error(m), { kind: 'input' }); };
 const findSource = (id) => store.config.sources.find((s) => s.id === id) || fail('Este aviso não existe mais.');
 let resolved = null; // último perfil encontrado pela busca
 
-const cleanMention = (m) => (['everyone', 'here'].includes(m) || /^(u:)?\d{15,22}$/.test(m || '') ? m : '');
+const cleanMention = (m) => parseMention(m).join(',');
 function cleanEvents(net, events) {
   const out = {};
   for (const e of net.events) {
@@ -215,7 +217,7 @@ const actions = {
     changed();
     recheck(network);
   },
-  siteOpen({ network }) { return sites[network].open(); },
+  siteOpen({ network, chat }) { return sites[network].open(chat && network === 'x' ? 'https://x.com/messages' : undefined); },
   async siteStatus({ network }) {
     const loggedIn = await sites[network].status();
     if (loggedIn && authStuck(network)) { siteLogin(network); await recheck(network); }
@@ -257,6 +259,23 @@ const actions = {
     if (INTERVALS.includes(p.vgenMinutes)) c.vgenMinutes = p.vgenMinutes;
     if (typeof p.autoStart === 'boolean') { c.autoStart = p.autoStart; applyAutoStart(); }
     store.saveConfig(); engine.schedule(); changed();
+  },
+  // Pessoas e cargos guardados pelo nome: o ID só é pedido uma vez.
+  marksAdd({ list }) {
+    for (const m of (Array.isArray(list) ? list : []).slice(0, 50)) {
+      const key = parseMention(m.key)[0], name = str(m.name, 40).replace(/^@+/, '').replace(/,/g, ' ');
+      if (!key || /^[a-z]+$/.test(key)) fail('O ID tem de 15 a 22 números.');
+      const old = store.config.marks.find((x) => x.key === key);
+      if (old) old.name = name || old.name; else store.config.marks.push({ key, name });
+    }
+    store.saveConfig(); changed();
+  },
+  markRemove({ key }) {
+    const drop = (v) => parseMention(v).filter((x) => x !== key).join(',');
+    store.config.marks = store.config.marks.filter((m) => m.key !== key);
+    store.config.loginAlert.mention = drop(store.config.loginAlert.mention);
+    for (const s of store.config.sources) for (const e of Object.values(s.events)) e.mention = drop(e.mention);
+    store.saveConfig(); changed();
   },
   loginAlertSave(p) {
     const a = store.config.loginAlert;
@@ -343,39 +362,55 @@ function updateTray() {
     { label: 'Abrir o Vigia', click: showWindow },
     { label: 'Conferir agora', enabled: !store.config.paused, click: () => actions.checkNow() },
     { label: store.config.paused ? 'Retomar avisos' : 'Pausar avisos', click: () => actions.pause({ on: !store.config.paused }) },
-    ...(update.info ? [{ type: 'separator' }, { label: update.busy ? `Baixando a versão ${update.info.version}…` : `Atualizar para a versão ${update.info.version}`, enabled: !update.busy, click: installUpdate }] : []),
+    ...(update.info ? [{ type: 'separator' }, { label: update.busy ? `Atualizando para a versão ${update.info.version}…` : `Atualizar para a versão ${update.info.version}`, enabled: !update.busy, click: installUpdate }] : []),
     { type: 'separator' },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
 }
 // ---------------------------------------------------------------- atualização (GitHub)
-const update = { info: null, busy: false, told: '' };
+// Baixa quieto, confere o SHA-256 e mostra um balão. Clicou, atualiza na hora; se não clicar,
+// instala quando a pessoa estiver longe do PC. Instala calado e o Vigia volta sozinho.
+const AWAY = 5 * 60; // segundos sem mexer no PC
+const update = { info: null, file: '', busy: false, told: '', balloon: null };
 async function checkUpdate() {
-  if (!app.isPackaged || process.env.VGEN_NOTIFIER_DATA) return; // rodando do código ou em teste: não atualiza
+  if (!app.isPackaged || (process.env.VGEN_NOTIFIER_DATA && !updater.testUrl()) || update.busy) return; // rodando do código ou em teste: não atualiza
+  update.busy = true;
   try {
-    update.info = await updater.check('vigia', app.getVersion());
-  } catch (e) { log('Não consegui conferir atualização:', e.message); return; }
-  trayKey = ''; updateTray();
-  if (update.info && update.told !== update.info.version) {
+    const info = await updater.check('vigia', app.getVersion());
+    if (!info) { update.info = null; update.file = ''; } else if (update.info?.version !== info.version || !update.file || !fs.existsSync(update.file)) {
+      update.file = await updater.download(info);
+      update.info = info;
+      log('Atualização baixada e conferida:', info.version);
+    }
+  } catch (e) { log('Não consegui conferir atualização:', e.message); return; } finally { update.busy = false; trayKey = ''; updateTray(); }
+  if (update.file && update.told !== update.info.version) {
     update.told = update.info.version;
-    const n = new Notification({ title: `Vigia ${update.info.version} disponível`, body: 'Clique para atualizar.', icon: ICON, silent: true });
-    n.on('click', installUpdate);
-    n.show();
+    balloon(`Vigia ${update.info.version}`, 'Clique para atualizar.', installUpdate);
   }
 }
+function balloon(title, body, onClick) {
+  if (!Notification.isSupported()) return;
+  update.balloon = new Notification({ title, body, icon: ICON, silent: true }); // guardado: solto, o clique se perde
+  if (onClick) update.balloon.on('click', onClick);
+  update.balloon.on('failed', (_e, m) => log('O balão não apareceu:', m));
+  update.balloon.on('show', () => log('Balão:', title));
+  update.balloon.show();
+}
+function installWhenAway() {
+  if (update.file && !(win && !win.isDestroyed() && win.isVisible()) && !Object.values(sites).some((s) => s.visible?.()) && powerMonitor.getSystemIdleTime() >= AWAY) installUpdate();
+}
 async function installUpdate() {
-  if (!update.info || update.busy) return;
+  if (!update.file || update.busy) return;
   update.busy = true; trayKey = ''; updateTray();
-  try {
-    const file = await updater.download(update.info, (p) => tray && tray.setToolTip(p >= 0 ? `Vigia: baixando a atualização… ${p}%` : 'Vigia: baixando a atualização…'));
-    log('Atualização baixada e conferida:', update.info.version);
-    require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
-    quitting = true; app.quit();
-  } catch (e) {
-    log('Atualização falhou:', e.message);
-    update.busy = false; trayKey = ''; updateTray();
-    dialog.showMessageBox({ type: 'warning', title: 'Vigia', message: 'Não deu pra atualizar agora.', detail: e.message });
+  // Confere de novo na hora de abrir: o arquivo ficou um tempo no disco.
+  if (!fs.existsSync(update.file) || crypto.createHash('sha256').update(fs.readFileSync(update.file)).digest('hex') !== update.info.sha256) {
+    log('O arquivo da atualização mudou no disco. Baixando de novo.');
+    Object.assign(update, { file: '', busy: false, told: '' }); return checkUpdate();
   }
+  // Uma tentativa por versão a cada abertura do app: se o instalador falhar, não vira loop.
+  const child = require('child_process').spawn(update.file, updater.SILENT, { detached: true, stdio: 'ignore' });
+  child.on('error', (e) => { log('Atualização falhou:', e.message); Object.assign(update, { file: '', busy: false }); trayKey = ''; updateTray(); });
+  child.on('spawn', () => { log('Instalando a versão', update.info.version); child.unref(); quitting = true; app.quit(); });
 }
 
 function applyAutoStart() {
@@ -413,7 +448,9 @@ app.whenReady().then(() => {
  
   setTimeout(() => { engine.queue.drainAll(); engine.tick({ force: true }); }, startHidden ? 15000 : 1500); // no boot, espera a internet subir
   powerMonitor.on('resume', () => setTimeout(() => { engine.queue.drainAll(); engine.tick(); }, 10000));
-  setTimeout(checkUpdate, 60000);
-  setInterval(checkUpdate, 6 * 3600000);
+  setTimeout(checkUpdate, updater.testUrl() ? 4000 : 60000);
+  setInterval(checkUpdate, 3600000);
+  setInterval(installWhenAway, 60000);
+  if (justUpdated) balloon(`Vigia ${app.getVersion()}`, 'Atualizado.', showWindow);
   log('Vigia iniciado', app.getVersion(), store.migrated ? '(dados do VGen Notifier importados)' : '');
 });

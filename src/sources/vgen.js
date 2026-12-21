@@ -53,6 +53,8 @@ function readChatFrame(ev, st) {
     const from = msg.user || ev.user || {};
     if (typeof total === 'number') st.lastChatUnread = total;
     if (st.myId && from.id === st.myId) return null;
+    // Quadro de sistema, sem remetente nem conteúdo: a mensagem de verdade vem em outro. Avisar daria um "Alguém" repetido.
+    if (!from.id && !from.name && !from.username && !msg.text && !msg.attachments?.length) return null;
     st.seenMessageIds ??= [];
     if (msg.id) {
       if (st.seenMessageIds.includes(msg.id)) return null;

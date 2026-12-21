@@ -39,7 +39,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     const net = networks[network], channelId = alertChannel(network);
     if (!channelId) return null;
     const title = test ? 'Teste do aviso de login' : `${net.name}: conta desconectada`;
-    const text = test ? 'É aqui que o Vigia vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Avisante.`;
+    const text = test ? 'É aqui que o Vigia vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Vigia.`;
     return queue.push({ id: newId(), at: Date.now(), channelId, network: test ? null : network, title, label: 'Login', test,
       payload: buildPayload(test ? { name: 'Vigia', color: 0x0a84ff } : net, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
   }
@@ -79,9 +79,10 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     const seen = new Set(st.seen);
     // Trabalha numa cópia: se a leitura falhar no meio, nada fica marcado como já visto.
     const data = structuredClone(st.data);
+    let note = null; // recado que não é erro (ex.: o chat do X está trancado)
     const failed = new Map(); // evento -> erro, quando só uma parte falha
     try {
-      const items = await net.poll(source, { ...ctx, fail: (keys, e) => { if (!e.kind) throw e; keys.forEach((k) => failed.set(k, e)); }, events: on, data, isReady: (k) => !!st.ready[k], seen: (k) => seen.has(k) });
+      const items = await net.poll(source, { ...ctx, note: (n) => { note = n; }, fail: (keys, e) => { if (!e.kind) throw e; keys.forEach((k) => failed.set(k, e)); }, events: on, data, isReady: (k) => !!st.ready[k], seen: (k) => seen.has(k) });
       const fresh = [];
       st.data = data;
       for (const it of items) {
@@ -103,7 +104,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
       const part = [...failed.entries()].find(([k]) => on.includes(k));
       if (part) throw part[1];
       loginOk(source.network, source.id);
-      status[source.id] = { ok: true, at: Date.now(), fails: 0 };
+      status[source.id] = { ok: true, at: Date.now(), fails: 0, ...(note ? { note } : {}) };
     } catch (e) {
       const prev = status[source.id] || {};
       const fails = (prev.fails || 0) + 1;

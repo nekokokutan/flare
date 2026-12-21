@@ -11,7 +11,7 @@ const MIN = 60000;
 function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.now }) {
   const fem = id === 'twitch', dname = (fem ? 'da ' : 'do ') + name, oname = (fem ? 'a ' : 'o ') + name; // "da Twitch", "do X"
   let win = null, quitting = false, hooked = false, timer = null, ticks = 0;
-  let loadedAt = 0, loadedReal = 0, loadStarted = 0, lastNet = 0, lastLife = 0, lastSig = null, frozenSince = 0, nextReload = 0, fails = 0, wanted = null;
+  let loadedAt = 0, loadedReal = 0, loadStarted = 0, lastNet = 0, lastLife = 0, lastSig = null, frozenSince = 0, nextReload = 0, lastHint = 0, fails = 0, wanted = null;
   const self = { loggedIn: null, user: null, health: { ok: true } };
   const ses = () => session.fromPartition('persist:' + id);
   const alive = () => !!(win && !win.isDestroyed());
@@ -99,8 +99,9 @@ function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.no
     lastLife = Math.max(lastLife, r.life || 0, lastNet);
     if (r.loggedOut) return setLogin(false);
     const sig = `${r.title}|${r.badges.map((b) => b.n).join()}|${r.items.slice(0, 3).map((i) => i.key).join('|')}`;
-    if (lastSig !== null && sig !== lastSig) onHint(); // mudou alguma coisa: confere agora, sem esperar a rodada
-    lastSig = sig;
+    // Mudou alguma coisa: confere agora, sem esperar a rodada. No máximo a cada 45 s, para uma página inquieta não virar martelada.
+    if (lastSig === null) lastSig = sig;
+    else if (sig !== lastSig && t - lastHint > 45000) { lastHint = t; lastSig = sig; onHint(); }
     if (r.items.length || r.badges.length) healthy();
     if (t - lastLife > (site.staleMinutes || 30) * MIN) return heal('a página parou de dar sinal de vida');
     if (t - loadedAt > 6 * 60 * MIN) return load(); // a cada 6 h, uma recarga de rotina
@@ -111,29 +112,31 @@ function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.no
     }
   }
 
-  self.read = async (url = home()) => {
+  // list: só serve com a lista na tela (os números do menu aparecem antes dela).
+  // maxAge: se a página foi aberta há mais tempo que isso, recarrega antes de ler.
+  self.read = async (url = home(), { list = false, maxAge = 0 } = {}) => {
     if (!(await self.status()) || !url) throw new SourceError('auth', `Entre ${fem ? "na" : "no"} ${name} em Contas.`);
     if (!self.health.ok) throw new SourceError('api', `A página ${dname} parou de responder (${self.health.why}). O Vigia está tentando de novo sozinho.`);
     const fresh = !alive();
     ensure(url);
     if (win.isVisible()) throw new SourceError('network', `A janela ${dname} está aberta. Os avisos voltam quando você fechar.`);
-    if (!fresh && wanted !== url) load(url);
+    if (!fresh && (wanted !== url || (maxAge && loadedAt && Date.now() - loadedReal > maxAge))) load(url);
     const end = Date.now() + 30000; // espera em tempo real (o relógio do vigia pode ser outro nos testes)
     while (Date.now() < end) {
       const since = loadedAt ? Date.now() - loadedReal : 0;
       if (loadedAt && since > 2500) {
         const r = await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null);
         if (r && r.loggedOut) { setLogin(false); throw new SourceError('auth', `${fem ? "A" : "O"} ${name} pediu para entrar de novo. Abra em Contas.`); }
-        if (r && (r.items.length || r.badges.length || since > 12000)) { if (r.items.length || r.badges.length) healthy(); return r; }
+        if (r && (r.items.length || r.locked || (!list && r.badges.length) || since > 12000)) { if (r.items.length || r.badges.length) healthy(); return r; }
       }
       await sleep(600);
       if (!alive()) break;
     }
     throw new SourceError(loadedAt ? 'api' : 'network', loadedAt ? `Não consegui ler a página ${dname}.` : `Não consegui abrir ${oname}.`);
   };
-  self.open = async () => {
+  self.open = async (page) => {
     const inside = await self.status();
-    const url = (inside && home()) || site.login;
+    const url = (inside && (page || home())) || site.login;
     if (!alive()) ensure(url); else load(url);
     win.show(); win.focus();
   };

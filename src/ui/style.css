@@ -253,3 +253,14 @@ img.face.inherit { opacity: .45; }
 .crop-mini { position: relative; overflow: hidden; background: #000; }
 input.zoom { display: block; width: 240px; height: 20px; margin: 0 auto 14px; padding: 0; border: 0; background: none; accent-color: var(--accent-2); }
 input.zoom:focus { outline: none; }
+
+/* Marcações: botão na linha do aviso e folha com nomes */
+.btn.mark { max-width: 170px; overflow: hidden; text-overflow: ellipsis; background: transparent; color: var(--text-2); }
+.btn.mark:hover { background: var(--fill); }
+.btn.mark.on { background: var(--fill); color: var(--text); }
+.addmark { display: flex; gap: 8px; margin-bottom: 14px; }
+.addmark input { flex: 1; }
+.row.pend { gap: 8px; }
+.row.pend input { flex: 1; }
+#sheet .card + .link { display: block; margin: -4px 0 14px 12px; }
+@media (max-width: 620px) { .btn.mark { max-width: 110px; } }

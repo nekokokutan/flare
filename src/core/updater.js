@@ -18,7 +18,7 @@ function cmpVer(a, b) {
 function get(url, { timeout = 15000, hops = 0 } = {}) {
   return new Promise((resolve, reject) => {
     if (hops > 5) return reject(new Error('muitos redirecionamentos'));
-    const req = https.get(url, { headers: { 'user-agent': 'Vigia' }, timeout }, (res) => {
+    const req = (testUrl() && LOCAL.test(url) ? require('http') : https).get(url, { headers: { 'user-agent': 'Vigia' }, timeout }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         return resolve(get(new URL(res.headers.location, url).toString(), { timeout, hops: hops + 1 }));
@@ -36,11 +36,15 @@ function pick(manifest, product, current) {
   const t = manifest && manifest[product];
   if (!t || !t.version || cmpVer(current, t.version) >= 0) return null;
   const exe = String(t.url || ''), sha256 = String(t.sha256 || '').toLowerCase();
-  if (!exe.startsWith(OWNER) || !/\.exe$/i.test(exe) || !/^[0-9a-f]{64}$/.test(sha256)) return null;
+  if (!(exe.startsWith(OWNER) || (testUrl() && LOCAL.test(exe))) || !/\.exe$/i.test(exe) || !/^[0-9a-f]{64}$/.test(sha256)) return null;
   return { version: String(t.version), exe, sha256, notes: String(t.notes || '').slice(0, 300) };
 }
 
-async function check(product, current, url = MANIFEST) {
+// Só para os testes: servidor local no lugar do GitHub. Fora de 127.0.0.1 não vale.
+const LOCAL = /^http:\/\/127\.0\.0\.1:\d+\//;
+const testUrl = () => (process.env.AVISANTE_TEST_UPDATE && LOCAL.test(process.env.AVISANTE_TEST_UPDATE) ? process.env.AVISANTE_TEST_UPDATE : '');
+
+async function check(product, current, url = testUrl() || MANIFEST) {
   const res = await get(url, { timeout: 10000 });
   let body = '';
   for await (const c of res) { body += c; if (body.length > 256 * 1024) throw new Error('version.json grande demais'); }
@@ -68,4 +72,7 @@ async function download(info, onProgress = () => {}, dir = path.join(os.tmpdir()
   return file;
 }
 
-module.exports = { MANIFEST, cmpVer, pick, check, download };
+// Instala calado por cima e abre de novo sozinho (--force-run). Os dados ficam fora da pasta do programa.
+const SILENT = ['--updated', '/S', '--force-run'];
+
+module.exports = { SILENT, testUrl, MANIFEST, cmpVer, pick, check, download };

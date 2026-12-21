@@ -35,6 +35,24 @@ app.whenReady().then(async () => {
   ok(unread(ri).message === 3 && unread(ri).other === 1, 'Instagram: separa mensagens do resto');
   ok((await scan('<form><input type=password></form>')).loggedOut, 'tela de senha = saiu da conta');
 
+  // Caixa de mensagens do X: servida no endereço de verdade, por um protocolo local.
+  {
+    const s2 = session.fromPartition('caixa'); let html = '';
+    s2.protocol.handle('https', () => new Response('<meta charset=utf-8>' + html, { headers: { 'content-type': 'text/html' } }));
+    const v = new BrowserWindow({ show: false, width: 1000, height: 800, webPreferences: { session: s2 } });
+    const at = async (url, h) => { html = h; await v.loadURL(url); return v.webContents.executeJavaScript(`(${scanPage})()`); };
+    const menu = '<nav><a href="/notifications" aria-label="Notifications">N</a><a href="/i/chat" aria-label="Direct Messages (2 unread)"><span>2</span></a></nav>';
+    const side = '<aside><div>' + [1, 2, 3, 4].map((i) => `<div class="s"><a href="/i/t/${i}">Assunto do momento número ${i}</a></div>`).join('') + '</div></aside>';
+    const row = (id, a, m) => `<div class="k"><a href="/i/chat/${id}"><div>${a}</div><div>@${a.toLowerCase()}</div><div>2m</div><div>${m}</div></a></div>`;
+    let r = await at('https://x.com/i/chat', menu + side + '<main><div>' + row('11-22', 'Lony', 'oi') + '</div></main>');
+    ok(r.items.length === 1 && r.items[0].title === 'Lony' && /oi$/.test(r.items[0].text) && r.items[0].url === 'https://x.com/i/chat/11-22', 'DM: acha a conversa mesmo sendo só uma, com o link dela');
+    r = await at('https://x.com/i/chat/pin/recovery?from=%2Fi%2Fchat', menu + '<main><p>Enter your passcode</p><input type=password></main>');
+    ok(r.locked && !r.loggedOut && unread(r).message === 2, 'chat trancado pelo código não é "saiu da conta", e o número segue visível');
+    r = await at('https://x.com/notifications', menu + side + '<main><div><div><article><a href="/lony">Lony</a> curtiu seu post<div>meu post</div></article></div></div></main>');
+    ok(r.items.length === 1 && nets.x.toItem(r.items[0]).event === 'like', 'uma curtida só já é vista');
+    v.destroy();
+  }
+
   // 2) Página real, que muda sozinha: Mudanças recentes da Wikipédia.
   await w.loadURL('https://pt.wikipedia.org/wiki/Especial:Mudan%C3%A7as_recentes?hidebots=1&limit=50&days=1&enhanced=0').catch(() => {});
   await sleep(2500);

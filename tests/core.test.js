@@ -137,11 +137,21 @@ test('marcar uma pessoa: só ela é chamada', () => {
   assert.equal(p.content, '<@123456789012345678>'); assert.deepEqual(p.allowed_mentions, { parse: [], users: ['123456789012345678'] });
   assert.equal(buildPayload({ name: 'X' }, { title: 't' }, 'u:12').content, undefined, 'ID errado não marca ninguém');
 });
+test('marcar várias: pessoas, cargo e @here juntos; lixo não passa', () => {
+  const { buildPayload } = require('../src/core/discord'); const a = '123456789012345678', b = '223456789012345678', c = '323456789012345678';
+  const p = buildPayload({ name: 'X' }, { title: 't' }, `u:${a},u:${b},${c},here,abc,u:${a}`);
+  assert.equal(p.content, `<@${a}> <@${b}> <@&${c}> @here`); assert.deepEqual(p.allowed_mentions, { parse: ['everyone'], users: [a, b], roles: [c] });
+});
+test('VGen: quadro sem remetente nem texto não vira "Alguém mandou uma mensagem"', () => {
+  const { readChatFrame } = require('../src/sources/vgen'); const st = {};
+  assert.equal(readChatFrame({ type: 'notification.message_new', total_unread_count: 1, message: { id: 'm0' } }, st), null);
+  assert.equal(readChatFrame({ type: 'message.new', message: { id: 'm0', text: 'oi', user: { id: 'u', name: 'Neko' } } }, st).title, 'Neko mandou uma mensagem', 'a de verdade, com o mesmo id, ainda avisa');
+});
 test('DM no X e no Instagram: diz quem mandou, não avisa o que eu mandei', async () => {
   const d = await discord(); const c = (key, title, text) => ({ key, title, text });
   let box = [c('a1', 'Ana', 'oi')];
   const x = setup(d, [], { network: 'x', target: { id: 'me', name: 'eu' }, events: { dm: ev('a') } });
-  x.engine.ctx.sites.x = { read: async (u) => { assert.equal(u, 'https://x.com/messages'); return { items: box }; } };
+  x.engine.ctx.sites.x = { read: async (u) => (u ? (assert.equal(u, 'https://x.com/messages'), { items: box }) : { items: [], badges: [] }) };
   await x.run(); assert.equal(d.got.length, 0);
   box = [c('a2', 'Ana', 'tudo bem? · 2 min'), c('b1', 'Bia', 'Você: valeu')]; await x.run(); await x.run();
   assert.equal(d.got.length, 1); assert.equal(d.got[0].body.embeds[0].title, 'Ana mandou uma mensagem'); assert.equal(d.got[0].body.embeds[0].description, 'tudo bem?');
@@ -175,6 +185,29 @@ test('RSS: RSS 2, Atom, CDATA e entidades', () => {
   assert.equal(nets.rss.parseFeed('<html><body>x</body></html>', 'https://a.com'), null);
 });
 
+test('DM no X com o chat trancado: avisa pelo número e pede o código na tela', async () => {
+  const d = await discord(); let n = 1, locked = true;
+  const t = setup(d, [], { network: 'x', target: { id: 'me', name: 'eu' }, events: { dm: ev('a') } });
+  t.engine.ctx.sites.x = { read: async (u) => (u ? { items: [], badges: [], locked } : { items: [], badges: n ? [{ n, label: 'Direct Messages /i/chat' }] : [] }) };
+  await t.run(); assert.equal(d.got.length, 0); assert.match(t.engine.status.s.note.text, /código/); assert.equal(t.engine.status.s.ok, true);
+  n = 2; await t.run(); await t.run();
+  assert.equal(d.got.length, 1); assert.equal(d.got[0].body.embeds[0].title, 'Nova mensagem no X');
+  n = 0; await t.run(); n = 2; await t.run(); assert.equal(d.got[1].body.embeds[0].title, '2 mensagens novas no X');
+  locked = false; await t.run(); assert.equal(t.engine.status.s.note, undefined); d.close();
+});
+test('DM do X: o @ não vira o texto, e "Você:" depois do @ não avisa', () => {
+  const { directs } = require('../src/sources/scan');
+  const o = directs([{ key: '1', title: 'Ana', text: '@ana\noi, tudo bem?' }, { key: '2', title: 'Bia', text: '@bia\nVocê: valeu' }], () => false, 'xdm:');
+  assert.equal(o.length, 1); assert.equal(o[0].text, 'oi, tudo bem?');
+});
+test('curtidas do X vêm ligadas, e quem já usava ganha uma vez só', () => {
+  const dir = tmp(); const src = { id: 's', network: 'x', enabled: true, target: { id: 'me' }, events: { mention: { on: true, channelId: 'a', mention: '' }, like: { on: false, channelId: 'a', mention: '' } } };
+  writeJson(path.join(dir, 'avisante.json'), { version: 2, channels: [{ id: 'a' }], sources: [src] });
+  const crypt = { encrypt: (s) => s, decrypt: (s) => s };
+  const s = createStore(dir, crypt); assert.equal(s.config.sources[0].events.like.on, true);
+  s.config.sources[0].events.like.on = false; s.saveConfig();
+  assert.equal(createStore(dir, crypt).config.sources[0].events.like.on, false, 'desligou depois: fica desligado');
+});
 test('conta desconectada: um aviso por queda, no canal e com a marcação escolhidos', async () => {
   const d = await discord(); let ok = true;
   const t = setup(d, [], { network: 'x', target: { id: 'me', name: 'zé' }, events: { other: ev('a') } });

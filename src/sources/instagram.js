@@ -20,7 +20,7 @@ module.exports = {
     let counts = ['message', 'activity'];
     if (ctx.events.includes('message')) {
       // Caixa de mensagens: diz quem mandou e o quê. Se a lista não aparecer, cai no número de não lidas.
-      const box = await ctx.sites.instagram.read('https://www.instagram.com/direct/inbox/').catch((e) => { if (e.kind === 'auth') throw e; return null; });
+      const box = await ctx.sites.instagram.read('https://www.instagram.com/direct/inbox/', { list: true }).catch((e) => { if (e.kind === 'auth') throw e; return null; });
       if (box && box.items.length) {
         counts = ['activity'];
         out.push(...directs(box.items, ctx.seen, 'igdm:').map((d) => ({ ...d, event: 'message', url: d.url || TEXT.message.url })));

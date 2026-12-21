@@ -65,7 +65,7 @@ module.exports = {
       const site = ctx.sites?.twitch;
       if (!site || !(await site.status())) throw new SourceError('auth', 'Entre na Twitch em Contas para ver seguidores, inscrições, bits e raids.');
       if (site.user && site.user !== handle) throw new SourceError('input', `Você entrou na Twitch como ${site.user}; estes avisos só valem para o seu canal.`);
-      const r = await site.read();
+      const r = await site.read(undefined, { list: true });
       for (const n of pickNew(r.items, (k) => ctx.seen('tw:' + k))) {
         const event = classify(`${n.title} ${n.text}`, RULES);
         out.push({ event, id: n.key, key: 'tw:' + n.key, title: n.title, text: n.text, avatar: n.avatar, url: n.url || source.target.url, quiet: n.quiet });

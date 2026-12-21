@@ -6,7 +6,12 @@
 
 function scanPage() {
   const LOGIN = /\/(login|signin|sign_in|i\/flow\/login|accounts\/login|ServiceLogin|v3\/signin)\b/i;
-  const loggedOut = LOGIN.test(location.href) || [...document.querySelectorAll('input[type=password]')].some((e) => e.offsetParent);
+  const shown = (e) => e.getClientRects().length > 0;
+  const chat = /^\/(messages|i\/chat|direct)(\/|$)/.test(location.pathname);
+  const pass = [...document.querySelectorAll('input[type=password]')].some(shown);
+  // O chat novo do X pede um código próprio para abrir as mensagens. Isso não é "saiu da conta".
+  const locked = chat && !LOGIN.test(location.href) && (/\/pin(\/|$)/.test(location.pathname) || pass || [...document.querySelectorAll('input[inputmode=numeric],input[autocomplete=one-time-code]')].some(shown));
+  const loggedOut = LOGIN.test(location.href) || (pass && !locked);
   const TIME = /(\bhá\s+)?\b\d{1,3}\s?(s|seg|min|m|h|d|sem|w|mo|a|y)\b(\s+(atrás|ago))?|\b(agora|now|ontem|yesterday|just now)\b/gi;
   const chrome = (e) => e.closest('nav,header,footer,aside,[role=navigation],[role=banner],[role=dialog],[role=menu],[aria-hidden="true"]');
   const sig = (e) => `${e.tagName}|${e.getAttribute('role') || ''}|${e.getAttribute('data-testid') || [...e.classList].sort()[0] || ''}`;
@@ -25,6 +30,20 @@ function scanPage() {
       if (score > bestScore && !chrome(p)) { best = list; bestScore = score; }
     }
   }
+  // Caixa de mensagens: uma linha por conversa, mesmo que só exista uma.
+  if (chat) {
+    const talk = (a) => { try { return (new URL(a.href).pathname.match(/^\/(?:messages|i\/chat|direct\/t)\/([\w:-]*\d[\w:-]*)\/?$/) || [])[1]; } catch { return null; } };
+    const rows = new Map();
+    for (const a of document.querySelectorAll('a[href]')) {
+      const id = talk(a);
+      if (id && !rows.has(id) && !a.closest('nav,header')) rows.set(id, a.closest('[role=listitem],[role=row],li,[data-testid*="conversation" i]') || a);
+    }
+    if (rows.size) best = [...new Set(rows.values())];
+  } else {
+    // Notificações marcadas como <article>: valem mesmo que sejam só uma ou duas.
+    const arts = [...document.querySelectorAll('main article')].filter((a) => !a.parentElement.closest('article'));
+    if (arts.length && location.pathname.startsWith('/notifications')) best = arts;
+  }
   const linkScore = (h) => (/\d{5,}/.test(h) ? 2 : 0) + h.split('/').length / 10;
   const items = (best || []).map((c) => {
     const r = c.getBoundingClientRect();
@@ -34,7 +53,7 @@ function scanPage() {
     const lines = (c.innerText || c.textContent).split('\n').map((s) => s.trim()).filter((s) => s && s !== tt && s.replace(TIME, '').replace(/[·•\s]/g, ''));
     const key = lines.join(' ').replace(TIME, '').replace(/\s+/g, ' ').trim().slice(0, 300);
     if (key.length < 3) return null;
-    const links = [...c.querySelectorAll('a[href]')].map((a) => a.href).filter((h) => /^https?:/.test(h));
+    const links = [...(c.matches('a[href]') ? [c] : []), ...c.querySelectorAll('a[href]')].map((a) => a.href).filter((h) => /^https?:/.test(h));
     const img = [...c.querySelectorAll('img')].map((i) => i.currentSrc || i.getAttribute('src') || '').find((s) => /^https:/.test(s));
     return { key, title: (lines[0] || '').slice(0, 200), text: lines.slice(1).join('\n').slice(0, 600), url: links.sort((a, b) => linkScore(b) - linkScore(a))[0], avatar: img, when: (t && t.getAttribute('datetime')) || undefined };
   }).filter(Boolean);
@@ -56,7 +75,7 @@ function scanPage() {
     if (m && !badges.some((b) => b.label.includes(e.getAttribute('aria-label')))) badges.push({ n: +m[1], label: e.getAttribute('aria-label') + ' ' + (e.getAttribute('href') || '') });
   }
   const title = +((document.title.match(/^\((\d+)\+?\)/) || [])[1] || 0);
-  return { loggedOut, items, badges, title, url: location.href, life: window.__avm || 0 };
+  return { loggedOut, locked, items, badges, title, url: location.href, life: window.__avm || 0 };
 }
 
 // Só o que é novo. Se quase tudo "virou novo" de uma vez, o site mudou o visual: marca sem avisar.
@@ -68,10 +87,11 @@ function pickNew(items, seen) {
 // Caixa de mensagens: cada conversa é um item (nome em cima, última mensagem embaixo).
 // Quando a última mensagem muda, a chave muda e vira aviso. Mensagem que você mesmo mandou não avisa.
 const MINE = /^(você|voce|you)\s*:/i;
+const said = (n) => (n.text || '').split('\n').map((s) => s.trim()).filter((s) => s && !/^@\w+$/.test(s))[0] || ''; // sem a linha do @usuario
 function directs(items, seen, prefix) {
-  return pickNew(items, (k) => seen(prefix + k)).filter((n) => n.title && !MINE.test(n.text || '')).map((n) => ({
+  return pickNew(items, (k) => seen(prefix + k)).filter((n) => n.title && !MINE.test(said(n))).map((n) => ({
     event: 'dm', id: n.key, key: prefix + n.key, quiet: n.quiet, avatar: n.avatar, url: n.url,
-    title: `${n.title} mandou uma mensagem`, text: (n.text || '').split('\n')[0].replace(/\s*·\s*\d+\s*\w+$/, '').slice(0, 300),
+    title: `${n.title} mandou uma mensagem`, text: said(n).replace(/\s*·\s*\d+\s*\w+$/, '').slice(0, 300),
   }));
 }
 // Tipo do aviso pelo texto, em português e inglês. O que não bate cai em "other".

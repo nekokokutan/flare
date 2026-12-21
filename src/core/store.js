@@ -18,6 +18,7 @@ function writeJson(file, obj) {
 const DEFAULT_CONFIG = { version: 2, paused: false, intervalMinutes: 2, vgenMinutes: 5, autoStart: true, channels: [], sources: [],
   // Conta que caiu: canal vazio quer dizer "o mesmo canal dos avisos daquela rede".
   loginAlert: { on: true, channelId: '', mention: '' },
+  marks: [], // pessoas e cargos já usados nas marcações: { key: 'u:<id>' ou '<id>', name }
   discord: { name: '', photo: '' }, // como os avisos aparecem no Discord; cada canal pode ter o seu (channel.discord)
 };
 const DEFAULT_STATE = { sources: {}, queue: [], activity: [], vgen: {}, login: {} };
@@ -43,6 +44,18 @@ function createStore(dir, crypt) {
   if (raw && raw.data) {
     // Chaves cifradas em outro Windows não abrem aqui: a pessoa reconecta, o resto continua.
     try { secrets = JSON.parse(crypt.decrypt(raw.data)); } catch { secrets = {}; }
+  }
+  // 2.6.1: curtidas do X passaram a vir ligadas. Quem já usava ganha também, uma vez só.
+  if (!config.xLikes) {
+    for (const s of config.sources) if (s.network === 'x' && !s.events?.like?.on) {
+      const base = Object.values(s.events || {}).find((e) => e.on && e.channelId);
+      if (base) s.events.like = { on: true, channelId: base.channelId, mention: '' };
+    }
+    config.xLikes = true;
+  }
+  // IDs marcados antes de existir a lista de nomes entram nela sem nome.
+  for (const m of [config.loginAlert.mention, ...config.sources.flatMap((s) => Object.values(s.events || {}).map((e) => e.mention))].flatMap((x) => String(x || '').split(','))) {
+    if (/^(u:)?\d{15,22}$/.test(m) && !config.marks.some((k) => k.key === m)) config.marks.push({ key: m, name: '' });
   }
   const store = {
     dir, config, state, secrets, migrated,

@@ -64,12 +64,12 @@ const who = (n, t) => (/^https:/.test(t.avatar || '') && !broken.has(t.avatar)
   : `<span class="who plain" data-key="logo">${logo(n)}</span>`);
 const sw = (on, act, data, label, dis, main) => `<button type="button" class="switch${main ? ' main' : ''}" role="switch" aria-checked="${!!on}" data-act="${act}" ${data} aria-label="${esc(label)}" ${dis ? 'disabled' : ''}></button>`;
 const errLine = (t) => (t ? `<span class="err" role="alert">${ICONS.erro}<span>${esc(t)}</span></span>` : '<span class="err" role="alert"></span>');
-const MENTIONS = [['', 'Ninguém'], ['here', '@here'], ['everyone', '@everyone'], ['role', 'Um cargo…'], ['user', 'Uma pessoa…']];
-// Marcação guardada: '', 'here', 'everyone', '<id>' (cargo) ou 'u:<id>' (pessoa). "pick" = escolheu cargo/pessoa e ainda não pôs o ID.
-const mKind = (m, pick) => pick || (/^u:/.test(m) ? 'user' : /^\d+$/.test(m) ? 'role' : m);
-const mWant = (kind, id) => (kind === 'user' ? 'u:' : '') + id;
+// Marcação guardada: 'everyone', 'here', '<id>' (cargo) e 'u:<id>' (pessoa), separados por vírgula.
 const ID_OK = /^\d{15,22}$/;
-const idField = (kind, value, attrs) => `<label class="line" data-key="id-${kind}"><span class="grow">${kind === 'user' ? 'ID da pessoa' : 'ID do cargo'}</span><input class="inline" ${attrs} inputmode="numeric" placeholder="123456789012345678" value="${esc(value.replace(/\D/g, ''))}"></label>`;
+const ID_HELP = 'https://support.discord.com/hc/pt-br/articles/206346498';
+const marksOf = (v) => (v ? v.split(',') : []);
+const markName = (k) => { const m = S.marks.find((x) => x.key === k); return '@' + (m ? m.name || k.replace('u:', '') : k.replace('u:', '')); };
+const markBtn = (v, attrs, label) => { const t = marksOf(v).map(markName).join(', '); return `<button type="button" class="btn mark ${t ? 'on' : ''}" data-act="marks" ${attrs} aria-label="Marcar em ${esc(label)}${t ? ': ' + esc(t) : ''}" ${t ? `title="${esc(t)}"` : ''}>${t ? esc(t) : 'Marcar…'}</button>`; };
 const short = (n) => n.name.split(' ')[0];
 const no = (n) => (n.id === 'twitch' ? 'na ' : 'no ') + short(n), doo = (n) => (n.id === 'twitch' ? 'da ' : 'do ') + short(n); // "na Twitch", "no X"
 const net = (id) => S.networks.find((n) => n.id === id);
@@ -125,17 +125,17 @@ const DC_AVATAR = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http:/
 const hhmm = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const dcPreview = (name, photo, avatar = '') => `<div class="dc" aria-label="Prévia no Discord">${avatar || `<img class="dc-av" src="${photo || DC_AVATAR}" alt="">`}<div class="dc-body"><div class="dc-head"><b class="dc-name">${esc(name)}</b><span class="dc-app">APP</span><span class="dc-time">Hoje às ${hhmm()}</span></div><div class="dc-embed"><div class="dc-title">Novo vídeo no canal</div><div class="dc-text">Assista agora.</div><div class="dc-foot">YouTube · Novo vídeo</div></div><span class="dc-btn">Ver mais <svg viewBox="0 0 12 12"><path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span></div></div>`;
 const empty = (icon, title, btn = '') => `<div class="empty"><div class="sym">${icon}</div><b>${title}</b>${btn}</div>`;
-let loginPick = ''; // escolheu "Um cargo…" ou "Uma pessoa…", mas ainda não escreveu o ID
 const view = {
   avisos() {
     if (!S.sources.length) return empty(ICONS.avisos, 'Nenhum aviso ainda', '<button class="btn main" data-act="add">Adicionar aviso…</button>');
     const paused = S.paused ? '<div class="card" data-key="pausa"><div class="row"><div class="grow t">Pausado</div><button class="btn" data-act="resume">Retomar</button></div></div>' : '';
     return paused + S.sources.map((s) => {
       const n = net(s.network), on = n.events.filter((e) => s.events[e.key]?.on);
-      const rows = on.map((e) => `<div class="row in" data-key="${e.key}"><div class="grow fade">${esc(e.label)}</div><select class="fade" data-chg="route" data-id="${s.id}" data-ev="${e.key}" aria-label="Canal de ${esc(e.label)}">${chOpts(s.events[e.key].channelId)}</select></div>`).join('')
+      const rows = on.map((e) => `<div class="row in" data-key="${e.key}"><div class="grow fade">${esc(e.label)}</div>${markBtn(s.events[e.key].mention, `data-id="${s.id}" data-ev="${e.key}"`, e.label)}<select class="fade" data-chg="route" data-id="${s.id}" data-ev="${e.key}" aria-label="Canal de ${esc(e.label)}">${chOpts(s.events[e.key].channelId)}</select></div>`).join('')
         || `<div class="row in"><div class="grow s">Nenhum tipo de aviso ligado.</div></div>`;
       const foot = s.enabled && s.status?.ok === false
-        ? `<div class="row in foot" data-key="erro">${errLine(s.status.error)}${s.status.kind === 'auth' ? `<button class="btn" data-act="account" data-id="${n.id}">Reconectar…</button>` : ''}</div>` : '';
+        ? `<div class="row in foot" data-key="erro">${errLine(s.status.error)}${s.status.kind === 'auth' ? `<button class="btn" data-act="account" data-id="${n.id}">Reconectar…</button>` : ''}</div>`
+        : s.enabled && s.status?.note ? `<div class="row in foot" data-key="recado"><div class="grow s">${esc(s.status.note.text)}</div><button class="btn" data-act="chatOpen" data-id="${n.id}">Abrir…</button></div>` : '';
       return `<section class="card ${s.enabled ? '' : 'off'}" data-key="${s.id}"><div class="row top"><span class="fade">${who(s.network, s.target)}</span><div class="grow fade"><div class="t one">${esc(s.target.name)}</div>${s.target.name !== n.name ? `<div class="s one">${esc(n.name)}</div>` : ''}</div><button class="btn" data-act="edit" data-id="${s.id}" aria-label="Editar ${esc(s.target.name)}">Editar…</button>${sw(s.enabled, 'toggle', `data-id="${s.id}"`, `Avisos de ${s.target.name}`, false, true)}</div>${foot}${rows}</section>`;
     }).join('');
   },
@@ -154,13 +154,13 @@ const view = {
   },
   contas() {
     const needs = S.networks.filter((n) => n.requiresAccount || n.optionalAccount);
-    const l = S.settings.loginAlert, kind = mKind(l.mention, loginPick), needId = kind === 'role' || kind === 'user';
+    const l = S.settings.loginAlert;
     return `<div class="card">${needs.map((n) => {
       const a = S.accounts[n.id], bad = lost(S, n.id);
       return `<button class="row" data-act="account" data-id="${n.id}" data-key="${n.id}">${logo(n.id)}<div class="grow"><div class="t">${esc(n.name)}</div>${a && a.label !== 'Minha conta' ? `<div class="s">${esc(a.label)}</div>` : ''}</div><span class="state ${bad ? 'falhou' : ''}">${bad ? `${ICONS.erro}Reconectar` : a ? `${ICONS.certo}Conectado` : 'Conectar'}</span><span class="s">${ICONS.seta}</span></button>`;
     }).join('')}</div>
     <h2>Conta desconectada</h2><div class="card" data-key="login"><div class="row"><div class="grow t">Avisar no Discord</div>${sw(l.on, 'loginOn', '', 'Avisar no Discord quando uma conta desconectar')}</div>${l.on ? `<div class="row" data-key="canal"><div class="grow">Canal</div><select data-chg="loginChannel" aria-label="Canal do aviso de conta">${opts([['', 'O mesmo dos avisos'], ...S.channels.map((c) => [c.id, c.name]), ['+', 'Novo canal…']], l.channelId)}</select></div>
-    <div class="row" data-key="marcar"><div class="grow">Marcar</div><select data-chg="loginMention" aria-label="Quem marcar">${opts(MENTIONS, kind)}</select></div>${needId ? `<div class="row" data-key="id">${idField(kind, l.mention, `id="login-role" data-chg="loginRole" data-kind="${kind}"`).replace(/^<label class="line"[^>]*>|<\/label>$/g, '')}</div>` : ''}${S.channels.length ? '<div class="row" data-key="teste"><div class="grow">Teste</div><button class="btn" data-act="loginTest">Enviar teste</button></div>' : ''}` : ''}</div>`;
+    <div class="row" data-key="marcar"><div class="grow">Marcar</div>${markBtn(l.mention, 'data-login="1"', 'conta desconectada')}</div>${S.channels.length ? '<div class="row" data-key="teste"><div class="grow">Teste</div><button class="btn" data-act="loginTest">Enviar teste</button></div>' : ''}` : ''}</div>`;
   },
   ajustes() {
     const s = S.settings, mins = s.intervals.map((m) => [m, `${m} min`]), look = S.look;
@@ -193,7 +193,6 @@ const foot = (main, { left = '', err = '', cancel = true } = {}) => `<div class=
 const mainBtn = (text, busy, attr = '') => `<button class="btn main" ${attr} ${sheet.busy ? 'disabled' : ''}>${sheet.busy ? busy || text : text}</button>`;
 const stepKey = () => `${sheet.kind}-${sheet.net || ''}-${sheet.id || ''}`;
 const hasAccount = (id) => !id || !!S.accounts[id];
-const needsId = (v) => ['role', 'user'].includes(mKind(v.mention, v.pick));
 const visibleEvents = () => net(sheet.net).events.filter((e) => !e.own || sheet.target.own);
 
 const sheets = {
@@ -208,12 +207,18 @@ const sheets = {
   events() {
     const n = net(sheet.net), t = sheet.target, saved = S.sources.find((s) => s.id === sheet.id);
     const rows = visibleEvents().map((e) => {
-      const v = sheet.events[e.key], locked = !hasAccount(e.needs), on = v.on && !locked, kind = mKind(v.mention, v.pick);
+      const v = sheet.events[e.key], locked = !hasAccount(e.needs), on = v.on && !locked;
       const canTest = saved && v.channelId && saved.events[e.key]?.channelId === v.channelId;
-      const more = on ? `<div class="sub"><label class="line"><span class="grow">Canal</span><select data-chg="evChannel" data-ev="${e.key}">${chOpts(v.channelId)}</select></label><label class="line"><span class="grow">Marcar</span><select data-chg="evMention" data-ev="${e.key}">${opts(MENTIONS, kind)}</select></label>${kind === 'role' || kind === 'user' ? idField(kind, v.mention, `data-inp="id" data-kind="${kind}" data-ev="${e.key}"`) : ''}${canTest ? `<div class="line" data-key="teste"><span class="grow">Teste</span><button class="btn" data-act="testEvent" data-ev="${e.key}">Enviar teste</button></div>` : ''}</div>` : '';
+      const more = on ? `<div class="sub"><label class="line"><span class="grow">Canal</span><select data-chg="evChannel" data-ev="${e.key}">${chOpts(v.channelId)}</select></label><div class="line"><span class="grow">Marcar</span>${markBtn(v.mention, `data-ev="${e.key}"`, e.label)}</div>${canTest ? `<div class="line" data-key="teste"><span class="grow">Teste</span><button class="btn" data-act="testEvent" data-ev="${e.key}">Enviar teste</button></div>` : ''}</div>` : '';
       return `<div class="ev" data-key="${e.key}"><div class="row"><div class="grow t">${esc(e.label)}</div>${locked ? `<button class="btn" data-act="account" data-id="${e.needs}">Entrar ${esc(no(net(e.needs)))}…</button>` : sw(on, 'ev', `data-ev="${e.key}"`, e.label)}</div>${more}</div>`;
     }).join('');
     return head(sheet.id ? 'Editar aviso' : 'O que avisar', !sheet.id) + `<div class="sb step" data-key="${stepKey()}"><div class="card"><div class="row">${who(n.id, t)}<div class="grow"><div class="t one">${esc(t.name)}</div>${t.name !== n.name ? `<div class="s one">${esc(n.name)}${t.handle && t.handle.toLowerCase() !== t.name.toLowerCase() ? ', ' + esc(t.handle) : ''}</div>` : ''}</div></div></div><div class="card">${rows}</div></div>${foot(mainBtn(sheet.id ? 'Salvar' : 'Adicionar', '', 'data-act="saveSource"'), { err: sheet.err, cancel: !!sheet.id, left: sheet.id ? '<button class="btn red" data-act="removeSource">Remover…</button>' : '' })}`;
+  },
+  marks() {
+    const on = new Set(marksOf(sheet.value));
+    const row = (k, sub, x) => `<div class="row" data-key="${k}"><div class="grow"><div class="t one">${esc(markName(k))}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>${x ? `<button type="button" class="link" data-act="markDrop" data-key2="${k}">Remover</button>` : ''}${sw(on.has(k), 'markFlip', `data-key2="${k}"`, markName(k))}</div>`;
+    const pend = sheet.pend.map((p, i) => `<div class="row pend" data-key="p${p.n}"><input data-pend="name" data-i="${i}" aria-label="Nome" placeholder="Nome" autocomplete="off" value="${esc(p.name)}"><input data-pend="id" data-i="${i}" aria-label="ID" placeholder="ID" inputmode="numeric" autocomplete="off" value="${esc(p.id)}"><select data-chg="pendKind" data-i="${i}" aria-label="Pessoa ou cargo">${opts([['user', 'Pessoa'], ['role', 'Cargo']], p.kind)}</select></div>`).join('');
+    return head(`Marcar em ${sheet.label}`, !!sheet.prev) + `<form class="step" data-key="${stepKey()}" data-form="marks"><div class="sb"><div class="addmark"><input name="q" aria-label="Nome ou ID" placeholder="Nome ou ID, separados por vírgula" autocomplete="off" spellcheck="false" value="${esc(sheet.q)}"><button type="button" class="btn" data-act="markAdd">Adicionar</button></div>${pend ? `<div class="card" data-key="pend">${pend}</div><button type="button" class="link" data-act="open" data-url="${ID_HELP}">Onde achar o ID?</button>` : ''}<div class="card" data-key="lista">${S.marks.map((m) => row(m.key, m.key.startsWith('u:') ? '' : 'Cargo', true)).join('')}${row('everyone')}${row('here')}</div></div>${foot(mainBtn('Pronto', 'Salvando…'), { err: sheet.err, cancel: !sheet.prev })}</form>`;
   },
   channel() {
     const c = S.channels.find((x) => x.id === sheet.id);
@@ -346,6 +351,19 @@ function editSource(id) {
   const base = Object.fromEntries(net(s.network).events.map((e) => [e.key, { on: false, channelId: '', mention: '' }]));
   open({ kind: 'events', id, net: s.network, target: s.target, events: structuredClone({ ...base, ...s.events }) });
 }
+// "lony, bia, 123…": o que já é conhecido liga na hora; o resto vira uma linha pedindo só o que falta.
+let pendN = 0;
+function readMarks() {
+  const q = $('#sheet [name=q]'), on = new Set(marksOf(sheet.value));
+  for (const raw of q.value.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+    const tag = raw.match(/^<@([!&]?)(\d{15,22})>$/), id = tag ? tag[2] : ID_OK.test(raw) ? raw : '', name = id ? '' : raw.replace(/^@+/, '');
+    if (name === 'everyone' || name === 'here') { on.add(name); continue; }
+    const hit = S.marks.find((m) => (id ? m.key.replace('u:', '') === id : m.name.toLowerCase() === name.toLowerCase()));
+    if (hit) on.add(hit.key);
+    else if (!sheet.pend.some((p) => (id ? p.id === id : p.name.toLowerCase() === name.toLowerCase()))) sheet.pend.push({ n: ++pendN, name, id, kind: tag && tag[1] === '&' ? 'role' : 'user' });
+  }
+  sheet.value = [...on].join(','); sheet.q = ''; q.value = ''; sheet.err = '';
+}
 const result = (r, ch) => toast(r.status === 'entregue' ? `Teste entregue em ${ch}` : r.error || 'O teste ficou na fila.');
 const flip = (el) => { const on = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', on); return on; };
 const channelName = (id) => S.channels.find((c) => c.id === id)?.name || '';
@@ -372,8 +390,7 @@ const acts = {
   async saveSource() {
     const on = visibleEvents().filter((e) => sheet.events[e.key].on && hasAccount(e.needs));
     const miss = on.find((e) => !sheet.events[e.key].channelId);
-    const badRole = on.find((e) => needsId(sheet.events[e.key]) && !ID_OK.test(sheet.events[e.key].mention.replace(/^u:/, '')));
-    sheet.err = !on.length ? 'Ligue pelo menos um tipo de aviso.' : miss ? `Escolha o canal de “${miss.label}”.` : badRole ? `O ID ${mKind(sheet.events[badRole.key].mention, sheet.events[badRole.key].pick) === 'user' ? 'da pessoa' : 'do cargo'} em “${badRole.label}” tem de 15 a 22 números.` : '';
+    sheet.err = !on.length ? 'Ligue pelo menos um tipo de aviso.' : miss ? `Escolha o canal de “${miss.label}”.` : '';
     if (sheet.err) return drawSheet();
     const { id, events } = sheet, network = sheet.net;
     await work(async () => {
@@ -388,6 +405,21 @@ const acts = {
     if (await ask(`Remover ${target.name}?`, 'Os avisos deste perfil param de chegar.', 'Remover')) { await call('sourceRemove', { id }); close(); }
   },
   testEvent: (d) => work(async () => { const ch = channelName(sheet.events[d.ev].channelId); result(await call('eventTest', { id: sheet.id, event: d.ev }), ch); }),
+  marks(d) {
+    const base = { kind: 'marks', q: '', pend: [], err: '' };
+    if (d.login) return open({ ...base, label: 'conta desconectada', value: S.settings.loginAlert.mention, save: (mention) => call('loginAlertSave', { mention }) });
+    if (sheet) { const p = sheet; return open({ ...base, label: net(p.net).events.find((e) => e.key === d.ev).label, value: p.events[d.ev].mention, prev: p, save: (m) => { p.events[d.ev].mention = m; } }); }
+    const s = S.sources.find((x) => x.id === d.id);
+    open({ ...base, label: net(s.network).events.find((e) => e.key === d.ev).label, value: s.events[d.ev].mention, save: (m) => { const events = structuredClone(S.sources.find((x) => x.id === d.id).events); events[d.ev].mention = m; return call('sourceSave', { id: d.id, events }); } });
+  },
+  markFlip(d) { const v = new Set(marksOf(sheet.value)); if (!v.delete(d.key2)) v.add(d.key2); sheet.value = [...v].join(','); drawSheet(); },
+  async markDrop(d) {
+    if (!(await ask(`Remover ${markName(d.key2)}?`, 'Sai de todos os avisos que marcam.', 'Remover'))) return;
+    await call('markRemove', { key: d.key2 });
+    const out = (v) => marksOf(v).filter((k) => k !== d.key2).join(',');
+    if (sheet?.kind === 'marks') { sheet.value = out(sheet.value); if (sheet.prev?.events) for (const e of Object.values(sheet.prev.events)) e.mention = out(e.mention); drawSheet(); }
+  },
+  markAdd() { readMarks(); drawSheet(); ($('#sheet [data-pend=id][value=""]') || $('#sheet [name=q]')).focus(); },
   channel: (d) => open({ kind: 'channel', id: d.id }),
   async removeChannel() {
     const { id } = sheet, n = S.sources.filter((s) => Object.values(s.events).some((e) => e.on && e.channelId === id)).length;
@@ -400,6 +432,7 @@ const acts = {
     if (await ask(`Desconectar ${n.name}?`, 'Os avisos que dependem desta conta param até você reconectar.', 'Desconectar')) { await call('accountDisconnect', { network: n.id }); close(); }
   },
   siteOpen: () => call('siteOpen', { network: sheet.net }),
+  chatOpen: (d) => call('siteOpen', { network: d.id, chat: true }),
   siteCheck: () => work(async () => { const n = net(sheet.net); if (!(await call('siteStatus', { network: n.id })).loggedIn) throw new Error(`Ainda não vi o seu login ${no(n)}.`); }),
   open: (d) => call('openUrl', { url: d.url }),
   data: () => call('openData'),
@@ -442,19 +475,12 @@ const changes = {
     p.events[d.ev].channelId = v; p.err = '';
     drawSheet();
   },
-  evMention(d, v) { const x = sheet.events[d.ev], id = v === 'role' || v === 'user'; x.pick = id ? v : ''; x.mention = id ? '' : v; drawSheet(); if (id) $(`[data-inp=id][data-ev=${d.ev}]`)?.focus(); },
   loginChannel(_d, v) {
     const save = (channelId) => call('loginAlertSave', { channelId });
     if (v === '+') { repaint(); return open({ kind: 'channel', done: save }); }
     return save(v);
   },
-  loginMention(_d, v) { loginPick = v === 'role' || v === 'user' ? v : ''; render(); if (loginPick) $('#login-role').focus(); return call('loginAlertSave', { mention: loginPick ? '' : v }); },
-  loginRole(d, v) {
-    const kind = d.kind || 'role';
-    if (!ID_OK.test(v.trim())) throw new Error(`O ID ${kind === 'user' ? 'da pessoa' : 'do cargo'} tem de 15 a 22 números.`);
-    loginPick = '';
-    return call('loginAlertSave', { mention: mWant(kind, v.trim()) });
-  },
+  pendKind(d, v) { sheet.pend[d.i].kind = v; },
   lookName: (d, v) => call('discordName', { channelId: d.ch, name: v }),
   interval: (_d, v) => call('settings', { intervalMinutes: +v }),
   vgenInterval: (_d, v) => call('settings', { vgenMinutes: +v }),
@@ -468,7 +494,7 @@ document.addEventListener('input', (e) => {
   const d = e.target.dataset;
   if (d.crop === 'zoom') { sheet.z = +e.target.value; cropDraw(); return; }
   if (d.chg === 'lookName') { const n = e.target.closest('.card')?.querySelector('.dc-name'); if (n) n.textContent = e.target.value.trim() || e.target.placeholder.replace('Nome da rede', 'YouTube'); }
-  if (d.inp === 'id') Object.assign(sheet.events[d.ev], { mention: mWant(d.kind, e.target.value.trim()), pick: d.kind });
+  if (d.pend) sheet.pend[d.i][d.pend] = e.target.value;
 });
 document.addEventListener('keydown', (e) => {
   if (!e.ctrlKey || e.altKey || e.shiftKey || !S || sheet || $('#alert').open) return;
@@ -502,6 +528,17 @@ document.addEventListener('submit', (e) => {
       if (mine.prev) back(); else { close(); toast('Canal salvo'); }
     },
     account: () => call('accountConnect', { network: mine.net, values: v }),
+    async marks() {
+      readMarks();
+      mine.pend = mine.pend.filter((p) => p.name.trim() || p.id.trim());
+      const bad = mine.pend.find((p) => !ID_OK.test(p.id.trim()));
+      if (bad) throw new Error(bad.id.trim() ? 'O ID tem de 15 a 22 números.' : `Falta o ID de ${bad.name.trim()}.`);
+      const list = mine.pend.map((p) => ({ key: (p.kind === 'user' ? 'u:' : '') + p.id.trim(), name: p.name }));
+      if (list.length) { await call('marksAdd', { list }); S = await call('snapshot'); }
+      mine.value = [...new Set([...marksOf(mine.value), ...list.map((m) => m.key)])].join(','); mine.pend = [];
+      await mine.save(mine.value);
+      if (mine.prev) back(); else close();
+    },
   };
   work(run[e.target.dataset.form]);
 });

@@ -74,7 +74,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   ok(await js(`document.querySelector('[data-chg=evChannel][data-ev=video]').selectedOptions[0].textContent==='vídeos'`), 'canal criado já vem escolhido');
   await choose('[data-chg=evChannel][data-ev=short]', 'Novo canal…'); await until(`document.querySelector('[name=url]')`, 'segundo canal');
   await type('[name=url]', base + '/shorts'); await type('[name=name]', 'shorts'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta 2');
-  await choose('[data-chg=evMention][data-ev=short]', '@everyone'); await choose('[data-chg=evChannel][data-ev=live]', 'vídeos');
+  await click('[data-act=marks][data-ev=short]'); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markFlip][data-key2=everyone]'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta da marcação'); ok(await js(`document.querySelector('[data-act=marks][data-ev=short]').textContent==='@everyone'`), 'marcação escolhida aparece no tipo'); await choose('[data-chg=evChannel][data-ev=live]', 'vídeos');
   await shot('tipos'); await shot('tipos-estreito', 560, 480);
   win.setContentSize(940, 680);
   await click('[data-act=saveSource]'); await until(`document.querySelector('section.card')&&!document.querySelector('#sheet').open`, 'aviso na lista');
@@ -93,9 +93,9 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   ok(got[0].url === '/videos' && got[1].url === '/shorts', 'cada tipo de aviso chegou no seu canal');
   ok(!got[1].body.content, 'teste não marca @everyone');
   // Trocar o canal direto na lista
-  await choose('section.card:last-of-type [data-ev=short]', 'vídeos'); await until(`S.sources[1].events.short.channelId===S.channels[0].id`, 'troca');
+  await choose('section.card:last-of-type select[data-ev=short]', 'vídeos'); await until(`S.sources[1].events.short.channelId===S.channels[0].id`, 'troca');
   ok(true, 'trocar o canal direto na lista');
-  await choose('section.card:last-of-type [data-ev=short]', 'shorts');
+  await choose('section.card:last-of-type select[data-ev=short]', 'shorts');
   await sleep(3200);
   await js(`document.querySelector('section.card:last-of-type select').showPicker()`); await shot('menu'); await js(`document.activeElement.blur(); document.querySelectorAll('select').forEach(s=>s.matches(':open')&&s.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})))`);
   await click('[data-page=canais]'); await click('[data-page=avisos]');
@@ -109,13 +109,12 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await click('[data-page=atividade]'); await shot('atividade');
   await click('[data-page=contas]'); await shot('contas');
   // Aviso de conta desconectada: canal e marcação próprios
-  await choose('[data-chg=loginChannel]', 'vídeos'); await choose('[data-chg=loginMention]', '@here'); await until(`S.settings.loginAlert.channelId===S.channels[0].id&&S.settings.loginAlert.mention==='here'`, 'salva o aviso de login');
+  await choose('[data-chg=loginChannel]', 'vídeos'); await click('[data-act=marks][data-login]'); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markFlip][data-key2=here]'); await click('.sf .main'); await until(`S.settings.loginAlert.channelId===S.channels[0].id&&S.settings.loginAlert.mention==='here'`, 'salva o aviso de login');
   let c0 = got.length; await click('[data-act=loginTest]'); while (got.length === c0) await sleep(30);
   ok(got.at(-1).url === '/videos' && !got.at(-1).body.content, 'teste do aviso de login chega no canal escolhido, sem marcar');
   await until(`document.querySelector('#toast').textContent==='Teste entregue em vídeos'`, 'mensagem de entregue'); ok(true, 'a tela diz que o teste chegou');
   await shot('teste-enviado');
-  await choose('[data-chg=loginMention]', 'Um cargo…'); await until(`document.querySelector('#login-role')`, 'campo do cargo'); await sleep(3000); await shot('contas-cargo', 940, 820); await shot('contas-estreito', 560, 480); win.setContentSize(940, 680);
-  await js(`(()=>{const e=document.querySelector('#login-role');e.value='123456789012345678';e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.loginAlert.mention==='123456789012345678'`, 'salva cargo'); ok(true, 'cargo salvo');
+  await sleep(3000); await shot('contas-marcar', 940, 820); await shot('contas-estreito', 560, 480); win.setContentSize(940, 680);
   await click('[data-act=loginOn]'); await until(`!S.settings.loginAlert.on&&!document.querySelector('[data-chg=loginChannel]')`, 'desliga'); await click('[data-act=loginOn]'); await until('S.settings.loginAlert.on', 'liga'); ok(true, 'liga e desliga');
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:',',ctrlKey:true,bubbles:true}))`); ok(await js(`document.querySelector('#bar h1').textContent==='Ajustes'`), 'Ctrl+, abre Ajustes'); await click('[data-page=contas]');
   await click('[data-act=account][data-id=twitch]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'conta twitch'); await shot('conta-twitch');
@@ -183,10 +182,21 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   const g1 = got.length; await js(`call('channelTest',{id:'${vid}'})`); while (got.length === g1) await sleep(30);
   ok(got.at(-1).body.username === 'Lives', 'canal com nome próprio usa o dele');
   // Marcar uma pessoa
-  await click('[data-page=contas]'); await choose('[data-chg=loginMention]', 'Uma pessoa…'); await until(`document.querySelector('#login-role')`, 'campo da pessoa');
-  await type('#login-role', '123456789012345678'); await js(`document.querySelector('#login-role').dispatchEvent(new Event('change',{bubbles:true}))`); await until(`S.settings.loginAlert.mention==='u:123456789012345678'`, 'pessoa salva');
-  const g2 = got.length; await click('[data-act=loginTest]'); while (got.length === g2) await sleep(30);
-  ok(await js(`document.querySelector('[data-chg=loginMention]').value==='user'`), 'marcar uma pessoa fica salvo');
+  // Marcar pela lista: nomes e ID na mesma linha; o ID de cada pessoa só é pedido uma vez
+  await click('[data-page=avisos]'); await sleep(300);
+  const mk = 'section.card:last-of-type [data-act=marks][data-ev=video]'; const lastSrc = await js('S.sources.at(-1).id');
+  await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar');
+  await type('#sheet [name=q]', '@lony, <@&323456789012345678>, 223456789012345678'); await click('[data-act=markAdd]'); await until(`document.querySelectorAll('.row.pend').length===3`, 'três para completar');
+  await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent.includes('Falta o ID de lony')`, 'pede o ID'); await sleep(300); await shot('marcar-novo'); await shot('marcar-novo-estreito', 560, 480); win.setContentSize(940, 680);
+  ok(await js(`document.querySelectorAll('[data-chg=pendKind]')[1].value==='role'`), 'menção de cargo colada já vem como cargo');
+  await type('[data-pend=id][data-i="0"]', '123456789012345678'); await type('[data-pend=name][data-i="1"]', 'Equipe'); await type('[data-pend=name][data-i="2"]', 'bia');
+  await click('.sf .main'); await until(`!document.querySelector('#sheet').open`, 'salva as marcações');
+  await until(`S.sources.at(-1).events.video.mention==='u:123456789012345678,323456789012345678,u:223456789012345678'`, 'três marcados'); ok(true, 'marca três de uma vez');
+  await sleep(300); await shot('avisos-marcados'); await shot('avisos-marcados-estreito', 560, 480); win.setContentSize(940, 680);
+  await click('section.card:last-of-type [data-act=marks][data-ev=live]'); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await type('#sheet [name=q]', 'Lony, bia'); await sleep(200); await shot('marcar-nomes'); await click('.sf .main');
+  await until(`S.sources.at(-1).events.live.mention==='u:123456789012345678,u:223456789012345678'`, 'pelo nome'); ok(true, 'depois da primeira vez, basta o nome');
+  await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markDrop][data-key2="u:223456789012345678"]'); await click('#alert [value=y]'); await until(`S.marks.length===2`, 'removida'); await click('.sf .main'); await until(`!document.querySelector('#sheet').open`, 'fecha');
+  ok(await js(`!JSON.stringify(S.sources).includes('223456789012345678')`), 'remover a pessoa tira de todos os avisos');
   const files = fs.readdirSync(process.env.VGEN_NOTIFIER_DATA);
   ok(files.includes('avisante.json') && files.includes('avisante-estado.json'), 'configuração gravada');
   ok(!(await js('JSON.stringify(S)')).includes('127.0.0.1'), 'a tela nunca recebe o link do webhook');

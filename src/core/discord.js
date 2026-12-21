@@ -3,6 +3,7 @@ const WEBHOOK_RE = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api(?:
 const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
 const isHttp = (u) => /^https?:\/\/\S+$/.test(u || '');
 
+const parseMention = (m) => [...new Set(String(m || '').split(',').map((x) => x.trim()).filter((x) => x === 'everyone' || x === 'here' || /^(u:)?\d{15,22}$/.test(x)))].slice(0, 20);
 function buildPayload(net, item, mention) {
   const embed = {
     color: item.color ?? net.color,
@@ -18,9 +19,13 @@ function buildPayload(net, item, mention) {
   const payload = { username: net.name, embeds: [embed], allowed_mentions: { parse: [] } };
   // "Ver mais": abre o lugar exato (o comentário, a DM, a live). Botão de link, que webhook comum pode mandar.
   if (isHttp(item.url) && item.url.length <= 512) payload.components = [{ type: 1, components: [{ type: 2, style: 5, label: item.more || 'Ver mais', url: item.url }] }];
-  if (mention === 'everyone' || mention === 'here') { payload.content = '@' + mention; payload.allowed_mentions = { parse: ['everyone'] }; }
-  else if (/^\d{15,22}$/.test(mention || '')) { payload.content = `<@&${mention}>`; payload.allowed_mentions = { parse: [], roles: [mention] }; }
-  else if (/^u:\d{15,22}$/.test(mention || '')) { const id = mention.slice(2); payload.content = `<@${id}>`; payload.allowed_mentions = { parse: [], users: [id] }; }
+  // Uma ou várias, separadas por vírgula: everyone, here, "u:<id>" (pessoa) e "<id>" (cargo).
+  const marks = parseMention(mention);
+  if (marks.length) {
+    const users = marks.filter((m) => m.startsWith('u:')).map((m) => m.slice(2)), roles = marks.filter((m) => /^\d/.test(m));
+    payload.content = marks.map((m) => (m.startsWith('u:') ? `<@${m.slice(2)}>` : /^\d/.test(m) ? `<@&${m}>` : '@' + m)).join(' ');
+    payload.allowed_mentions = { parse: marks.some((m) => m === 'everyone' || m === 'here') ? ['everyone'] : [], ...(users.length ? { users } : {}), ...(roles.length ? { roles } : {}) };
+  }
   return payload;
 }
 
@@ -134,4 +139,4 @@ async function inspect(fetchFn, url) {
   const b = await res.json().catch(() => ({}));
   return { ok: true, name: b.name || '' };
 }
-module.exports = { createQueue, buildPayload, inspect, WEBHOOK_RE, clip, nameFor, checkName, setAvatar };
+module.exports = { parseMention, createQueue, buildPayload, inspect, WEBHOOK_RE, clip, nameFor, checkName, setAvatar };

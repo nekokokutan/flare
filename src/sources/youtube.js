@@ -80,7 +80,7 @@ module.exports = {
     if (want('comment')) try {
       const site = ctx.sites?.youtube;
       if (!site) throw new SourceError('api', 'O YouTube Studio não está disponível.');
-      const r = await site.read(`https://studio.youtube.com/channel/${source.target.id}/comments/inbox`);
+      const r = await site.read(`https://studio.youtube.com/channel/${source.target.id}/comments/inbox`, { list: true });
       if (!r.url.includes(source.target.id)) throw new SourceError('input', 'Esse canal não é da conta em que você entrou no YouTube.');
       for (const n of pickNew(r.items, (k) => ctx.seen('yc:' + k))) out.push({ event: 'comment', id: n.key, key: 'yc:' + n.key, title: n.title ? `${n.title} comentou` : 'Novo comentário', text: n.text, avatar: n.avatar, url: n.url || `https://studio.youtube.com/channel/${source.target.id}/comments/inbox`, quiet: n.quiet });
     } catch (e) { ctx.fail(['comment'], e); }
