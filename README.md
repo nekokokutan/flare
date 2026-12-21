@@ -17,7 +17,7 @@
 
 <br>
 
-<p align="center"><img src="media/highlights.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick and sites or blogs. Log in with a window, one channel per alert, ping who you want, see more right there, stays on your PC, free and open source." width="100%"></p>
+<p align="center"><img src="media/highlights.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. Log in with a window, one channel per alert, ping who you want, see more right there, stays on your PC, free and open source." width="100%"></p>
 
 <p align="center"><img src="media/add.gif" alt="Add an alert in seconds" width="100%"></p>
 <p align="center"><img src="media/pages.gif" alt="Channels, activity and accounts" width="100%"></p>
