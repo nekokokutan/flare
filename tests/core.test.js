@@ -195,6 +195,17 @@ test('DM no X com o chat trancado: avisa pelo número e pede o código na tela',
   n = 0; await t.run(); n = 2; await t.run(); assert.equal(d.got[1].body.embeds[0].title, '2 mensagens novas no X');
   locked = false; await t.run(); assert.equal(t.engine.status.s.note, undefined); d.close();
 });
+test('DM no X: abrir a caixa zera o número, e mesmo assim avisa; a mesma frase de novo também', async () => {
+  const d = await discord(); let n = 0, box = [];
+  const t = setup(d, [], { network: 'x', target: { id: 'me', name: 'eu' }, events: { dm: ev('a') } });
+  t.engine.ctx.sites.x = { read: async (u) => { if (u) { n = 0; return { items: box, badges: [] }; } return { items: [], badges: n ? [{ n, label: 'Chat /i/chat' }] : [] }; } };
+  await t.run(); n = 1; await t.run(); await t.run();
+  assert.equal(d.got.length, 1, 'lista ilegível, número zerado ao abrir: avisa uma vez'); assert.equal(d.got[0].body.embeds[0].title, 'Nova mensagem no X');
+  const talk = (m) => [{ key: 'Lony ' + m, title: 'Lony', text: '@lony\n' + m, url: 'https://x.com/i/chat/1-2' }];
+  box = talk('oi'); n = 1; await t.run(); await t.run(); assert.equal(d.got.length, 2, 'com a lista, diz quem foi e não repete pelo número'); assert.equal(d.got[1].body.embeds[0].title, 'Lony mandou uma mensagem');
+  box = talk('teste'); await t.run(); box = talk('oi'); await t.run(); await t.run(); assert.equal(d.got.length, 4, 'o mesmo "oi" de novo é outra mensagem');
+  n = 1; await t.run(); assert.equal(d.got.length, 5, 'igual e seguida: o número avisa'); d.close();
+});
 test('DM do X: o @ não vira o texto, e "Você:" depois do @ não avisa', () => {
   const { directs } = require('../src/sources/scan');
   const o = directs([{ key: '1', title: 'Ana', text: '@ana\noi, tudo bem?' }, { key: '2', title: 'Bia', text: '@bia\nVocê: valeu' }], () => false, 'xdm:');

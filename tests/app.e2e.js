@@ -22,7 +22,7 @@ const srv = http.createServer((q, s) => {
     got.push({ url: q.url.split('?')[0], query: q.url.split('?')[1] || '', body: JSON.parse(b) }); s.writeHead(204); s.end();
   });
 });
-const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.exit(1); }, 75000);
+const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.exit(1); }, 105000);
 
 (async () => {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -197,6 +197,28 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await until(`S.sources.at(-1).events.live.mention==='u:123456789012345678,u:223456789012345678'`, 'pelo nome'); ok(true, 'depois da primeira vez, basta o nome');
   await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markDrop][data-key2="u:223456789012345678"]'); await click('#alert [value=y]'); await until(`S.marks.length===2`, 'removida'); await click('.sf .main'); await until(`!document.querySelector('#sheet').open`, 'fecha');
   ok(await js(`!JSON.stringify(S.sources).includes('223456789012345678')`), 'remover a pessoa tira de todos os avisos');
+  // Versão nova: pop-up próprio (sem notificação do Windows) e Ajustes > Sobre
+  {
+    const exe = Buffer.from('instalador de mentira');
+    const up = require('http').createServer((q, r) => (q.url.endsWith('.json') ? r.end(JSON.stringify({ vigia: { version: up.v, url: up.base + '/Vigia.exe', sha256: require('crypto').createHash('sha256').update(exe).digest('hex') } })) : r.end(exe)));
+    await new Promise((r) => up.listen(0, '127.0.0.1', r)); up.base = 'http://127.0.0.1:' + up.address().port; up.v = '1.0.0';
+    await click('[data-page=ajustes]'); await sleep(300);
+    process.env.AVISANTE_TEST_UPDATE = up.base + '/version.json';
+    await click('[data-act=updateCheck]'); await until(`document.querySelector('#toast').textContent.includes('mais nova')`, 'já é a mais nova'); ok(true, 'sem versão nova, diz que já é a mais nova');
+    up.v = '99.0.0'; await sleep(300);
+    await click('[data-act=updateCheck]'); await until(`document.querySelector('[data-act=updateInstall]')`, 'versão nova em Sobre'); ok(true, 'versão nova aparece em Ajustes, em Sobre');
+    await js(`document.querySelector('#main').scrollTop=9999`); await sleep(3200); await shot('sobre-nova'); await shot('sobre-nova-estreito', 560, 480); win.setContentSize(940, 680);
+    const { BrowserWindow } = require('electron'); const pops = () => BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().includes('update.html'));
+    ok(!pops().length, 'procurar na mão não abre pop-up por cima');
+    global.__vigiaCheck(); while (!pops().length || pops()[0].webContents.isLoading()) await sleep(50); await sleep(600);
+    const w = pops()[0]; fs.writeFileSync(path.join(process.argv.at(-1), '90-popup.png'), (await w.webContents.capturePage()).toPNG());
+    ok(await w.webContents.executeJavaScript(`document.querySelector('#v').textContent.endsWith('para 99.0.0')&&document.body.scrollWidth<=innerWidth&&document.body.scrollHeight<=innerHeight`), 'pop-up mostra a versão e cabe na janela');
+    const press = (x, v) => x.webContents.executeJavaScript(`document.querySelector('[data-v=${v}]').click()`);
+    await press(w, 'later'); while (pops().length) await sleep(30); await global.__vigiaCheck(); await sleep(300); ok(!pops().length, 'Depois: não insiste na mesma hora');
+    global.__vigiaCheck(true); while (!pops().length || pops()[0].webContents.isLoading()) await sleep(50); await sleep(300); await press(pops()[0], 'skip'); while (pops().length) await sleep(30);
+    await global.__vigiaCheck(true); await sleep(300); ok(!pops().length && await js(`!!document.querySelector('[data-act=updateInstall]')`), 'Pular: o pop-up some de vez, mas Sobre ainda deixa atualizar');
+    up.v = '99.1.0'; global.__vigiaCheck(true); while (!pops().length) await sleep(50); ok(true, 'a versão seguinte à pulada volta a avisar'); pops()[0].destroy(); up.close(); delete process.env.AVISANTE_TEST_UPDATE;
+  }
   const files = fs.readdirSync(process.env.VGEN_NOTIFIER_DATA);
   ok(files.includes('avisante.json') && files.includes('avisante-estado.json'), 'configuração gravada');
   ok(!(await js('JSON.stringify(S)')).includes('127.0.0.1'), 'a tela nunca recebe o link do webhook');

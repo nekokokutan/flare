@@ -48,6 +48,9 @@ app.whenReady().then(async () => {
     ok(r.items.length === 1 && r.items[0].title === 'Lony' && /oi$/.test(r.items[0].text) && r.items[0].url === 'https://x.com/i/chat/11-22', 'DM: acha a conversa mesmo sendo só uma, com o link dela');
     r = await at('https://x.com/i/chat/pin/recovery?from=%2Fi%2Fchat', menu + '<main><p>Enter your passcode</p><input type=password></main>');
     ok(r.locked && !r.loggedOut && unread(r).message === 2, 'chat trancado pelo código não é "saiu da conta", e o número segue visível');
+    ok(!JSON.stringify(r.shape).match(/lony|\d/i), 'o registro só leva a estrutura, sem nomes nem números');
+    r = await at('https://x.com/notifications', '<nav><a href="/i/chat" aria-label="Chat (novas mensagens)">C</a></nav><main></main>');
+    ok(unread(r).message === 1, 'bolinha sem número no chat conta como uma');
     r = await at('https://x.com/notifications', menu + side + '<main><div><div><article><a href="/lony">Lony</a> curtiu seu post<div>meu post</div></article></div></div></main>');
     ok(r.items.length === 1 && nets.x.toItem(r.items[0]).event === 'like', 'uma curtida só já é vista');
     v.destroy();

@@ -127,7 +127,7 @@ function createSite({ id, name, site, icon, onChange, onHint, log, now = Date.no
       if (loadedAt && since > 2500) {
         const r = await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null);
         if (r && r.loggedOut) { setLogin(false); throw new SourceError('auth', `${fem ? "A" : "O"} ${name} pediu para entrar de novo. Abra em Contas.`); }
-        if (r && (r.items.length || r.locked || (!list && r.badges.length) || since > 12000)) { if (r.items.length || r.badges.length) healthy(); return r; }
+        if (r && (r.items.length || r.locked || (!list && r.badges.length) || since > (list ? 20000 : 12000))) { if (r.items.length || r.badges.length) healthy(); return r; }
       }
       await sleep(600);
       if (!alive()) break;

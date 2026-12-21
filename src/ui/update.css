@@ -1,0 +1,9 @@
+/* Pop-up de versão nova: janela própria, no canto da tela, sem depender das notificações do Windows */
+body { display: flex; flex-direction: column; justify-content: space-between; padding: 16px; background: var(--sheet); border: 1px solid var(--edge); border-radius: 8px; animation: in .38s var(--spring); }
+body.out { opacity: 0; transform: translateY(8px); transition: opacity .16s ease-in, transform .16s ease-in; }
+@keyframes in { from { opacity: 0; transform: translateY(14px); } }
+.up { display: flex; align-items: center; gap: 12px; -webkit-app-region: drag; }
+.up b { font-size: 14px; line-height: 18px; font-weight: 600; }
+.up p { color: var(--text-2); }
+.ub { display: flex; align-items: center; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { body { animation: none; } }

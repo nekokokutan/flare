@@ -1,5 +1,5 @@
 // Vigia: avisos de várias redes, cada um no seu canal do Discord. Fica na bandeja do Windows.
-const { app, BrowserWindow, dialog, Notification, Tray, Menu, nativeImage, nativeTheme, shell, ipcMain, safeStorage, powerMonitor } = require('electron');
+const { app, BrowserWindow, dialog, Notification, Tray, Menu, nativeImage, nativeTheme, shell, ipcMain, safeStorage, powerMonitor, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { createStore, newId } = require('./core/store');
@@ -15,6 +15,8 @@ const updater = require('./core/updater');
 app.setPath('userData', process.env.VGEN_NOTIFIER_DATA || path.join(app.getPath('appData'), 'VGen Notifier'));
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.setAppUserModelId('com.vgen.notifier');
+// Sem placa de vídeo: as páginas escondidas recarregam o dia inteiro e cada recarga deixava memória presa no processo de vídeo (chegou a 12 GB).
+app.disableHardwareAcceleration();
 
 const dir = app.getPath('userData');
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
@@ -46,7 +48,7 @@ function snapshot() {
   const accounts = Object.fromEntries(Object.entries(secrets).filter(([k]) => networks[k]?.account).map(([k, v]) => [k, { label: v.label }]));
   for (const [k, s] of Object.entries(sites)) if (s.loggedIn) accounts[k] = { label: s.user || 'Minha conta' };
   return {
-    version: app.getVersion(), networks: netInfo, accounts,
+    version: app.getVersion(), update: update.file ? { version: update.info.version, busy: update.busy, skipped: config.skipVersion === update.info.version } : null, networks: netInfo, accounts,
     channels: config.channels.map(({ id, name, error, discord }) => ({ id, name, error, discord: { name: discord?.name || '', photo: preview(discord?.photo) } })),
     marks: config.marks,
     look: { name: config.discord.name, photo: preview(config.discord.photo) },
@@ -260,6 +262,8 @@ const actions = {
     if (typeof p.autoStart === 'boolean') { c.autoStart = p.autoStart; applyAutoStart(); }
     store.saveConfig(); engine.schedule(); changed();
   },
+  async updateCheck() { await checkUpdate({ manual: true }); return { found: !!update.file }; },
+  updateInstall() { return installUpdate(); },
   // Pessoas e cargos guardados pelo nome: o ID só é pedido uma vez.
   marksAdd({ list }) {
     for (const m of (Array.isArray(list) ? list : []).slice(0, 50)) {
@@ -368,12 +372,13 @@ function updateTray() {
   ]));
 }
 // ---------------------------------------------------------------- atualização (GitHub)
-// Baixa quieto, confere o SHA-256 e mostra um balão. Clicou, atualiza na hora; se não clicar,
-// instala quando a pessoa estiver longe do PC. Instala calado e o Vigia volta sozinho.
+// Baixa quieto, confere o SHA-256 e mostra um pop-up próprio (as notificações do Windows podem estar desligadas).
+// Sem resposta, instala quando a pessoa estiver longe do PC. Instala calado e o Vigia volta sozinho.
 const AWAY = 5 * 60; // segundos sem mexer no PC
-const update = { info: null, file: '', busy: false, told: '', balloon: null };
-async function checkUpdate() {
-  if (!app.isPackaged || (process.env.VGEN_NOTIFIER_DATA && !updater.testUrl()) || update.busy) return; // rodando do código ou em teste: não atualiza
+const update = { info: null, file: '', busy: false, askAt: 0, balloon: null, pop: null };
+const LATER = 24 * 3600000; // "Depois" pergunta de novo no dia seguinte ou ao abrir o Vigia
+async function checkUpdate({ manual = false } = {}) {
+  if (((!app.isPackaged || process.env.VGEN_NOTIFIER_DATA) && !updater.testUrl()) || update.busy) return; // rodando do código ou em teste: não atualiza
   update.busy = true;
   try {
     const info = await updater.check('vigia', app.getVersion());
@@ -382,12 +387,28 @@ async function checkUpdate() {
       update.info = info;
       log('Atualização baixada e conferida:', info.version);
     }
-  } catch (e) { log('Não consegui conferir atualização:', e.message); return; } finally { update.busy = false; trayKey = ''; updateTray(); }
-  if (update.file && update.told !== update.info.version) {
-    update.told = update.info.version;
-    balloon(`Vigia ${update.info.version}`, 'Clique para atualizar.', installUpdate);
-  }
+  } catch (e) { log('Não consegui conferir atualização:', e.message); if (manual) fail('Não consegui procurar agora. Tente de novo.'); return; } finally { update.busy = false; trayKey = ''; changed(); updateTray(); }
+  if (!manual && update.file && store.config.skipVersion !== update.info.version && Date.now() >= update.askAt) popup();
 }
+function popup() {
+  if (update.pop && !update.pop.isDestroyed()) return;
+  const { workArea: a } = screen.getPrimaryDisplay(), width = 380, height = 128;
+  const p = update.pop = new BrowserWindow({ width, height, x: a.x + a.width - width - 16, y: a.y + a.height - height - 16, show: false, frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    alwaysOnTop: true, title: 'Vigia', icon: ICON, backgroundColor: '#2c2c2c', webPreferences: { preload: path.join(__dirname, 'ui', 'update-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  p.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  p.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Aparece sem roubar o teclado de quem está digitando ou jogando.
+  p.once('ready-to-show', () => { if (!process.env.AVISANTE_TEST) p.showInactive(); log('Pop-up da versão', update.info.version); });
+  p.on('close', () => { if (!quitting && !update.busy) update.askAt = Math.max(update.askAt, Date.now() + LATER); }); // fechar vale como "Depois"
+  p.on('closed', () => { update.pop = null; });
+  p.loadFile(path.join(__dirname, 'ui', 'update.html'), { query: { de: app.getVersion(), para: update.info.version } });
+}
+ipcMain.handle('update-choice', (e, v) => {
+  if (!update.pop || e.sender !== update.pop.webContents) return;
+  if (v === 'install') return installUpdate();
+  if (v === 'skip') { store.config.skipVersion = update.info.version; store.saveConfig(); changed(); }
+  update.pop.close();
+});
 function balloon(title, body, onClick) {
   if (!Notification.isSupported()) return;
   update.balloon = new Notification({ title, body, icon: ICON, silent: true }); // guardado: solto, o clique se perde
@@ -396,20 +417,21 @@ function balloon(title, body, onClick) {
   update.balloon.on('show', () => log('Balão:', title));
   update.balloon.show();
 }
+if (process.env.AVISANTE_TEST) global.__vigiaCheck = (again) => { if (again) update.askAt = 0; return checkUpdate(); };
 function installWhenAway() {
-  if (update.file && !(win && !win.isDestroyed() && win.isVisible()) && !Object.values(sites).some((s) => s.visible?.()) && powerMonitor.getSystemIdleTime() >= AWAY) installUpdate();
+  if (update.file && store.config.skipVersion !== update.info.version && Date.now() >= update.askAt && !(win && !win.isDestroyed() && win.isVisible()) && !Object.values(sites).some((s) => s.visible?.()) && powerMonitor.getSystemIdleTime() >= AWAY) installUpdate();
 }
 async function installUpdate() {
   if (!update.file || update.busy) return;
-  update.busy = true; trayKey = ''; updateTray();
+  update.busy = true; trayKey = ''; changed(); updateTray();
   // Confere de novo na hora de abrir: o arquivo ficou um tempo no disco.
   if (!fs.existsSync(update.file) || crypto.createHash('sha256').update(fs.readFileSync(update.file)).digest('hex') !== update.info.sha256) {
     log('O arquivo da atualização mudou no disco. Baixando de novo.');
-    Object.assign(update, { file: '', busy: false, told: '' }); return checkUpdate();
+    Object.assign(update, { file: '', busy: false, askAt: 0 }); update.pop?.destroy(); return checkUpdate();
   }
   // Uma tentativa por versão a cada abertura do app: se o instalador falhar, não vira loop.
   const child = require('child_process').spawn(update.file, updater.SILENT, { detached: true, stdio: 'ignore' });
-  child.on('error', (e) => { log('Atualização falhou:', e.message); Object.assign(update, { file: '', busy: false }); trayKey = ''; updateTray(); });
+  child.on('error', (e) => { log('Atualização falhou:', e.message); Object.assign(update, { file: '', busy: false }); update.pop?.destroy(); trayKey = ''; changed(); updateTray(); });
   child.on('spawn', () => { log('Instalando a versão', update.info.version); child.unref(); quitting = true; app.quit(); });
 }
 
@@ -448,7 +470,7 @@ app.whenReady().then(() => {
  
   setTimeout(() => { engine.queue.drainAll(); engine.tick({ force: true }); }, startHidden ? 15000 : 1500); // no boot, espera a internet subir
   powerMonitor.on('resume', () => setTimeout(() => { engine.queue.drainAll(); engine.tick(); }, 10000));
-  setTimeout(checkUpdate, updater.testUrl() ? 4000 : 60000);
+  if (app.isPackaged) setTimeout(checkUpdate, updater.testUrl() ? 4000 : 60000);
   setInterval(checkUpdate, 3600000);
   setInterval(installWhenAway, 60000);
   if (justUpdated) balloon(`Vigia ${app.getVersion()}`, 'Atualizado.', showWindow);

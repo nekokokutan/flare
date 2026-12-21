@@ -50,7 +50,7 @@ function scanPage() {
     if (!r.height) return null;
     const t = c.querySelector('time');
     const tt = t ? t.innerText.trim() : '';
-    const lines = (c.innerText || c.textContent).split('\n').map((s) => s.trim()).filter((s) => s && s !== tt && s.replace(TIME, '').replace(/[·•\s]/g, ''));
+    const lines = (c.innerText || c.textContent).split('\n').map((s) => s.trim()).filter((s) => s && s !== tt && s.replace(TIME, '').replace(/[·•\s]/g, '') && !(chat && /^\d{1,3}\+?$/.test(s))); // na caixa de mensagens, número solto é a bolinha de não lidas
     const key = lines.join(' ').replace(TIME, '').replace(/\s+/g, ' ').trim().slice(0, 300);
     if (key.length < 3) return null;
     const links = [...(c.matches('a[href]') ? [c] : []), ...c.querySelectorAll('a[href]')].map((a) => a.href).filter((h) => /^https?:/.test(h));
@@ -74,8 +74,15 @@ function scanPage() {
     const m = e.getAttribute('aria-label').match(/(\d+)\s+(notifica|mensage|conversa|não lid|unread|new )/i);
     if (m && !badges.some((b) => b.label.includes(e.getAttribute('aria-label')))) badges.push({ n: +m[1], label: e.getAttribute('aria-label') + ' ' + (e.getAttribute('href') || '') });
   }
+  // Bolinha sem número no ícone de mensagens: conta como uma.
+  for (const a of document.querySelectorAll('a[href="/messages"],a[href="/i/chat"]')) {
+    if (/unread|não lid|\bnew\b|\bnov[ao]s?\b/i.test(a.getAttribute('aria-label') || '') && !badges.some((b) => /messag|mensag|chat|direct/i.test(b.label))) { badges.push({ n: 1, label: 'chat' }); break; }
+  }
+  // Só a estrutura (sem nomes, textos nem números de conta), para o registro ajudar quando o site mudar.
+  const mask = (s) => s.replace(/[\w-]*\d[\w-]*/g, '#');
+  const shape = chat ? { at: mask(location.pathname), ids: [...new Set([...document.querySelectorAll('main [data-testid]')].map((e) => mask(e.getAttribute('data-testid'))))].slice(0, 25), links: [...new Set([...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href').split('?')[0]).filter((h) => /^\/(messages|i\/chat)/.test(h)).map(mask))].slice(0, 10) } : undefined;
   const title = +((document.title.match(/^\((\d+)\+?\)/) || [])[1] || 0);
-  return { loggedOut, locked, items, badges, title, url: location.href, life: window.__avm || 0 };
+  return { shape, loggedOut, locked, items, badges, title, url: location.href, life: window.__avm || 0 };
 }
 
 // Só o que é novo. Se quase tudo "virou novo" de uma vez, o site mudou o visual: marca sem avisar.
@@ -88,9 +95,13 @@ function pickNew(items, seen) {
 // Quando a última mensagem muda, a chave muda e vira aviso. Mensagem que você mesmo mandou não avisa.
 const MINE = /^(você|voce|you)\s*:/i;
 const said = (n) => (n.text || '').split('\n').map((s) => s.trim()).filter((s) => s && !/^@\w+$/.test(s))[0] || ''; // sem a linha do @usuario
-function directs(items, seen, prefix) {
-  return pickNew(items, (k) => seen(prefix + k)).filter((n) => n.title && !MINE.test(said(n))).map((n) => ({
-    event: 'dm', id: n.key, key: prefix + n.key, quiet: n.quiet, avatar: n.avatar, url: n.url,
+// memo guarda a última mensagem de cada conversa: "oi" hoje e "oi" amanhã são duas mensagens, mesmo com o texto igual a uma antiga.
+function directs(items, seen, prefix, memo) {
+  const known = memo && Object.keys(memo).length > 0, talk = (i) => (/\/(messages|chat|t)\/[\w:-]*\d/.test(i.url || '') ? i.url : '');
+  const isSeen = new Map(items.map((i) => [i.key, known && talk(i) && memo[talk(i)] ? memo[talk(i)] === i.key : seen(prefix + i.key)]));
+  if (memo) for (const i of items) if (talk(i)) memo[talk(i)] = i.key;
+  return pickNew(items, (k) => isSeen.get(k)).map((i) => (seen(prefix + i.key) ? { ...i, again: ':' + Date.now() } : i)).filter((n) => n.title && !MINE.test(said(n))).map((n) => ({
+    event: 'dm', id: n.key, key: prefix + n.key + (n.again || ''), quiet: n.quiet, avatar: n.avatar, url: n.url,
     title: `${n.title} mandou uma mensagem`, text: said(n).replace(/\s*·\s*\d+\s*\w+$/, '').slice(0, 300),
   }));
 }

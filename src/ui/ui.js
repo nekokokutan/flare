@@ -169,15 +169,15 @@ const view = {
     <h2>No Discord</h2>${lookCard(look, '')}
     <h2>Conferir a cada</h2><div class="card"><div class="row"><div class="grow t">Redes e sites</div><select data-chg="interval" aria-label="Frequência das redes">${opts(mins, s.intervalMinutes)}</select></div>
     <div class="row"><div class="grow t">VGen</div><select data-chg="vgenInterval" aria-label="Frequência do VGen">${opts(mins, s.vgenMinutes)}</select></div></div>
-    <h2>Sobre</h2><div class="card"><div class="row"><div class="grow t">Versão</div><span class="s">${esc(S.version)}</span></div><div class="row"><div class="grow t">Pasta de dados</div><button class="btn" data-act="data">Abrir…</button></div></div>`;
+    <h2>Sobre</h2><div class="card"><div class="row"><div class="grow t">Versão ${esc(S.version)}</div>${S.update ? '' : '<button class="btn" data-act="updateCheck">Procurar atualização</button>'}</div>${S.update ? `<div class="row" data-key="nova"><div class="grow t">Versão ${esc(S.update.version)} disponível</div><button class="btn main" data-act="updateInstall" ${S.update.busy ? 'disabled' : ''}>${S.update.busy ? 'Atualizando…' : 'Atualizar'}</button></div>` : ''}<div class="row"><div class="grow t">Pasta de dados</div><button class="btn" data-act="data">Abrir…</button></div></div>`;
   },
 };
 function render() {
   if (!S) return;
   const bad = badSources().length, badC = badChannels().length;
   paint($('#nav'), Object.entries(PAGES).map(([k, t], i) => {
-    const c = k === 'avisos' ? bad : k === 'canais' ? badC : 0;
-    return `<button data-act="go" data-page="${k}" ${k === page ? 'aria-current="page"' : ''} title="${t} (Ctrl+${i + 1})" aria-label="${t}${c ? `, ${plural(c, 'problema', 'problemas')}` : ''}">${ICONS[k]}<span>${t}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`;
+    const c = k === 'avisos' ? bad : k === 'canais' ? badC : k === 'ajustes' && S.update && !S.update.skipped ? 1 : 0;
+    return `<button data-act="go" data-page="${k}" ${k === page ? 'aria-current="page"' : ''} title="${t} (Ctrl+${i + 1})" aria-label="${t}${c ? (k === 'ajustes' ? ', versão nova' : `, ${plural(c, 'problema', 'problemas')}`) : ''}">${ICONS[k]}<span>${t}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`;
   }).join(''));
   const status = !S.sources.length ? '' : S.paused ? 'Pausado' : bad ? plural(bad, 'aviso precisa de atenção', 'avisos precisam de atenção') : S.checking ? 'Conferindo…' : S.lastCheck ? `Conferido ${ago(S.lastCheck)}` : 'Iniciando…';
   const add = page === 'avisos' && S.sources.length ? ['add', 'Adicionar aviso'] : page === 'canais' && S.channels.length ? ['channel', 'Adicionar canal'] : null;
@@ -436,6 +436,8 @@ const acts = {
   siteCheck: () => work(async () => { const n = net(sheet.net); if (!(await call('siteStatus', { network: n.id })).loggedIn) throw new Error(`Ainda não vi o seu login ${no(n)}.`); }),
   open: (d) => call('openUrl', { url: d.url }),
   data: () => call('openData'),
+  async updateCheck(_d, el) { el.disabled = true; try { if (!(await call('updateCheck')).found) toast('Você já tem a versão mais nova'); } finally { el.disabled = false; } },
+  updateInstall: () => call('updateInstall'),
   loginOn: (_d, el) => call('loginAlertSave', { on: flip(el) }),
   async photo(d, el) {
     el.disabled = true;
