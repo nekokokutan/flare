@@ -2,30 +2,53 @@
 
 <h1 align="center">Flare</h1>
 
-<h3 align="center">Alerts from all your networks, each one in its own Discord channel.</h3>
+<h3 align="center">New commission? Someone went live? A DM? Flare tells you.</h3>
 
 <p align="center">
-  New commission on VGen, a raid on Twitch, a DM on X: Flare checks every couple of minutes and posts it<br>
-  to the right channel of your Discord server. It runs in the Windows tray, so you set it up once and forget about it.
+  Flare watches VGen, Twitch, YouTube, X, Instagram and more, and lets you know the way you like:<br>
+  <b>right on your screen, on Discord, or both.</b> And when you're playing, it waits.
 </p>
 
 <p align="center">
   <a href="../../releases/latest"><img src="media/download.png" alt="Download Flare" width="320"></a>
 </p>
 
-<p align="center"><a href="../../releases/latest">All downloads</a> · <a href="#-for-developers">For developers</a> · <a href="LICENSE">MIT license</a></p>
+<p align="center"><b>Free · Windows · open source</b> · the app is in Portuguese for now</p>
+<p align="center"><sub>Windows showed a warning? <a href="#-is-it-safe">It's not a virus, here's why</a>.</sub></p>
 
 <br>
 
-<p align="center"><img src="media/highlights.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. Alerts right on your screen, game mode, a color for each network, log in with a window, one channel per alert, ping who you want, see more right there, stays on your PC, free and open source." width="100%"></p>
+## ✦ What's new
 
-<p align="center"><img src="media/add.gif" alt="Add an alert in seconds" width="100%"></p>
+<p align="center"><img src="media/new.png" alt="New in Flare 2.13. Game mode: nothing pops up over your fullscreen game, alerts wait until you're done, and one switch turns that off. Put alerts anywhere: any monitor, nine spots, 70% to 200% in size. A color for each network. A glow on the edges of your screen. Your screen, Discord or both." width="100%"></p>
+
+- **Game mode.** Playing fullscreen? Nothing pops up over your game. Alerts wait and show up when you're done (more than 3 become a single one), and Discord still gets them right away. Want them during the game too? Turn off **Modo de jogo** and they come through.
+- **Put it anywhere.** Pick the monitor, one of nine spots, the size (70% to 200%) and how long it stays, from 4 seconds to "until I close it". The preview shows where it lands. It can also follow the monitor you're using.
+- **A color for each network.** The alert, the glow and the Discord message match. Every network comes with its own color, and you can change any of them.
+- **Discord is optional.** Each alert picks where it shows up, so you can start with just your PC.
+- **Easier logins.** Log in on the real site, and the window closes by itself when you're in.
+
+All of it lives in one page of the app, **Na tela** (On screen). Every version is on the [Releases page](../../releases).
+
 <p align="center"><img src="media/alert.gif" alt="Alerts drop down right on your screen, with a glow in the network's color" width="100%"></p>
 <p align="center"><img src="media/game.gif" alt="Game mode: nothing pops up over a fullscreen game, your alerts drop down when you're done" width="100%"></p>
-<p align="center"><img src="media/pages.gif" alt="Channels, activity and accounts" width="100%"></p>
+<p align="center"><img src="media/screen.gif" alt="Put it anywhere: pick the monitor, the spot, the size and the colors" width="100%"></p>
+
+## ✦ What it does
+
+<p align="center"><img src="media/highlights.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. One channel per alert, ping who you want, log in with a window, stays on your PC, login codes stay hidden, free and open source." width="100%"></p>
+
+<p align="center"><img src="media/add.gif" alt="Add an alert in seconds" width="100%"></p>
+
+<details>
+<summary><b>More clips</b>: the app's pages, and your name on Discord</summary>
+
+<p align="center"><img src="media/pages.gif" alt="Alerts, on screen, history and accounts" width="100%"></p>
 <p align="center"><img src="media/look.gif" alt="Your name on Discord" width="100%"></p>
 
-<p align="center"><sub>Recorded with the app's real interface and sample data. The desktop and the game are just props. The interface is in Portuguese for now.</sub></p>
+</details>
+
+<p align="center"><sub>Recorded with the app's real interface and sample data. The desktop and the game are just props.</sub></p>
 
 ## ✦ What it watches
 
@@ -44,17 +67,26 @@
 
 ## ✦ Get started
 
-1. Download and install Flare from **[Releases](../../releases/latest)**.
-2. In Discord, open the channel you want the alerts in, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. In Flare, paste it in **Canais** (Channels). A webhook is just a link that lets Flare post in that channel.
-3. In **Avisos** (Alerts), press **+**, paste a profile link or pick a network, and choose what to watch. If a network needs your login, Flare opens the real site in a window for you.
+1. Download the `.exe` from **[Releases](../../releases/latest)** and install it.
+2. In **Avisos** (Alerts), click **Novo aviso** (New alert), then paste a profile link or pick a network. If it needs your login, Flare opens the real site in a window for you.
+3. Pick where to alert (**Na tela do PC**, on your screen, or **No Discord**) and what to alert about. **Testar** shows you one before you save.
 
-That's it. Flare starts with Windows and checks in the background (every 2 minutes by default, VGen every 5, both adjustable). It updates itself from this repo's Releases, and only runs an installer whose SHA-256 matches.
+**Want it on Discord too?** You need a server where you can edit channels. Open the channel, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. Paste it in Flare when it asks. A webhook is just a link that lets Flare post in that channel.
 
-## ✦ On your screen
+That's it. Flare starts with Windows and checks in the background (every 2 minutes by default, VGen every 5, both adjustable).
 
-- **Alerts and glow**: alerts can drop down from the top of your main monitor, and the edges can glow. Click an alert to open it. Both are off at first, turn them on in **Ajustes → No PC** (Settings → On this PC).
-- **Game mode**: while something is fullscreen, alerts on your PC wait and drop down when you leave. If there are more than 3, you get a single one. Discord still gets everything right away. It's on by default.
-- **Colors**: each network has its own color on the Discord embed, the alert and the glow. Change them in **Ajustes → Cores** (Settings → Colors).
+## ✦ Is it safe?
+
+- **You can read all of it.** The [source code](src) is right here, under the [MIT license](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan), part of [7ZONE](https://7zone.com.br).
+- **It only reads,** and only what you can already see: public pages, and your own accounts through your own login, the same way your browser does. You log in on the real site, never on a form of ours.
+- **Your logins and webhooks stay on your PC,** encrypted with Windows' own storage. Flare talks to the networks you add, to Discord if you use it, and to GitHub to look for updates. There's no server of ours in between.
+- **Updates are checked.** Flare updates itself from this page's Releases, and only opens the installer if its SHA-256 (the file's fingerprint) matches. You can turn that off.
+- **One thing to know:** sites change, so a network can stop working until an update. And reading some sites this way may go against their terms, so use it with your own accounts and at your own risk.
+
+> [!CAUTION]
+> **Windows may say this app could be a virus. It isn't.** The installer just doesn't have a paid Windows signature yet, so SmartScreen shows a blue "Windows protected your PC" screen.
+>
+> To open it, click **More info → Run anyway**. Want to check your file first? Its SHA-256 is next to the download on the [release page](../../releases/latest). In PowerShell, run `Get-FileHash` on the file and compare. And all the code [is right here](src).
 
 ## ✦ For developers
 
@@ -66,14 +98,6 @@ npm start        # run the app
 npm test         # unit tests
 npm run dist     # build the Windows installer into dist/
 ```
-
-## ✦ Heads up
-
-Flare only reads your own accounts, through your own logged-in session, the same way your browser sees them. Sites change, so a network can stop working until an update. Reading some sites this way may go against their terms: use it with your own accounts and at your own risk.
-
-The app and the installer are in Portuguese for now. Windows may show a blue "Windows protected your PC" screen for new apps: click **More info → Run anyway**.
-
-Your logins and webhooks stay on your PC, encrypted with Windows' own storage.
 
 ## ✦ Our other apps
 
