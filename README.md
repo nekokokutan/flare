@@ -5,15 +5,15 @@
 <h3 align="center">Alerts from all your networks, each one in its own Discord channel.</h3>
 
 <p align="center">
-  New commission on VGen, a raid on Twitch, a DM on X: Vigia sees it and posts it to the right channel<br>
-  of your Discord server. It runs in the Windows tray, so you set it up once and forget about it.
+  New commission on VGen, a raid on Twitch, a DM on X: Vigia checks every couple of minutes and posts it<br>
+  to the right channel of your Discord server. It runs in the Windows tray, so you set it up once and forget about it.
 </p>
 
 <p align="center">
   <a href="../../releases/latest"><img src="media/download.png" alt="Download Vigia" width="320"></a>
 </p>
 
-<p align="center"><a href="../../releases/latest">All downloads</a> · <a href="#run-from-source">Run from source</a> · <a href="LICENSE">MIT license</a></p>
+<p align="center"><a href="../../releases/latest">All downloads</a> · <a href="#-for-developers">For developers</a> · <a href="LICENSE">MIT license</a></p>
 
 <br>
 
@@ -33,7 +33,7 @@
 | Twitch | going live, follows, subs, bits, raids |
 | YouTube | new videos, Shorts, lives, comments on your channel |
 | X | DMs, replies and mentions, follows, likes and reposts |
-| Instagram | DMs, likes, comments and follows |
+| Instagram | DMs, plus new activity (likes, comments, follows) |
 | Bluesky | new posts |
 | Kick | going live |
 | Sites and blogs | new posts (RSS / Atom, Mastodon) |
@@ -41,12 +41,12 @@
 ## ✦ Get started
 
 1. Download and install Vigia from **[Releases](../../releases/latest)**.
-2. In Discord, open the channel you want the alerts in, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. In Vigia, paste it in **Canais** (Channels).
+2. In Discord, open the channel you want the alerts in, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. In Vigia, paste it in **Canais** (Channels). A webhook is just a link that lets Vigia post in that channel.
 3. In **Avisos** (Alerts), press **+**, paste a profile link or pick a network, and choose what to watch. If a network needs your login, Vigia opens the real site in a window for you.
 
-That's it. Vigia starts with Windows and checks in the background. It updates itself from this repo's Releases, and only runs an installer whose SHA-256 matches.
+That's it. Vigia starts with Windows and checks in the background (every 2 minutes by default, VGen every 5, both adjustable). It updates itself from this repo's Releases, and only runs an installer whose SHA-256 matches.
 
-## ✦ Run from source
+## ✦ For developers
 
 Needs [Node.js](https://nodejs.org) 20+.
 
@@ -59,7 +59,9 @@ npm run dist     # build the Windows installer into dist/
 
 ## ✦ Heads up
 
-Some networks are read through your own logged-in session, the same way your browser sees them. Sites change, so a network can break until it's updated. Use it with your own accounts and at your own risk.
+Vigia only reads your own accounts, through your own logged-in session, the same way your browser sees them. Sites change, so a network can stop working until an update. Reading some sites this way may go against their terms: use it with your own accounts and at your own risk.
+
+The app and the installer are in Portuguese for now. Windows may show a blue "Windows protected your PC" screen for new apps: click **More info → Run anyway**.
 
 Your logins and webhooks stay on your PC, encrypted with Windows' own storage.
 
