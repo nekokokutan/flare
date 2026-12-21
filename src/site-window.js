@@ -10,7 +10,7 @@ const MIN = 60000;
 
 const PIN_TIP = 'Digite o código do chat. Sem ele, os avisos de DM ficam parados.';
 
-function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, log, now = Date.now, ghost = false }) {
+function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, onClosed = () => {}, log, now = Date.now, ghost = false }) {
   const fem = id === 'twitch', dname = (fem ? 'da ' : 'do ') + name, oname = (fem ? 'a ' : 'o ') + name; // "da Twitch", "do X"
   let win = null, quitting = false, hooked = false, timer = null, ticks = 0;
   let loadedAt = 0, loadedReal = 0, loadStarted = 0, lastNet = 0, lastLife = 0, lastSig = null, frozenSince = 0, nextReload = 0, lastHint = 0, fails = 0, wanted = null, pin = null;
@@ -57,7 +57,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     wc.on('before-input-event', () => { if (pin) pin.at = now(); });
     wc.on('dom-ready', () => { if (pin) tip(); });
     wc.setAudioMuted(true);
-    win.on('close', (e) => { if (quitting) return; e.preventDefault(); pin = null; win.hide(); self.status().then(() => self.rest()); });
+    win.on('close', (e) => { if (quitting) return; e.preventDefault(); pin = null; win.hide(); self.status().then(() => { self.rest(); onClosed(); }); });
     win.on('page-title-updated', (e) => e.preventDefault());
     wc.on('will-prevent-unload', (e) => e.preventDefault());
     wc.on('did-start-loading', () => { loadStarted = now(); });
@@ -177,10 +177,11 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     const inside = await self.status();
     const url = (inside && (page || home())) || site.login;
     if (!alive()) ensure(url); else load(url);
-    win.show(); win.focus();
+    if (ghost) { win.setOpacity(0); win.showInactive(); } else { win.show(); win.focus(); }
   };
   // Leitura feita: fecha a página e devolve a memória. À mostra, fica como está.
   self.rest = () => { if (alive() && !win.isVisible() && !pin) drop(); };
+  self.finish = () => { if (self.visible()) { win.hide(); self.rest(); } }; // entrou: a janela sai da frente
   self.visible = () => alive() && win.isVisible();
   self.close = () => drop();
   self.logout = async () => { drop(); await ses().clearStorageData(); self.user = null; setLogin(false); };

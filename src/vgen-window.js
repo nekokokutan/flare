@@ -6,7 +6,7 @@ const URL_HOME = 'https://vgen.co/';
 const API = 'https://api.vgen.co';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function createVgen({ store, icon, onMessage, onChange, log }) {
+function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log }) {
   let win = null, clientId = null, quitting = false, cookiesReady = false;
   const self = { loggedIn: null };
   const setLogin = (v) => { if (self.loggedIn !== v) { self.loggedIn = v; onChange(); } };
@@ -36,7 +36,7 @@ function createVgen({ store, icon, onMessage, onChange, log }) {
     win = new BrowserWindow({ width: 1100, height: 800, show: false, title: 'VGen', icon, autoHideMenuBar: true, webPreferences: { partition: 'persist:vgen', backgroundThrottling: false, contextIsolation: true, sandbox: true } });
     const wc = win.webContents;
     wc.setAudioMuted(true);
-    win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); self.status().then(() => self.rest()); } });
+    win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); self.status().then(() => { self.rest(); onClosed(); }); } });
     // Com a janela à mostra, confere o login a cada 2 s: quem entra vê o "deu certo" sem clicar em nada.
     let poll = null;
     win.on('show', () => { clearInterval(poll); poll = setInterval(() => { if (!win || win.isDestroyed() || !win.isVisible()) return clearInterval(poll); self.status(); }, 2000); });
@@ -119,6 +119,7 @@ function createVgen({ store, icon, onMessage, onChange, log }) {
     if (r.status === 200) setLogin(true); else if (r.status === 401 || r.status === 403) setLogin(false);
     return self.loggedIn;
   };
+  self.finish = () => { if (self.visible()) { win.hide(); self.rest(); } };
   self.visible = () => !!(win && !win.isDestroyed() && win.isVisible());
   self.open = () => { ensure(); win.show(); win.focus(); };
   self.logout = async () => { self.close(); await session.fromPartition('persist:vgen').clearStorageData(); setLogin(false); };

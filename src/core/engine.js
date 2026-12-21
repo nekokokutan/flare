@@ -18,17 +18,21 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
   let lastVgen = 0;
   let timer = null;
 
-  const enabledEvents = (s) => Object.keys(s.events).filter((k) => s.events[k].on && s.events[k].channelId);
+  // Cada aviso diz onde quer aparecer: na tela do PC (source.pc), num canal do Discord (event.channelId) ou nos dois.
+  const pcOn = (s) => !!s.pc && !!(config.screen.on || config.screen.flash || config.screen.windows);
+  const enabledEvents = (s) => Object.keys(s.events).filter((k) => s.events[k].on && (s.events[k].channelId || pcOn(s)));
   const srcState = (id) => (state.sources[id] ??= { ready: {}, seen: [], data: {} });
 
   function emit(source, item, { test = false } = {}) {
     const net = networks[source.network];
     const def = net.events.find((e) => e.key === item.event);
     const ev = source.events[item.event];
-    if (!def || !ev || !ev.channelId || (!test && (!ev.on || !source.enabled || config.paused))) return null;
+    const pc = pcOn(source) || (test && !!source.pc);
+    if (!def || !ev || !(ev.channelId || pc) || (!test && (!ev.on || !source.enabled || config.paused))) return null;
     const full = { label: def.label, author: source.target.name, avatar: source.target.avatar, authorUrl: source.target.url, ...item };
     if (/^(dm|message|group|other)$/.test(item.event)) { full.text = hideCodes(full.text, full.title); full.title = hideCodes(full.title, full.text); }
-    onShow({ title: full.title, text: full.text, label: `${net.name} · ${def.label}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url });
+    if (pc) onShow({ title: full.title, text: full.text, label: `${net.name} · ${def.label}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url }, test);
+    if (!ev.channelId) return queue.note({ id: newId(), at: Date.now(), network: source.network, title: full.title, label: def.label, url: full.url, test });
     return queue.push({
       id: newId(), at: Date.now(), channelId: ev.channelId, network: source.network, title: full.title, label: def.label, url: full.url, test,
       payload: buildPayload({ ...net, color: toNumber(colorOf(config, source.network)) }, full, test ? '' : ev.mention),
@@ -37,14 +41,15 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
 
   // Conta que parou de funcionar: um aviso por rede, até ela voltar.
   // `key` é quem percebeu a queda (o id da fonte, ou "tempo-real" na Twitch).
-  const firstChannel = (network) => config.sources.filter((s) => s.enabled && s.network === network).flatMap((s) => enabledEvents(s).map((k) => s.events[k].channelId))[0];
+  const firstChannel = (network) => config.sources.filter((s) => s.enabled && s.network === network).flatMap((s) => enabledEvents(s).map((k) => s.events[k].channelId)).filter(Boolean)[0];
   const alertChannel = (network) => (store.channel(config.loginAlert.channelId) ? config.loginAlert.channelId : firstChannel(network));
   function loginAlert(network, reason, { test = false } = {}) {
-    const net = networks[network], channelId = alertChannel(network);
-    if (!channelId) return null;
+    const net = networks[network], channelId = alertChannel(network), pc = config.sources.some((s) => s.enabled && (test || s.network === network) && pcOn(s));
+    if (!channelId && !pc) return null;
     const title = test ? 'Teste do aviso de login' : `${net.name}: conta desconectada`;
     const text = test ? 'É aqui que o Flare vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Flare.`;
-    onShow({ title, text: text.split('\n')[0], network: test ? '' : network, color: colorOf(config, test ? '' : network) });
+    if (pc) onShow({ title, text: text.split('\n')[0], network: test ? '' : network, color: colorOf(config, test ? '' : network) }, test);
+    if (!channelId) return queue.note({ id: newId(), at: Date.now(), network: test ? null : network, title, label: 'Login', test });
     return queue.push({ id: newId(), at: Date.now(), channelId, network: test ? null : network, title, label: 'Login', test,
       payload: buildPayload(test ? { name: 'Flare', color: 0xf7941d } : { ...net, color: toNumber(colorOf(config, network)) }, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
   }
@@ -165,7 +170,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     const def = net.events.find((e) => e.key === eventKey);
     return emit(source, { event: eventKey, id: 'teste', title: def.sample, text: 'Este é um aviso de teste.', url: source.target.url, when: Date.now() }, { test: true });
   }
-  const engine = { ctx, status, queue, emit, tick, schedule, setPaused, sendTest, loginAlert, loginLost, loginOk, loginQuiet, checkSource, srcState, lastCheck: 0, get checking() { return !!running; }, stop: () => clearInterval(timer) };
+  const engine = { ctx, pcOn, status, queue, emit, tick, schedule, setPaused, sendTest, loginAlert, loginLost, loginOk, loginQuiet, checkSource, srcState, lastCheck: 0, get checking() { return !!running; }, stop: () => clearInterval(timer) };
   return engine;
 }
 module.exports = { createEngine };

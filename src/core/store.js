@@ -54,6 +54,8 @@ function createStore(dir, crypt) {
     }
     config.xLikes = true;
   }
+  // 2.12: cada aviso passou a dizer se aparece na tela do PC. Quem já usava continua como estava.
+  for (const s of config.sources) s.pc ??= !!(config.screen.on || config.screen.flash || config.screen.windows);
   // IDs marcados antes de existir a lista de nomes entram nela sem nome.
   for (const m of [config.loginAlert.mention, ...config.sources.flatMap((s) => Object.values(s.events || {}).map((e) => e.mention))].flatMap((x) => String(x || '').split(','))) {
     if (/^(u:)?\d{15,22}$/.test(m) && !config.marks.some((k) => k.key === m)) config.marks.push({ key: m, name: '' });

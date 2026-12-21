@@ -84,8 +84,8 @@ button.row:active { background: var(--fill); }
 .btn:hover { background: var(--fill-2); }
 .btn:active { background: var(--fill-3); }
 .btn.main { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.btn.main:hover { background: #0a78e8; }
-.btn.main:active { background: #005bb8; }
+.btn.main:hover { background: #ffb347; }
+.btn.main:active { background: var(--accent-2); }
 .btn.red { color: var(--red); }
 .btn:disabled, .link:disabled { opacity: .45; pointer-events: none; }
 .link { color: var(--tint); border-radius: 4px; }
@@ -278,3 +278,21 @@ input.zoom:focus { outline: none; }
 .spot[class*=bottom] { align-items: flex-end; }
 .spot:hover::before { background: rgba(255,255,255,.45); }
 .spot[aria-checked=true]::before { background: var(--accent); width: 100%; }
+
+/* Onde o aviso chega */
+.where { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; font-size: 12px; line-height: 15px; color: var(--text-2); }
+.where span { display: flex; align-items: center; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.ico { width: 22px; height: 22px; display: grid; place-items: center; flex: none; color: var(--text); }
+.ico svg { width: 18px; height: 18px; }
+.logo.mini { width: 22px; height: 22px; border-radius: 6px; }
+.logo.mini svg { width: 13px; height: 13px; }
+.plus { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--fill); flex: none; }
+.sb h4:first-child { margin-top: 4px; }
+[data-key=onde] .sub { padding-left: 44px; }
+.dead { display: flex; align-items: center; gap: 5px; color: var(--red); }
+.dead:hover { text-decoration: underline; }
+.h4 { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 8px; }
+.h4 h4 { margin: 0 0 0 2px !important; }
+.btn.new { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 5px; padding: 0 13px 0 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.new:hover { background: #ffb347; }
+.btn.new svg { width: 16px; height: 16px; }

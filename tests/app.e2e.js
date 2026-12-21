@@ -48,7 +48,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     // Janela escondida só desenha quando é capturada: capturas extras deixam a animação terminar.
     await sleep(150);
     for (let i = 0; i < 4; i++) { await cap(); await sleep(170); }
-    const over = await js(`(()=>{const o=[];for(const e of document.querySelectorAll('body *')){const r=e.getBoundingClientRect();if(!r.width||e.closest('#toast,.switch'))continue;if(r.right>innerWidth+1)o.push(e.className||e.tagName);if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible'&&e.clientWidth&&!['SPAN','svg'].includes(e.tagName))o.push('vaza:'+(e.className||e.tagName))}return [...new Set(o)]})()`);
+    const over = await js(`(()=>{const o=[];for(const e of document.querySelectorAll('body *')){const r=e.getBoundingClientRect();if(!r.width||e.closest('#toast,.switch'))continue;if(e.classList.contains('line')&&e.querySelector('.switch'))continue; /* área de clique da chave */ if(r.right>innerWidth+1)o.push(e.className||e.tagName);if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible'&&e.clientWidth&&!['SPAN','svg'].includes(e.tagName))o.push('vaza:'+(e.className||e.tagName))}return [...new Set(o)]})()`);
     if (over.length) problems.push(`${name} ${w}px: ${over.join(', ')}`);
     fs.writeFileSync(path.join(out, `${String(++n).padStart(2, '0')}-${name}-${w}.png`), (await cap()).toPNG());
   }
@@ -65,46 +65,52 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await type('[name=q]', '@canal-que-nao-existe-918273'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent`, 'erro de busca');
   await shot('busca-erro');
   await type('[name=q]', '@YouTube'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'tipos de aviso');
-  await click('[data-act=saveSource]'); await until(`document.querySelector('.sf .err').textContent.includes('canal')`, 'pede canal');
-  ok(true, 'sem canal, explica o que falta');
-  await choose('[data-chg=evChannel][data-ev=video]', 'Novo canal…'); await until(`document.querySelector('[name=url]')`, 'novo canal');
+  // Sem Discord nenhum: já vem pronto para avisar na tela, e dá para testar antes de salvar
+  ok(await js(`document.querySelector('[data-act=wherePc]').getAttribute('aria-checked')==='true'&&document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='false'`), 'sem Discord: o aviso já vem na tela do PC');
+  await shot('novo-sem-discord');
+  const pageOf = (f) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(f));
+  await click('[data-act=draftTest]'); for (let i = 0; i < 60 && !pageOf('banner.html'); i++) await sleep(50); await sleep(700);
+  ok(await pageOf('banner.html').webContents.executeJavaScript(`document.querySelectorAll('.slot').length===1`) && !got.length, 'testar antes de salvar: aparece na tela'); pageOf('banner.html').destroy();
+  await click('[data-act=wherePc]'); await until(`document.querySelector('[data-act=wherePc]').getAttribute('aria-checked')==='false'`, 'desliga a tela'); await click('[data-act=saveSource]'); await until(`document.querySelector('.sf .err').textContent==='Escolha onde avisar.'`, 'pede onde'); ok(true, 'sem lugar nenhum, diz o que falta');
+  await click('[data-act=wherePc]'); await click('[data-act=saveSource]'); await until(`document.querySelector('section.card')&&!document.querySelector('#sheet').open`, 'salvo sem Discord');
+  await until(`S.sources[0].pc&&S.settings.screen.on&&S.sources[0].status?.ok`, 'lida', 15000); ok(true, 'aviso criado e lido sem nenhum canal do Discord'); await shot('lista-so-tela');
+  await js(`(()=>{const x=S.sources[0];window.__id=x.id})()`);
+  // Ligar o Discord sem ter canal: já leva a colar o link
+  await click('section.card [data-act=edit]'); await until(`document.querySelector('[data-act=whereDc]')`, 'editar'); await click('[data-act=whereDc]'); await until(`document.querySelector('[name=url]')`, 'novo canal');
   await shot('novo-canal');
+  await click('[data-act=back]'); await until(`document.querySelector('[data-act=whereDc]')`, 'volta'); ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='false'`), 'voltar sem colar: Discord continua desligado'); await click('[data-act=whereDc]'); await until(`document.querySelector('[name=url]')`, 'novo canal');
   await type('[name=url]', 'https://google.com'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent`, 'webhook inválido');
   await type('[name=url]', base + '/videos'); await type('[name=name]', 'vídeos'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta aos tipos');
-  ok(await js(`document.querySelector('[data-chg=evChannel][data-ev=video]').selectedOptions[0].textContent==='vídeos'`), 'canal criado já vem escolhido');
+  ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='true'&&document.querySelector('[data-chg=dcChannel]').selectedOptions[0].textContent==='vídeos'`), 'canal criado já vem ligado e escolhido');
+  ok(await js(`document.querySelectorAll('#sheet select').length===1`), 'um canal só para o aviso inteiro'); await shot('editar-dois-lugares');
+  // Um canal para cada tipo
+  await click('[data-act=split]'); await until(`document.querySelector('[data-chg=evChannel][data-ev=short]')`, 'separado');
   await choose('[data-chg=evChannel][data-ev=short]', 'Novo canal…'); await until(`document.querySelector('[name=url]')`, 'segundo canal');
   await type('[name=url]', base + '/shorts'); await type('[name=name]', 'shorts'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta 2');
-  await click('[data-act=marks][data-ev=short]'); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markFlip][data-key2=everyone]'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta da marcação'); ok(await js(`document.querySelector('[data-act=marks][data-ev=short]').textContent==='@everyone'`), 'marcação escolhida aparece no tipo'); await choose('[data-chg=evChannel][data-ev=live]', 'vídeos');
+  await click('[data-act=marks][data-ev=short]'); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markFlip][data-key2=everyone]'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta da marcação'); ok(await js(`document.querySelector('[data-act=marks][data-ev=short]').textContent==='@everyone'`), 'marcação escolhida aparece no tipo');
   await shot('tipos'); await shot('tipos-estreito', 560, 480);
   win.setContentSize(940, 680);
+  await click('[data-act=draftTest]'); for (let i = 0; i < 100 && got.length < 2; i++) await sleep(50);
+  ok(got.map((g) => g.url).sort().join() === '/shorts,/videos' && got.every((g) => !g.body.content), 'teste: um em cada canal, sem marcar ninguém'); await until(`!document.querySelector('[data-act=draftTest]').disabled`, 'fim do teste');
   await click('[data-act=saveSource]'); await until(`document.querySelector('section.card')&&!document.querySelector('#sheet').open`, 'aviso na lista');
+  await until(`S.sources[0].events.short.channelId===S.channels[1].id&&S.sources[0].events.video.channelId===S.channels[0].id&&S.sources[0].events.short.mention==='everyone'&&S.sources[0].pc`, 'salvar por tipo'); ok(true, 'cada tipo salvo no seu canal'); const first = got.splice(0);
   ok(got.length === 0, 'adicionar não dispara avisos antigos');
   // Segunda rede real
   await click('[data-act=add]'); await click('[data-act=pick][data-id=bluesky]'); await type('[name=q]', 'bsky.app'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'bluesky');
-  await choose('[data-chg=evChannel][data-ev=post]', 'vídeos'); await click('[data-act=saveSource]'); await until(`document.querySelectorAll('section.card').length===2&&!document.querySelector('#sheet').open`, 'dois avisos');
+  ok(await js(`document.querySelector('[data-chg=dcChannel]').selectedOptions[0].textContent==='vídeos'&&document.querySelector('[data-act=wherePc]').getAttribute('aria-checked')==='true'`), 'segundo aviso: já vem com o canal e a tela usados antes'); await click('[data-act=saveSource]'); await until(`document.querySelectorAll('section.card').length===2&&!document.querySelector('#sheet').open`, 'dois avisos');
   await sleep(2500);
   ok(await js(`S.sources.every(s=>s.status&&s.status.ok)`), 'as duas redes reais foram lidas');
-  // Teste por tipo: cada um no seu canal
-  for (const k of ['video', 'short']) {
-    await click('section.card:last-of-type [data-act=edit]'); await until(`document.querySelector('[data-act=testEvent][data-ev=${k}]')`, 'botão de teste');
-    const c = got.length; await click(`[data-act=testEvent][data-ev=${k}]`); while (got.length === c) await sleep(30);
-    await click('[data-act=close]'); await sleep(300);
-  }
-  ok(got[0].url === '/videos' && got[1].url === '/shorts', 'cada tipo de aviso chegou no seu canal');
-  ok(!got[1].body.content, 'teste não marca @everyone');
-  // Trocar o canal direto na lista
-  await choose('section.card:last-of-type select[data-ev=short]', 'vídeos'); await until(`S.sources[1].events.short.channelId===S.channels[0].id`, 'troca');
-  ok(true, 'trocar o canal direto na lista');
-  await choose('section.card:last-of-type select[data-ev=short]', 'shorts');
-  await sleep(3200);
-  await js(`document.querySelector('section.card:last-of-type select').showPicker()`); await shot('menu'); await js(`document.activeElement.blur(); document.querySelectorAll('select').forEach(s=>s.matches(':open')&&s.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})))`);
-  await click('[data-page=canais]'); await click('[data-page=avisos]');
+  // Reabrir para editar mostra a separação por tipo
+  await click('section.card:last-of-type [data-act=edit]'); await until(`document.querySelector('[data-chg=evChannel][data-ev=short]')`, 'separação guardada'); ok(await js(`document.querySelector('[data-chg=evChannel][data-ev=short]').selectedOptions[0].textContent==='shorts'`), 'editar mostra um canal por tipo');
+  await js(`document.querySelector('[data-chg=evChannel][data-ev=video]').scrollIntoView({block:'center'})`); await js(`document.querySelector('[data-chg=evChannel][data-ev=video]').showPicker()`); await shot('menu'); await js(`document.activeElement.blur(); document.querySelectorAll('select').forEach(s=>s.matches(':open')&&s.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})))`);
+  await click('[data-act=close]'); await sleep(3200);
+  ok(!(await js(`!!document.querySelector('[data-page=canais]')||!!document.querySelector('#page select')`)), 'sem categoria Canais, e a lista só mostra');
   await shot('avisos'); await shot('avisos-estreito', 560, 480); await shot('avisos-largo', 1600, 900);
   win.setContentSize(940, 680);
   // Webhook apagado
   dead.add('/shorts');
-  await click('[data-page=canais]'); await js(`[...document.querySelectorAll('[data-act=testChannel]')].pop().click()`); await until(`S.channels.some(c=>c.error)`, 'canal com erro');
-  await sleep(3200); await shot('canais');
+  await click('[data-page=contas]'); await click('[data-key=canais] [data-act=channel]:nth-of-type(2)'); await until(`document.querySelector('#sheet [data-act=testChannel]')`, 'folha do canal'); await click('#sheet [data-act=testChannel]'); await until(`S.channels.some(c=>c.error)`, 'canal com erro');
+  await click('[data-act=close]'); await sleep(3200); await shot('contas-canais');
   await js(`S.channels.filter(c=>c.error).length`);
   await click('[data-page=atividade]'); await shot('atividade');
   await click('[data-page=contas]'); await shot('contas');
@@ -122,12 +128,18 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await click('[data-act=close]'); await sleep(250);
   await click('[data-act=account][data-id=x]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'entrar no X'); await shot('conta-x');
   ok(await js(`document.querySelector('.sf .err').textContent===''`), 'nada de "false" no rodapé');
-  await click('[data-act=siteCheck]'); await until(`document.querySelector('.sf .err').textContent.includes('login')`, 'sem login, explica'); ok(true, 'sem login no X, explica o que falta');
   await require('electron').session.fromPartition('persist:x').cookies.set({ url: 'https://x.com/', name: 'auth_token', value: '1', expirationDate: Date.now() / 1000 + 600 });
-  await click('[data-act=siteCheck]'); await until(`S.accounts.x&&document.querySelector('[data-act=disconnect]')`, 'login visto'); await shot('x-conectado');
+  await js(`call('siteStatus',{network:'x'})`); await until(`S.accounts.x&&document.querySelector('[data-act=disconnect]')`, 'login visto'); await shot('x-conectado');
   ok(await js(`document.querySelector('.sf .err').textContent===''`), 'logado: some o "desconectou" e mostra Conectado');
   await click('[data-act=disconnect]'); await click('#alert [value=y]'); await until('!S.accounts.x', 'desconecta');
   await click('[data-act=close]'); await sleep(250);
+  // Entrar numa rede a partir de "Novo aviso": a janela fecha sozinha e a tela segue para o próximo passo
+  { const xwin = () => BrowserWindow.getAllWindows().find((w) => w !== win && w.isVisible() && w.getTitle() === 'X');
+    await click('[data-page=avisos]'); await click('[data-act=add]'); await click('[data-act=pick][data-id=x]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'entrar'); await click('[data-act=siteOpen]');
+    for (let i = 0; i < 60 && !xwin(); i++) await sleep(50); ok(xwin(), 'abre a janela do X');
+    await require('electron').session.fromPartition('persist:x').cookies.set({ url: 'https://x.com/', name: 'auth_token', value: '1', expirationDate: Date.now() / 1000 + 600 });
+    await until(`document.querySelector('[data-act=wherePc]')&&S.accounts.x`, 'segue para o aviso', 8000); for (let i = 0; i < 60 && xwin(); i++) await sleep(50);
+    ok(!xwin(), 'entrou: a janela fecha sozinha e o aviso já está pronto para salvar'); await shot('x-novo'); await click('[data-act=back]'); await click('[data-act=close]'); await js(`call('accountDisconnect',{network:'x'})`); await until('!S.accounts.x', 'sai'); await sleep(300); }
   await click('[data-page=ajustes]'); await shot('ajustes');
   await click('[data-act=pause]'); await until('S.paused', 'pausa'); await click('[data-page=avisos]'); await shot('pausado');
   await click('[data-act=resume]'); await until('!S.paused', 'retoma');
@@ -142,8 +154,8 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   // Colar um link: o app descobre a rede sozinho (Twitch real, sem Client ID)
   await click('[data-act=add]'); await type('#sheet [name=q]', 'https://www.twitch.tv/lirik'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'twitch pelo link', 15000);
   await shot('twitch-tipos');
-  ok(await js(`document.querySelector('.sh h3').textContent==='O que avisar'&&!document.querySelector('[data-ev=follow]')`), 'link colado vira o perfil certo; seguidores só aparecem no seu canal');
-  await choose('[data-chg=evChannel][data-ev=live]', 'vídeos'); await click('[data-act=saveSource]'); await until(`S.sources.some(s=>s.network==='twitch')&&!document.querySelector('#sheet').open`, 'twitch salvo');
+  ok(await js(`document.querySelector('.sh h3').textContent==='LIRIK'&&!document.querySelector('[data-ev=follow]')`), 'link colado vira o perfil certo; seguidores só aparecem no seu canal');
+  await click('[data-act=saveSource]'); await until(`S.sources.some(s=>s.network==='twitch')&&!document.querySelector('#sheet').open`, 'twitch salvo');
   await until(`S.sources.find(s=>s.network==='twitch').status?.ok`, 'twitch lida de verdade', 15000); ok(true, 'Twitch lida de verdade, sem chave');
   await click('[data-act=add]'); await type('#sheet [name=q]', 'qualquer coisa'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent.includes('Escolha a rede')`, 'link desconhecido'); ok(true, 'link que não reconhece: explica o que fazer');
   await click('[data-act=close]'); await sleep(250);
@@ -175,8 +187,8 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   const vid = await js(`S.channels.find(c=>c.name==='vídeos').id`), g0 = got.length;
   await js(`call('channelTest',{id:'${vid}'})`); while (got.length === g0) await sleep(30);
   ok(got.at(-1).body.username === 'Vigia Bot', 'aviso sai com o nome escolhido');
-  const vm = got.find((g) => g.body.components); ok(vm && vm.query === 'with_components=true' && vm.body.components[0].components[0].label === 'Ver mais', 'aviso com link leva o botão Ver mais');
-  await click('[data-page=canais]'); await click(`[data-act=channel][data-id="${vid}"]`); await until(`document.querySelector('#sheet [data-chg=lookName]')`, 'nome por canal');
+  const vm = first.find((g) => g.body.components); ok(vm && vm.query === 'with_components=true' && vm.body.components[0].components[0].label === 'Ver mais', 'aviso com link leva o botão Ver mais');
+  await click('[data-page=contas]'); await click(`[data-act=channel][data-id="${vid}"]`); await until(`document.querySelector('#sheet [data-chg=lookName]')`, 'nome por canal');
   ok(await js(`document.querySelector('#sheet [name=url]').value.includes('•')`), 'editar canal mostra que o link está salvo'); await click('.sf .main'); await until(`!document.querySelector('#sheet').open`, 'salvar sem mexer no link'); await click(`[data-act=channel][data-id="${vid}"]`); await until(`document.querySelector('#sheet [data-chg=lookName]')`, 'reabre'); await sleep(300); await shot('canal-discord');
   await type('#sheet [data-chg=lookName]', 'Lives'); await js(`document.querySelector('#sheet [data-chg=lookName]').dispatchEvent(new Event('change',{bubbles:true}))`); await until(`S.channels.find(c=>c.id==='${vid}').discord.name==='Lives'`, 'nome do canal');
   await click('[data-act=close]'); await sleep(300);
@@ -185,23 +197,25 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   // Marcar uma pessoa
   // Marcar pela lista: nomes e ID na mesma linha; o ID de cada pessoa só é pedido uma vez
   await click('[data-page=avisos]'); await sleep(300);
-  const mk = 'section.card:last-of-type [data-act=marks][data-ev=video]'; const lastSrc = await js('S.sources.at(-1).id');
-  await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar');
+  const edit = async () => { await click('section.card:last-of-type [data-act=edit]'); await until(`document.querySelector('#sheet [data-act=marks]')`, 'editar'); if (await js(`document.querySelector('[data-act=split]')?.getAttribute('aria-checked')==='true'`)) await click('[data-act=split]'); }, mk = '#sheet [data-act=marks]:not([data-ev])';
+  const save = async () => { await click('.sf .main'); await until(`document.querySelector('[data-act=saveSource]')`, 'volta'); await click('[data-act=saveSource]'); await until(`!document.querySelector('#sheet').open`, 'salva'); await sleep(250); };
+  const evOn = await js(`Object.keys(S.sources.at(-1).events).find(k=>S.sources.at(-1).events[k].on)`), men = `S.sources.at(-1).events.${evOn}.mention`;
+  await edit(); await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar');
   await type('#sheet [name=q]', '@lony, <@&323456789012345678>, 223456789012345678'); await click('[data-act=markAdd]'); await until(`document.querySelectorAll('.row.pend').length===3`, 'três para completar');
   await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent.includes('Falta o ID de lony')`, 'pede o ID'); await sleep(300); await shot('marcar-novo'); await shot('marcar-novo-estreito', 560, 480); win.setContentSize(940, 680);
   ok(await js(`document.querySelectorAll('[data-chg=pendKind]')[1].value==='role'`), 'menção de cargo colada já vem como cargo');
   await type('[data-pend=id][data-i="0"]', '123456789012345678'); await type('[data-pend=name][data-i="1"]', 'Equipe'); await type('[data-pend=name][data-i="2"]', 'bia');
-  await click('.sf .main'); await until(`!document.querySelector('#sheet').open`, 'salva as marcações');
-  await until(`S.sources.at(-1).events.video.mention==='u:123456789012345678,323456789012345678,u:223456789012345678'`, 'três marcados'); ok(true, 'marca três de uma vez');
+  await save();
+  await until(`${men}==='u:123456789012345678,323456789012345678,u:223456789012345678'`, 'três marcados'); ok(true, 'marca três de uma vez');
   await sleep(300); await shot('avisos-marcados'); await shot('avisos-marcados-estreito', 560, 480); win.setContentSize(940, 680);
-  await click('section.card:last-of-type [data-act=marks][data-ev=live]'); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await type('#sheet [name=q]', 'Lony, bia'); await sleep(200); await shot('marcar-nomes'); await click('.sf .main');
-  await until(`S.sources.at(-1).events.live.mention==='u:123456789012345678,u:223456789012345678'`, 'pelo nome'); ok(true, 'depois da primeira vez, basta o nome');
-  await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markDrop][data-key2="u:223456789012345678"]'); await click('#alert [value=y]'); await until(`S.marks.length===2`, 'removida'); await click('.sf .main'); await until(`!document.querySelector('#sheet').open`, 'fecha');
+  await edit(); await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await js(`document.querySelectorAll('#sheet [data-act=markFlip][aria-checked=true]').forEach(b=>b.click())`); await type('#sheet [name=q]', 'Lony, bia'); await sleep(200); await shot('marcar-nomes'); await save();
+  await until(`${men}==='u:123456789012345678,u:223456789012345678'`, 'pelo nome'); ok(true, 'depois da primeira vez, basta o nome');
+  await edit(); await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markDrop][data-key2="u:223456789012345678"]'); await click('#alert [value=y]'); await until(`S.marks.length===2`, 'removida'); await save();
   ok(await js(`!JSON.stringify(S.sources).includes('223456789012345678')`), 'remover a pessoa tira de todos os avisos');
   // Aviso no topo da tela
   {
     await click('[data-page=ajustes]'); await sleep(300);
-    ok(!(await js(`!!document.querySelector('[data-act=screenTest]')`)), 'avisos no PC vêm desligados');
+    await click('[data-act=screenSet][data-k=on]'); await until(`!document.querySelector('[data-act=screenTest]')&&!document.querySelector('[data-k=game]')`, 'tudo desligado'); ok(true, 'sem avisos no PC, some o que não serve');
     for (const k of ['on', 'flash', 'windows']) { await click(`[data-act=screenSet][data-k=${k}]`); await until(`S.settings.screen.${k}`, k); }
     await sleep(300); await js(`document.querySelector('[data-key=pc]').scrollIntoView({block:'center'})`); await shot('no-pc'); await shot('no-pc-estreito', 560, 480); win.setContentSize(940, 680);
     const page = (f) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(f));
@@ -287,6 +301,12 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     global.__vigiaCheck(true); while (!pops().length || pops()[0].webContents.isLoading()) await sleep(50); await sleep(300); await press(pops()[0], 'skip'); while (pops().length) await sleep(30);
     await global.__vigiaCheck(true); await sleep(300); ok(!pops().length && await js(`!!document.querySelector('[data-act=updateInstall]')`), 'Pular: o pop-up some de vez, mas Sobre ainda deixa atualizar');
     up.v = '99.1.0'; global.__vigiaCheck(true); while (!pops().length) await sleep(50); ok(true, 'a versão seguinte à pulada volta a avisar'); pops()[0].destroy(); up.close(); delete process.env.AVISANTE_TEST_UPDATE;
+  }
+  // Canal removido: o aviso continua, e diz o que falta se não sobrou lugar
+  {
+    await js(`call('settings',{screen:{on:false,flash:false,windows:false}})`); for (const id of await js('S.channels.map(c=>c.id)')) await js(`call('channelRemove',{id:'${id}'})`);
+    await click('[data-page=avisos]'); await until(`document.querySelector('.foot [data-act=edit]')`, 'sem lugar'); await shot('sem-lugar'); ok(await js(`document.querySelector('.foot .err').textContent==='Escolha onde avisar.'`), 'aviso sem lugar diz o que falta, e abre no clique');
+    await click('.foot [data-act=edit]'); await click('[data-act=wherePc]'); await click('[data-act=saveSource]'); await until(`S.settings.screen.on&&!document.querySelector('#sheet').open`, 'volta a avisar'); ok(true, 'ligar "Na tela do PC" no aviso liga o aviso na tela');
   }
   const files = fs.readdirSync(process.env.VGEN_NOTIFIER_DATA);
   ok(files.includes('avisante.json') && files.includes('avisante-estado.json'), 'configuração gravada');

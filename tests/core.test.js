@@ -301,3 +301,18 @@ test('lugar do aviso: monitor escolhido, canto, tamanho e monitor desligado', ()
   const w = { x: 1920, y: 0, width: 1920, height: 1040 };
   assert.deepEqual(box(w, 'top', 100), { x: 2660, y: 0, width: 440, height: 340 }); assert.deepEqual(box(w, 'bottom-right', 150), { x: 3180, y: 530, width: 660, height: 510 }); assert.deepEqual(box(w, 'top-left', 80), { x: 1920, y: 0, width: 352, height: 272 });
 });
+test('onde avisar: só na tela, só no Discord, nos dois, e conta caída sem Discord', async () => {
+  const d = await discord(), shown = []; let list = [{ id: 'v1' }];
+  const store = createStore(tmp(), crypt); store.config.channels.push({ id: 'a', name: 'x', webhookUrl: H1 });
+  const src = { id: 's', enabled: true, pc: true, network: 'youtube', target: { id: 'UC1', name: 'Canal' }, events: { video: ev('') } }; store.config.sources.push(src);
+  const e = createEngine({ store, fetch: d.fetch([['feeds/videos.xml', () => yt(list)]]), onShow: (x) => shown.push(x.title) });
+  const next = async (id) => { list = [{ id }, ...list]; await e.checkSource(src); await e.queue.drainAll(); };
+  store.config.screen.on = true; await e.checkSource(src); assert.equal(shown.length, 0);
+  await next('v2'); assert.deepEqual([shown.length, d.got.length], [1, 0]); assert.equal(store.state.activity[0].status, 'entregue');
+  src.events.video.channelId = 'a'; await next('v3'); assert.deepEqual([shown.length, d.got.length], [2, 1]);
+  src.pc = false; await next('v4'); assert.deepEqual([shown.length, d.got.length], [2, 2]);
+  src.pc = true; src.events.video.channelId = ''; e.loginLost('youtube', 's', 'Caiu.'); assert.equal(shown.length, 3); d.close();
+});
+test('quem já usava: avisos na tela continuam como estavam', () => {
+  for (const on of [true, false]) { const dir = tmp(); writeJson(path.join(dir, 'avisante.json'), { screen: { on }, channels: [], sources: [{ id: 's', network: 'rss', events: {} }] }); assert.equal(createStore(dir, crypt).config.sources[0].pc, on); }
+});

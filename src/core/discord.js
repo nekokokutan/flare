@@ -68,6 +68,8 @@ function createQueue({ store, fetch: fetchFn, onChange, log }) {
     onChange();
     return drain(job.channelId);
   }
+  // Aviso só na tela do PC: não passa pela fila, mas fica no histórico.
+  async function note(x) { activity({ ...x, channelId: '', channelName: '', status: 'entregue' }); store.saveState(); onChange(); }
   function drain(channelId) {
     if (busy.has(channelId)) return busy.get(channelId);
     const p = send(channelId);
@@ -108,7 +110,7 @@ function createQueue({ store, fetch: fetchFn, onChange, log }) {
     } finally { busy.delete(channelId); onChange(); }
   }
   const drainAll = () => Promise.all([...new Set(state.queue.map((j) => j.channelId))].map(drain));
-  return { push, drain, drainAll };
+  return { push, note, drain, drainAll };
 }
 
 // Nome que aparece no Discord: o do canal, senão o geral, senão o da rede (vem no aviso).

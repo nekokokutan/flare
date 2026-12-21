@@ -63,7 +63,9 @@ function snapshot() {
     sources: config.sources.map((s) => {
       const mine = s.network === 'twitch' && !!sites.twitch?.user && (s.target.handle || s.target.id) === sites.twitch.user;
       const sick = sites[s.network]?.health?.ok === false ? { ok: false, kind: 'api', error: `A página ${s.network === 'twitch' ? 'da' : 'do'} ${networks[s.network].name.split(' ')[0]} parou de responder. O Flare está tentando de novo sozinho.` } : null;
-      return { ...s, target: { ...s.target, own: mine }, status: engine.status[s.id] || sick || null };
+      const on = Object.values(s.events).filter((e) => e.on), pc = engine.pcOn(s);
+      const lostWay = !pc && on.some((e) => !e.channelId) ? { ok: false, kind: 'where', error: 'Escolha onde avisar.' } : null;
+      return { ...s, pc, target: { ...s.target, own: mine }, status: lostWay || engine.status[s.id] || sick || null };
     }),
     activity: state.activity.slice(0, 100),
     settings: { intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen, displays: screen.getAllDisplays().map((d) => ({ id: String(d.id), main: d.id === screen.getPrimaryDisplay().id, ...d.bounds })) },
@@ -86,13 +88,14 @@ const fail = (m) => { throw Object.assign(new Error(m), { kind: 'input' }); };
 const findSource = (id) => store.config.sources.find((s) => s.id === id) || fail('Este aviso não existe mais.');
 let resolved = null; // último perfil encontrado pela busca
 
+const anyStyle = () => { const c = store.config.screen; return !!(c.on || c.flash || c.windows); };
 const cleanMention = (m) => parseMention(m).join(',');
 function cleanEvents(net, events) {
   const out = {};
   for (const e of net.events) {
     const x = (events && events[e.key]) || {};
     const channelId = store.channel(x.channelId) ? x.channelId : '';
-    out[e.key] = { on: !!x.on && !!channelId, channelId, mention: cleanMention(x.mention) };
+    out[e.key] = { on: !!x.on, channelId, mention: cleanMention(x.mention) };
   }
   return out;
 }
@@ -153,15 +156,16 @@ const actions = {
     resolved = { network, target };
     return { target, existing: dup ? dup.id : null };
   },
-  async sourceSave({ id, network, events }) {
+  async sourceSave({ id, network, events, pc }) {
     let s;
-    if (id) { s = findSource(id); s.events = cleanEvents(networks[s.network], events); }
+    if (id) { s = findSource(id); s.events = cleanEvents(networks[s.network], events); if (typeof pc === 'boolean') s.pc = pc; }
     else {
       if (!resolved || resolved.network !== network) fail('Busque o perfil de novo.');
-      s = { id: newId(), network, enabled: true, target: resolved.target, events: cleanEvents(networks[network], events) };
+      s = { id: newId(), network, enabled: true, pc: !!pc, target: resolved.target, events: cleanEvents(networks[network], events) };
       store.config.sources.unshift(s);
       resolved = null;
     }
+    if (pc && !anyStyle()) store.config.screen.on = true;
     store.saveConfig(); changed();
     if (s.enabled && !store.config.paused) engine.checkSource(s); // marca o que já existe
     return { id: s.id };
@@ -181,7 +185,21 @@ const actions = {
     sites[s.network]?.close(); // sem aviso, a página não fica gastando memória
     store.saveConfig(); store.saveState(); changed();
   },
-  async eventTest({ id, event }) { const s = findSource(id); if (!s.events[event]?.channelId) fail('Escolha um canal primeiro.'); await engine.sendTest(s, event); return lastResult(); },
+  // Testa o aviso como está na tela, mesmo antes de salvar: um exemplo por canal, e um só no PC.
+  async draftTest({ id, network, events, pc }) {
+    const base = id ? findSource(id) : resolved && resolved.network === network ? resolved : fail('Busque o perfil de novo.');
+    const net = id ? base.network : network, s = { network: net, target: base.target, enabled: true, pc: !!pc, events: cleanEvents(networks[net], events) };
+    const on = Object.keys(s.events).filter((k) => s.events[k].on), done = new Set(), jobs = [];
+    for (const k of on) {
+      const ch = s.events[k].channelId;
+      if ((!ch && !s.pc) || done.has(ch)) continue;
+      done.add(ch); jobs.push(engine.sendTest(s, k)); s.pc = false;
+    }
+    if (!jobs.length) fail('Escolha onde avisar.');
+    await Promise.all(jobs);
+    const bad = store.state.activity.slice(0, jobs.length).find((a) => a.status !== 'entregue');
+    return { status: bad ? bad.status : 'entregue', error: bad?.error, discord: [...done].some(Boolean) };
+  },
   async channelSave({ id, name, url }) {
     name = str(name, 60); url = str(url);
     const ch = id ? store.channel(id) || fail('Este canal não existe mais.') : null;
@@ -205,7 +223,7 @@ const actions = {
   },
   channelRemove({ id }) {
     store.config.channels = store.config.channels.filter((c) => c.id !== id);
-    for (const s of store.config.sources) for (const e of Object.values(s.events)) if (e.channelId === id) { e.channelId = ''; e.on = false; }
+    for (const s of store.config.sources) for (const e of Object.values(s.events)) if (e.channelId === id) { e.channelId = ''; }
     if (store.config.loginAlert.channelId === id) store.config.loginAlert.channelId = ''; // volta a usar o canal dos avisos
     store.saveConfig(); engine.queue.drain(id); changed();
   },
@@ -266,13 +284,14 @@ const actions = {
     return { errors: await applyPhotos(touched(channelId)) };
   },
   settings(p) {
-    const c = store.config;
+    const c = store.config, had = anyStyle();
     if (INTERVALS.includes(p.intervalMinutes)) c.intervalMinutes = p.intervalMinutes;
     if (INTERVALS.includes(p.vgenMinutes)) c.vgenMinutes = p.vgenMinutes;
     if (typeof p.autoStart === 'boolean') { c.autoStart = p.autoStart; applyAutoStart(); }
     if (p.color && networks[p.color.id]) { if (isColor(p.color.value) && p.color.value.toLowerCase() !== defaultColor(p.color.id)) c.colors[p.color.id] = p.color.value.toLowerCase(); else delete c.colors[p.color.id]; }
     if (typeof p.autoUpdate === 'boolean') { c.autoUpdate = p.autoUpdate; installQuiet(); }
     for (const k of ['on', 'flash', 'windows', 'game']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
+    if (!had && anyStyle() && !c.sources.some((s) => s.pc)) for (const s of c.sources) s.pc = true; // ligou os avisos no PC: valem para todos
     // Lugar, tamanho e duração: mudou, um exemplo aparece na hora.
     const v = p.screen || {}, was = JSON.stringify(c.screen);
     if (v.monitor === '' || v.monitor === 'cursor' || screen.getAllDisplays().some((d) => String(d.id) === v.monitor)) c.screen.monitor = v.monitor;
@@ -336,8 +355,9 @@ function release() {
   if (list.length <= 3) list.forEach((x) => showNow(x));
   else showNow({ title: `${list.length} avisos novos`, text: [...new Set(list.map((x) => x.title))].slice(-3).reverse().join(' · ') });
 }
-function showOnPc(x) {
+function showOnPc(x, test) {
   const c = store.config.screen;
+  if (test) return anyStyle() ? showNow(x) : banner.show(x); // teste aparece na hora, mesmo antes de salvar
   if (!c.on && !c.flash && !c.windows) return;
   if (!held.length && !inGame()) return showNow(x);
   held.push(x); if (held.length > 200) held.shift();
@@ -372,15 +392,16 @@ const loginWas = {};
 function siteLogin(id) {
   const now = sites[id].loggedIn, before = loginWas[id];
   loginWas[id] = now;
+  const entered = now && before === false && sites[id].visible?.();
   if (now && (before === false || authStuck(id))) {
     for (const s of store.config.sources) if (s.network === id && engine.status[s.id]?.kind === 'auth') delete engine.status[s.id];
-    if (before === false && sites[id].visible?.() && Notification.isSupported() && !process.env.AVISANTE_TEST) {
-      new Notification({ title: `Entrou ${id === 'twitch' ? 'na' : 'no'} ${networks[id].name.split(' ')[0]}`, body: 'Deu certo. Já pode fechar a janela.', icon: ICON, silent: true }).show();
-    }
+    // Entrou: a janela do site fecha sozinha, o Flare volta para a frente e já confere, sem ninguém precisar fechar nada.
+    if (entered) { setTimeout(() => { sites[id].finish(); if (!process.env.AVISANTE_TEST) showWindow(); recheck(id); }, process.env.AVISANTE_TEST ? 300 : 2500); return changed(); }
     recheck(id);
   }
   changed();
 }
+const siteClosed = (id) => { if (sites[id].loggedIn) recheck(id); }; // com a janela aberta não dá para ler: fechou, confere já
 function afterConnect(network) {
   for (const s of store.config.sources) if (s.network === network) delete engine.status[s.id]; // some o erro antigo já
   store.saveSecrets(); changed(); recheck(network);
@@ -521,12 +542,12 @@ app.whenReady().then(() => {
     encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
     decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')),
   });
-  vgen = createVgen({ store, icon: ICON, log, onChange: () => siteLogin('vgen'), onMessage: (item) => store.config.sources.filter((s) => s.network === 'vgen').forEach((s) => engine.emit(s, item)) });
+  vgen = createVgen({ store, icon: ICON, log, onChange: () => siteLogin('vgen'), onClosed: () => siteClosed('vgen'), onMessage: (item) => store.config.sources.filter((s) => s.network === 'vgen').forEach((s) => engine.emit(s, item)) });
   sites.vgen = vgen;
   for (const n of Object.values(networks)) {
     if (!n.site) continue;
     sites[n.id] = createSite({ id: n.id, name: n.name.split(' ')[0], site: n.site, icon: ICON, log, onHint: () => recheck(n.id), ghost: !!process.env.AVISANTE_TEST, onPin: (done) => pinNotice(n.id, done),
-      onChange: () => siteLogin(n.id) });
+      onChange: () => siteLogin(n.id), onClosed: () => siteClosed(n.id) });
     sites[n.id].status();
   }
   banner = createBanner({ icon: ICON, log, onOpen: openAlert, cfg: () => store.config.screen, hidden: !!process.env.AVISANTE_TEST });
