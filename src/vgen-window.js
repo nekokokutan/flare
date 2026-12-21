@@ -1,7 +1,7 @@
 // Janela do VGen: guarda o login, lê as notificações e escuta o chat. Só existe se houver aviso do VGen.
 const { BrowserWindow, session } = require('electron');
 const { SourceError } = require('./core/http');
-const { readChatFrame } = require('./sources/vgen');
+const { readChatFrame, readChannels } = require('./sources/vgen');
 const URL_HOME = 'https://vgen.co/';
 const API = 'https://api.vgen.co';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,11 +30,13 @@ function createVgen({ store, icon, onMessage, onChange, log }) {
     if (win && !win.isDestroyed()) return win;
     const ses = session.fromPartition('persist:vgen');
     keepLogin(ses);
-    ses.setUserAgent(ses.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?(vgen-notifier|VGen Notifier|Avisante|Vigia)\/\S+/gi, ''));
+    // Escondida, a página não precisa de fotos, vídeos nem fontes.
+    ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: /^(image|media|font)$/.test(d.resourceType) && !!win && !win.isDestroyed() && !win.isVisible() }));
+    ses.setUserAgent(ses.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?(vgen-notifier|VGen Notifier|Avisante|Vigia|Flare)\/\S+/gi, ''));
     win = new BrowserWindow({ width: 1100, height: 800, show: false, title: 'VGen', icon, autoHideMenuBar: true, webPreferences: { partition: 'persist:vgen', backgroundThrottling: false, contextIsolation: true, sandbox: true } });
     const wc = win.webContents;
     wc.setAudioMuted(true);
-    win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); self.status(); } });
+    win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); self.status().then(() => self.rest()); } });
     // Com a janela à mostra, confere o login a cada 2 s: quem entra vê o "deu certo" sem clicar em nada.
     let poll = null;
     win.on('show', () => { clearInterval(poll); poll = setInterval(() => { if (!win || win.isDestroyed() || !win.isVisible()) return clearInterval(poll); self.status(); }, 2000); });
@@ -51,8 +53,11 @@ function createVgen({ store, icon, onMessage, onChange, log }) {
     win.loadURL(URL_HOME).catch(() => {});
     return win;
   }
+  // O que chegou com a página fechada: primeiro pelas conversas (com nome e texto); sem elas, vale o total de não lidas.
+  let batch = null, bodies = [];
+  const flush = () => { const b = batch; batch = null; bodies = []; if (b) (b.named.length ? b.named.slice(-10) : b.total ? [b.total] : []).forEach(onMessage); };
   function attach(wc) {
-    const dbg = wc.debugger;
+    const dbg = wc.debugger, lists = new Map();
     try { dbg.attach('1.3'); } catch (e) { return log('Não consegui escutar o chat do VGen:', e.message); }
     dbg.sendCommand('Network.enable').catch(() => {});
     dbg.on('message', (_e, method, p) => {
@@ -63,8 +68,16 @@ function createVgen({ store, icon, onMessage, onChange, log }) {
         if (!raw || !raw.includes('"type"')) return;
         let ev; try { ev = JSON.parse(raw); } catch { return; }
         const item = readChatFrame(ev, store.state.vgen);
+        if (ev.type === 'message.new' && ev.message?.created_at) store.state.vgen.chatAt = Math.max(store.state.vgen.chatAt || 0, +new Date(ev.message.created_at) || 0);
         store.saveState();
-        if (item) onMessage(item);
+        if (item) { if (batch && /^lote-/.test(item.id)) batch.total = item; else onMessage(item); }
+      } else if (method === 'Network.responseReceived' && /stream-io-api\.com\/channels\b/.test(p.response?.url || '')) lists.set(p.requestId, 1);
+      else if (method === 'Network.loadingFinished' && lists.delete(p.requestId)) {
+        bodies.push(dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId }).then((r) => {
+          const got = readChannels(JSON.parse(r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body), store.state.vgen);
+          store.saveState();
+          if (batch) batch.named.push(...got); else got.forEach(onMessage);
+        }).catch(() => {}));
       }
     });
   }
@@ -75,6 +88,7 @@ function createVgen({ store, icon, onMessage, onChange, log }) {
   }
   self.notifications = async () => {
     const fresh = !win || win.isDestroyed();
+    batch = { named: [], total: null };
     ensure();
     const inUse = win.isVisible(); // não recarrega enquanto a pessoa está usando
     if (!inUse) {
@@ -87,10 +101,12 @@ function createVgen({ store, icon, onMessage, onChange, log }) {
         wc.on('did-finish-load', ok); wc.on('did-fail-load', bad);
       });
       if (!fresh) win.loadURL(URL_HOME).catch(() => {});
-      await done;
-      await sleep(5000); // o site abre o chat e faz as próprias chamadas
+      await done.catch((e) => { batch = null; throw e; });
+      await sleep(6000); // o site abre o chat e faz as próprias chamadas
     }
     const r = await ask();
+    await Promise.race([Promise.all(bodies), sleep(3000)]);
+    flush();
     if (r.status === 401 || r.status === 403) { setLogin(false); throw new SourceError('auth', 'Você saiu do VGen. Entre de novo em Contas.'); }
     if (r.status === -1) throw new SourceError('network', 'Sem conexão com o VGen.');
     if (r.status !== 200 || !Array.isArray(r.body)) throw new SourceError('api', `O VGen respondeu com erro ${r.status}.`);
@@ -107,6 +123,7 @@ function createVgen({ store, icon, onMessage, onChange, log }) {
   self.open = () => { ensure(); win.show(); win.focus(); };
   self.logout = async () => { self.close(); await session.fromPartition('persist:vgen').clearStorageData(); setLogin(false); };
   self.close = () => { if (win && !win.isDestroyed()) win.destroy(); win = null; };
+  self.rest = () => { if (win && !win.isDestroyed() && !win.isVisible()) self.close(); };
   self.ensureForTest = ensure;
   self.quit = () => { quitting = true; };
   return self;

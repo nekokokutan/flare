@@ -110,9 +110,9 @@ app.whenReady().then(async () => {
     page.getOwnerBrowserWindow().hide();
     ok((await poll()).length === 0, 'Telegram: primeira leitura não despeja nada');
     const hm = new Date().toTimeString().slice(0, 5);
-    rows = [{ id: 44, name: 'Nova', text: 'primeiro contato', time: hm, n: 1 }, { id: 11, name: 'Caio', text: 'velha', time: hm, n: 2 }, { id: -22, name: 'Grupo', text: 'Bia: chegou', time: hm, n: 1 }, { id: 33, name: 'Mudo', text: 'b', time: hm, n: 5, muted: true }];
+    rows = [{ id: 44, name: 'Nova', text: 'primeiro contato', time: hm, n: 1 }, { id: 11, name: 'Caio', text: 'velha', time: hm, n: 2 }, { id: -22, name: 'Grupo', text: 'Bia: chegou', time: hm, n: 1 }, { id: 33, name: 'Mudo', text: 'b', time: hm, n: 5, muted: true }, { id: 777000, name: 'Telegram', text: 'Login code: 12345', time: hm, n: 1 }];
     await draw(); const d = await poll();
-    ok(d.map((x) => `${x.event}|${x.title}|${x.text}`).join() === 'dm|Nova mandou uma mensagem|primeiro contato,dm|Caio mandou uma mensagem|velha,group|Grupo|Bia: chegou', 'Telegram: privada, texto repetido e grupo avisam; silenciada não');
+    ok(d.map((x) => `${x.event}|${x.title}|${x.text}`).join() === 'dm|Nova mandou uma mensagem|primeiro contato,dm|Caio mandou uma mensagem|velha,group|Grupo|Bia: chegou', 'Telegram: privada, texto repetido e grupo avisam; silenciada e código de login não');
     ok((await poll()).length === 0, 'Telegram: não repete');
     rows[1] = { ...rows[1], text: 'respondi', n: 0, mine: true }; await draw(); ok((await poll()).length === 0, 'Telegram: mensagem própria não avisa');
     inside = false; await draw(); ok((await poll().catch((e) => e)).kind === 'auth' && !(await s.status()), 'Telegram: saiu da conta, pede para entrar de novo');

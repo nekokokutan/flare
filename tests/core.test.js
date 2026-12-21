@@ -247,3 +247,35 @@ test('conta desconectada: duas fontes que percebem a queda não avisam em dobro'
   t.engine.loginOk('x', 'tempo-real'); await t.run(); assert.equal(d.got.length, 1, 'ainda está fora pela leitura');
   d.close();
 });
+test('código de verificação não sai do PC; preço e data passam', async () => {
+  const { hideCodes } = require('../src/core/privacy');
+  for (const t of ['Login code: 12345. Do not give', 'Seu código é 123 456', 'G-839201 is your verification code', 'senha nova: Ab3xK9q', 'Entre: https://t.me/login/48213']) assert.doesNotMatch(hideCodes(t, 'código'), /\d{3}|Ab3x/);
+  assert.equal(hideCodes('Oi, custa 1500 reais, dia 21/12'), 'Oi, custa 1500 reais, dia 21/12');
+  const d = await discord(); const t = setup(d, [], { network: 'telegram', target: { id: 'me', name: 'eu' }, events: { dm: ev('a') } });
+  t.engine.emit(t.src, { event: 'dm', id: '1', title: 'Banco', text: 'Seu código: 998877' }); await t.engine.queue.drainAll();
+  assert.equal(d.got.length, 1); assert.doesNotMatch(JSON.stringify(d.got[0].body.embeds), /998877/); d.close();
+});
+test('VGen com a página fechada: ao abrir, diz quem mandou o quê, uma vez só', () => {
+  const { readChannels } = nets.vgen, st = { myId: 'eu' };
+  const msg = (id, from, text, at) => ({ id, text, user: { id: from, name: from }, created_at: new Date(at).toISOString() });
+  const body = (...m) => ({ channels: [{ read: [{ user: { id: 'eu' }, last_read: new Date(500).toISOString() }], messages: m }] });
+  assert.equal(readChannels(body(msg('1', 'Ana', 'antiga', 1000)), st, 2000).length, 0, 'primeira vez só marca');
+  const b = body(msg('1', 'Ana', 'antiga', 1000), msg('2', 'Ana', 'oi', 3000), msg('3', 'eu', 'olá', 4000));
+  const o = readChannels(b, st); assert.deepEqual(o.map((x) => x.title + '|' + x.text), ['Ana mandou uma mensagem|oi']);
+  assert.equal(readChannels(b, st).length, 0);
+});
+test('redes lidas por página: uma por vez, e a página fecha depois', async () => {
+  const d = await discord(); let open = 0, most = 0, closed = 0;
+  const t = setup(d, [], { network: 'x', target: { id: 'me', name: 'eu' }, events: { like: ev('a') } });
+  const other = { id: 't', enabled: true, network: 'telegram', target: { id: 'me', name: 'eu' }, events: { dm: ev('a') } }; t.store.config.sources.push(other);
+  const site = () => ({ read: async () => { most = Math.max(most, ++open); await new Promise((r) => setTimeout(r, 40)); open--; return { items: [], badges: [] }; }, rest: () => { closed++; } });
+  Object.assign(t.engine.ctx.sites, { x: site(), telegram: site() });
+  await t.engine.tick({ force: true }); assert.equal(most, 1); assert.equal(closed, 2); d.close();
+});
+test('Pinterest: perfil e pasta pelo RSS do próprio site', async () => {
+  const feed = `<rss version="2.0"><channel><title>NASA</title><link>https://www.pinterest.com/nasa/</link><item><title> </title><link>https://br.pinterest.com/pin/123/</link><description>&lt;a&gt;&lt;img src="https://i.pinimg.com/236x/a.jpg"&gt;&lt;/a&gt; Lua</description></item></channel></rss>`;
+  const asked = []; const ctx = { fetch: async (u) => { asked.push(u); return new Response(feed); } };
+  const p = nets.pinterest, a = await p.resolve('https://br.pinterest.com/nasa/', ctx), b = await p.resolve('https://pin.pinterest.com/nasa/lua/', ctx);
+  assert.deepEqual(asked, ['https://www.pinterest.com/nasa/feed.rss', 'https://www.pinterest.com/nasa/lua.rss']); assert.equal(b.name, 'NASA');
+  const [i] = await p.poll({ target: a }, ctx); assert.equal(i.id, '123'); assert.equal(i.title, 'NASA: novo pin'); assert.equal(i.text, 'Lua'); assert.match(i.image, /736x/);
+});

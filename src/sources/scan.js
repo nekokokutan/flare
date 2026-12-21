@@ -70,6 +70,7 @@ function scanPage() {
   // Telegram: a lista de conversas do site oficial, que tem código aberto.
   if (tg) for (const c of document.querySelectorAll('[data-testid^="chat-item-"]')) {
     if (!shown(c)) continue;
+    if (c.getAttribute('data-testid') === 'chat-item-777000') continue; // conta oficial do Telegram: é por ela que chega o código de login
     const id = c.getAttribute('data-testid').slice(10), line = (q) => ((c.querySelector(q) || {}).innerText || '').replace(/\s+/g, ' ').trim();
     const title = line('.info-row h3') || line('.info-row .title'), text = line('.subtitle .last-message') || line('.subtitle p');
     const mark = c.querySelector('.subtitle [data-testid="chat-unread"]') || c.querySelector('[data-testid="chat-unread"]'), img = c.querySelector('.Avatar img');

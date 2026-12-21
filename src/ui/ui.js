@@ -168,7 +168,7 @@ const view = {
     <h2>No Discord</h2>${lookCard(look, '')}
     <h2>Conferir a cada</h2><div class="card"><div class="row"><div class="grow t">Redes e sites</div><select data-chg="interval" aria-label="Frequência das redes">${opts(mins, s.intervalMinutes)}</select></div>
     <div class="row"><div class="grow t">VGen</div><select data-chg="vgenInterval" aria-label="Frequência do VGen">${opts(mins, s.vgenMinutes)}</select></div></div>
-    <h2>Sobre</h2><div class="card"><div class="row"><div class="grow t">Versão ${esc(S.version)}</div>${S.update ? '' : '<button class="btn" data-act="updateCheck">Procurar atualização</button>'}</div>${S.update ? `<div class="row" data-key="nova"><div class="grow t">Versão ${esc(S.update.version)} disponível</div><button class="btn main" data-act="updateInstall" ${S.update.busy ? 'disabled' : ''}>${S.update.busy ? 'Atualizando…' : 'Atualizar'}</button></div>` : ''}<div class="row"><div class="grow t">Pasta de dados</div><button class="btn" data-act="data">Abrir…</button></div></div>`;
+    <h2>Sobre</h2><div class="card"><div class="row"><div class="grow t">Atualizar sozinho</div>${sw(s.autoUpdate, 'autoupdate', '', 'Atualizar sozinho')}</div><div class="row"><div class="grow t">Versão ${esc(S.version)}</div>${S.update ? '' : '<button class="btn" data-act="updateCheck">Procurar atualização</button>'}</div>${S.update ? `<div class="row" data-key="nova"><div class="grow t">Versão ${esc(S.update.version)} disponível</div><button class="btn main" data-act="updateInstall" ${S.update.busy ? 'disabled' : ''}>${S.update.busy ? 'Atualizando…' : 'Atualizar'}</button></div>` : ''}<div class="row"><div class="grow t">Pasta de dados</div><button class="btn" data-act="data">Abrir…</button></div></div>`;
   },
 };
 function render() {
@@ -334,7 +334,7 @@ async function findTarget(network, input) {
   open({ kind: 'events', net: network, target: r.target, events: blank(net(network)), q: input });
 }
 // Link colado: descobre a rede sozinho.
-const LINKS = [['youtube', /youtube\.com|youtu\.be/i], ['twitch', /twitch\.tv/i], ['kick', /kick\.com/i], ['x', /(^|\/\/|\.)(x|twitter)\.com/i], ['instagram', /instagram\.com/i], ['bluesky', /bsky\.app/i], ['vgen', /vgen\.co/i]];
+const LINKS = [['youtube', /youtube\.com|youtu\.be/i], ['twitch', /twitch\.tv/i], ['kick', /kick\.com/i], ['x', /(^|\/\/|\.)(x|twitter)\.com/i], ['instagram', /instagram\.com/i], ['pinterest', /pinterest\.[a-z]/i], ['telegram', /(web\.telegram\.org|\bt\.me)/i], ['bluesky', /bsky\.app/i], ['vgen', /vgen\.co/i]];
 function guess(q) {
   const hit = LINKS.find(([, re]) => re.test(q));
   if (hit) return hit[0];
@@ -382,6 +382,7 @@ const acts = {
   pause: (_d, el) => call('pause', { on: flip(el) }),
   screenSet: (d, el) => call('settings', { screen: { [d.k]: flip(el) } }),
   screenTest: () => call('screenTest'),
+  autoupdate: (_d, el) => call('settings', { autoUpdate: flip(el) }),
   autostart: (_d, el) => call('settings', { autoStart: flip(el) }),
   ev(d) {
     const v = sheet.events[d.ev];

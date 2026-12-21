@@ -1,4 +1,4 @@
-// Vigia: avisos de várias redes, cada um no seu canal do Discord. Fica na bandeja do Windows.
+// Flare: avisos de várias redes, cada um no seu canal do Discord. Fica na bandeja do Windows.
 const { app, BrowserWindow, dialog, Notification, Tray, Menu, nativeImage, nativeTheme, shell, ipcMain, safeStorage, powerMonitor, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -15,9 +15,11 @@ const { createBanner } = require('./banner');
 // Mesma pasta do VGen Notifier 1.x: o login e o histórico continuam valendo depois de atualizar.
 app.setPath('userData', process.env.VGEN_NOTIFIER_DATA || path.join(app.getPath('appData'), 'VGen Notifier'));
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
-app.setAppUserModelId('com.vgen.notifier');
+// O Windows põe no aviso o nome do atalho que tem este id. Rodando do código ou em teste o id é outro: senão nasce um atalho "Electron" com o id do app, e o aviso sai com esse nome.
+app.setAppUserModelId(app.isPackaged && !process.env.VGEN_NOTIFIER_DATA ? 'com.vgen.notifier' : 'com.vgen.notifier.dev');
 // Sem placa de vídeo: as páginas escondidas recarregam o dia inteiro e cada recarga deixava memória presa no processo de vídeo (chegou a 12 GB).
 app.disableHardwareAcceleration();
+app.commandLine.appendSwitch('in-process-gpu'); // sem placa de vídeo, o processo dela só ocuparia memória
 
 const dir = app.getPath('userData');
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
@@ -57,11 +59,11 @@ function snapshot() {
     look: { name: config.discord.name, photo: preview(config.discord.photo) },
     sources: config.sources.map((s) => {
       const mine = s.network === 'twitch' && !!sites.twitch?.user && (s.target.handle || s.target.id) === sites.twitch.user;
-      const sick = sites[s.network]?.health?.ok === false ? { ok: false, kind: 'api', error: `A página ${s.network === 'twitch' ? 'da' : 'do'} ${networks[s.network].name.split(' ')[0]} parou de responder. O Vigia está tentando de novo sozinho.` } : null;
+      const sick = sites[s.network]?.health?.ok === false ? { ok: false, kind: 'api', error: `A página ${s.network === 'twitch' ? 'da' : 'do'} ${networks[s.network].name.split(' ')[0]} parou de responder. O Flare está tentando de novo sozinho.` } : null;
       return { ...s, target: { ...s.target, own: mine }, status: engine.status[s.id] || sick || null };
     }),
     activity: state.activity.slice(0, 100),
-    settings: { intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, loginAlert: config.loginAlert, screen: config.screen },
+    settings: { intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen },
     paused: config.paused, checking: engine.checking, lastCheck: engine.lastCheck,
   };
 }
@@ -207,7 +209,7 @@ const actions = {
   async channelTest({ id }) {
     const c = store.channel(id) || fail('Este canal não existe mais.');
     await engine.queue.push({ id: newId(), at: Date.now(), channelId: id, network: null, title: 'Teste do canal', label: 'Teste', test: true,
-      payload: buildPayload({ name: 'Vigia', color: 0x0a84ff }, { title: 'Este canal está pronto', text: `Os avisos que você mandar para “${c.name}” chegam aqui.`, label: 'Teste', when: Date.now() }, '') });
+      payload: buildPayload({ name: 'Flare', color: 0xf7941d }, { title: 'Este canal está pronto', text: `Os avisos que você mandar para “${c.name}” chegam aqui.`, label: 'Teste', when: Date.now() }, '') });
     return lastResult();
   },
   async accountConnect({ network, values }) {
@@ -265,6 +267,7 @@ const actions = {
     if (INTERVALS.includes(p.intervalMinutes)) c.intervalMinutes = p.intervalMinutes;
     if (INTERVALS.includes(p.vgenMinutes)) c.vgenMinutes = p.vgenMinutes;
     if (typeof p.autoStart === 'boolean') { c.autoStart = p.autoStart; applyAutoStart(); }
+    if (typeof p.autoUpdate === 'boolean') { c.autoUpdate = p.autoUpdate; installQuiet(); }
     for (const k of ['on', 'flash', 'windows']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
     store.saveConfig(); engine.schedule(); changed();
   },
@@ -365,7 +368,7 @@ ipcMain.handle('call', async (e, name, args) => {
 function showWindow() {
   if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   win = new BrowserWindow({
-    width: 940, height: 680, minWidth: 560, minHeight: 480, show: false, title: 'Vigia', icon: ICON,
+    width: 940, height: 680, minWidth: 560, minHeight: 480, show: false, title: 'Flare', icon: ICON,
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 51 }, backgroundColor: '#1e1e1e',
     webPreferences: { preload: path.join(__dirname, 'ui', 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
@@ -389,11 +392,11 @@ function updateTray() {
   const key = trayText() + store.config.paused + (update.info ? update.info.version + update.busy : '');
   if (key === trayKey) return;
   trayKey = key;
-  tray.setToolTip(`Vigia: ${trayText()}`);
+  tray.setToolTip(`Flare: ${trayText()}`);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: trayText(), enabled: false },
     { type: 'separator' },
-    { label: 'Abrir o Vigia', click: showWindow },
+    { label: 'Abrir o Flare', click: showWindow },
     { label: 'Conferir agora', enabled: !store.config.paused, click: () => actions.checkNow() },
     { label: store.config.paused ? 'Retomar avisos' : 'Pausar avisos', click: () => actions.pause({ on: !store.config.paused }) },
     ...(update.info ? [{ type: 'separator' }, { label: update.busy ? `Atualizando para a versão ${update.info.version}…` : `Atualizar para a versão ${update.info.version}`, enabled: !update.busy, click: installUpdate }] : []),
@@ -403,10 +406,9 @@ function updateTray() {
 }
 // ---------------------------------------------------------------- atualização (GitHub)
 // Baixa quieto, confere o SHA-256 e mostra um pop-up próprio (as notificações do Windows podem estar desligadas).
-// Sem resposta, instala quando a pessoa estiver longe do PC. Instala calado e o Vigia volta sozinho.
-const AWAY = 5 * 60; // segundos sem mexer no PC
+// Sem resposta, instala quando a pessoa estiver longe do PC. Instala calado e o Flare volta sozinho.
 const update = { info: null, file: '', busy: false, askAt: 0, balloon: null, pop: null };
-const LATER = 24 * 3600000; // "Depois" pergunta de novo no dia seguinte ou ao abrir o Vigia
+const LATER = 24 * 3600000; // "Depois" pergunta de novo no dia seguinte ou ao abrir o Flare
 async function checkUpdate({ manual = false } = {}) {
   if (((!app.isPackaged || process.env.VGEN_NOTIFIER_DATA) && !updater.testUrl()) || update.busy) return; // rodando do código ou em teste: não atualiza
   update.busy = true;
@@ -418,13 +420,15 @@ async function checkUpdate({ manual = false } = {}) {
       log('Atualização baixada e conferida:', info.version);
     }
   } catch (e) { log('Não consegui conferir atualização:', e.message); if (manual) fail('Não consegui procurar agora. Tente de novo.'); return; } finally { update.busy = false; trayKey = ''; changed(); updateTray(); }
-  if (!manual && update.file && store.config.skipVersion !== update.info.version && Date.now() >= update.askAt) popup();
+  if (!manual && update.file && store.config.skipVersion !== update.info.version && Date.now() >= update.askAt) { if (autoOk()) installQuiet(); else popup(); }
 }
+// Sozinho: uma vez por versão. Se não der certo, da próxima vez pergunta, para nunca virar um vai e volta.
+const autoOk = () => store.config.autoUpdate !== false && store.state.autoTried !== update.info?.version;
 function popup() {
   if (update.pop && !update.pop.isDestroyed()) return;
   const { workArea: a } = screen.getPrimaryDisplay(), width = 380, height = 128;
   const p = update.pop = new BrowserWindow({ width, height, x: a.x + a.width - width - 16, y: a.y + a.height - height - 16, show: false, frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    alwaysOnTop: true, title: 'Vigia', icon: ICON, backgroundColor: '#2c2c2c', webPreferences: { preload: path.join(__dirname, 'ui', 'update-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    alwaysOnTop: true, title: 'Flare', icon: ICON, backgroundColor: '#2c2c2c', webPreferences: { preload: path.join(__dirname, 'ui', 'update-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
   p.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   p.webContents.on('will-navigate', (e) => e.preventDefault());
   // Aparece sem roubar o teclado de quem está digitando ou jogando.
@@ -440,7 +444,7 @@ ipcMain.handle('update-choice', (e, v) => {
   update.pop.close();
 });
 function balloon(title, body, onClick) {
-  if (!Notification.isSupported()) return;
+  if (!Notification.isSupported() || process.env.AVISANTE_TEST) return;
   update.balloon = new Notification({ title, body, icon: ICON, silent: true }); // guardado: solto, o clique se perde
   if (onClick) update.balloon.on('click', onClick);
   update.balloon.on('failed', (_e, m) => log('O balão não apareceu:', m));
@@ -448,8 +452,8 @@ function balloon(title, body, onClick) {
   update.balloon.show();
 }
 if (process.env.AVISANTE_TEST) global.__vigiaCheck = (again) => { if (again) update.askAt = 0; return checkUpdate(); };
-function installWhenAway() {
-  if (update.file && store.config.skipVersion !== update.info.version && Date.now() >= update.askAt && !(win && !win.isDestroyed() && win.isVisible()) && !Object.values(sites).some((s) => s.visible?.()) && powerMonitor.getSystemIdleTime() >= AWAY) installUpdate();
+function installQuiet() {
+  if (update.file && autoOk() && store.config.skipVersion !== update.info.version && Date.now() >= update.askAt && !(win && !win.isDestroyed() && win.isVisible()) && !Object.values(sites).some((s) => s.visible?.())) { store.state.autoTried = update.info.version; store.saveState(); installUpdate(); }
 }
 async function installUpdate() {
   if (!update.file || update.busy) return;
@@ -460,8 +464,9 @@ async function installUpdate() {
     Object.assign(update, { file: '', busy: false, askAt: 0 }); update.pop?.destroy(); return checkUpdate();
   }
   // Uma tentativa por versão a cada abertura do app: se o instalador falhar, não vira loop.
-  const child = require('child_process').spawn(update.file, updater.SILENT, { detached: true, stdio: 'ignore' });
-  child.on('error', (e) => { log('Atualização falhou:', e.message); Object.assign(update, { file: '', busy: false }); update.pop?.destroy(); trayKey = ''; changed(); updateTray(); });
+  const broke = (e) => { log('Atualização falhou:', e.message); Object.assign(update, { file: '', busy: false }); update.pop?.destroy(); trayKey = ''; changed(); updateTray(); };
+  let child; try { child = require('child_process').spawn(update.file, updater.SILENT, { detached: true, stdio: 'ignore' }); } catch (e) { return broke(e); }
+  child.on('error', broke);
   child.on('spawn', () => { log('Instalando a versão', update.info.version); child.unref(); quitting = true; app.quit(); });
 }
 
@@ -492,7 +497,7 @@ app.whenReady().then(() => {
   banner = createBanner({ icon: ICON, log, onOpen: openAlert, hidden: !!process.env.AVISANTE_TEST });
   engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites, onShow: showOnPc });
   applyAutoStart();
-  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16, quality: 'best' }));
+  tray = new Tray(nativeImage.createFromPath(ICON.replace(/png$/, 'ico')));
   tray.on('click', showWindow);
   updateTray();
   if (!startHidden) showWindow();
@@ -503,7 +508,7 @@ app.whenReady().then(() => {
   powerMonitor.on('resume', () => setTimeout(() => { engine.queue.drainAll(); engine.tick(); }, 10000));
   if (app.isPackaged) setTimeout(checkUpdate, updater.testUrl() ? 4000 : 60000);
   setInterval(checkUpdate, 3600000);
-  setInterval(installWhenAway, 60000);
-  if (justUpdated) balloon(`Vigia ${app.getVersion()}`, 'Atualizado.', showWindow);
-  log('Vigia iniciado', app.getVersion(), store.migrated ? '(dados do VGen Notifier importados)' : '');
+  setInterval(installQuiet, 60000);
+  if (justUpdated) balloon(`Flare ${app.getVersion()}`, 'Atualizado.', showWindow);
+  log('Flare iniciado', app.getVersion(), store.migrated ? '(dados do VGen Notifier importados)' : '');
 });

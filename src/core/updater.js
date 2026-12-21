@@ -18,7 +18,7 @@ function cmpVer(a, b) {
 function get(url, { timeout = 15000, hops = 0 } = {}) {
   return new Promise((resolve, reject) => {
     if (hops > 5) return reject(new Error('muitos redirecionamentos'));
-    const req = (testUrl() && LOCAL.test(url) ? require('http') : https).get(url, { headers: { 'user-agent': 'Vigia' }, timeout }, (res) => {
+    const req = (testUrl() && LOCAL.test(url) ? require('http') : https).get(url, { headers: { 'user-agent': 'Flare' }, timeout }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         return resolve(get(new URL(res.headers.location, url).toString(), { timeout, hops: hops + 1 }));
@@ -51,9 +51,9 @@ async function check(product, current, url = testUrl() || MANIFEST) {
   return pick(JSON.parse(body), product, current);
 }
 
-async function download(info, onProgress = () => {}, dir = path.join(os.tmpdir(), 'Vigia-update')) {
+async function download(info, onProgress = () => {}, dir = path.join(os.tmpdir(), 'Flare-update')) {
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, info.exe.split('/').pop().replace(/[^\w.-]/g, '_') || 'Vigia-Setup.exe');
+  const file = path.join(dir, info.exe.split('/').pop().replace(/[^\w.-]/g, '_') || 'Flare-Setup.exe');
   const res = await get(info.exe, { timeout: 30000 });
   const total = +res.headers['content-length'] || 0;
   const hash = crypto.createHash('sha256');

@@ -41,7 +41,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     if (hooked) return;
     hooked = true;
     // Escondida, a página não precisa baixar fotos nem vídeos.
-    ses().webRequest.onBeforeRequest((d, cb) => cb({ cancel: (d.resourceType === 'image' || d.resourceType === 'media') && alive() && !win.isVisible() }));
+    ses().webRequest.onBeforeRequest((d, cb) => cb({ cancel: (d.resourceType === 'image' || d.resourceType === 'media' || d.resourceType === 'font') && alive() && !win.isVisible() }));
     ses().webRequest.onCompleted(() => { lastNet = now(); });
     ses().cookies.on('changed', (_e, c, _cause, removed) => {
       if (c.name !== site.cookie) return;
@@ -57,7 +57,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     wc.on('before-input-event', () => { if (pin) pin.at = now(); });
     wc.on('dom-ready', () => { if (pin) tip(); });
     wc.setAudioMuted(true);
-    win.on('close', (e) => { if (quitting) return; e.preventDefault(); pin = null; win.hide(); self.status().then(() => load(home() || wanted)); });
+    win.on('close', (e) => { if (quitting) return; e.preventDefault(); pin = null; win.hide(); self.status().then(() => self.rest()); });
     win.on('page-title-updated', (e) => e.preventDefault());
     wc.on('will-prevent-unload', (e) => e.preventDefault());
     wc.on('did-start-loading', () => { loadStarted = now(); });
@@ -91,7 +91,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     fails++;
     nextReload = now() + Math.min(60, 2 ** (fails - 1)) * MIN;
     if (fails >= 3) { self.health = { ok: false, why }; onChange(); }
-    log(`Vigia do ${name}: ${why}. Recarregando (tentativa ${fails}).`);
+    log(`Guia do ${name}: ${why}. Recarregando (tentativa ${fails}).`);
     if (frozenSince) return drop(); // travada de vez: fecha e abre do zero na próxima leitura
     load();
   }
@@ -125,7 +125,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   }
 
   // Faixa no topo da página, feita só com CSS: não mexe em nada do site.
-  const tip = () => win.webContents.insertCSS(`html::before{content:"${PIN_TIP}";position:fixed;z-index:2147483647;top:0;left:0;right:0;padding:12px 16px;text-align:center;font:600 14px/20px "Segoe UI",sans-serif;color:#fff;background:#0a84ff}`).catch(() => {});
+  const tip = () => win.webContents.insertCSS(`html::before{content:"${PIN_TIP}";position:fixed;z-index:2147483647;top:0;left:0;right:0;padding:12px 16px;text-align:center;font:600 14px/20px "Segoe UI",sans-serif;color:#231300;background:#f7a02b}`).catch(() => {});
   // Tela do código do chat: abre, espera a pessoa digitar e se fecha sozinha. Esquecida, some depois de 5 min para os outros avisos voltarem.
   self.askPin = async (page) => {
     if (self.visible()) return;
@@ -140,7 +140,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     if (!alive() || pin !== p) return;
     const done = !!(r && !r.locked && !r.loggedOut && r.inbox);
     if (!done && now() - p.at < 5 * MIN) return;
-    pin = null; win.hide(); load(home());
+    pin = null; win.hide(); self.rest();
     if (done) { onPin(true); onHint(); }
   }
 
@@ -148,12 +148,12 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   // maxAge: se a página foi aberta há mais tempo que isso, recarrega antes de ler.
   self.read = async (url = home(), { list = false, maxAge = 0 } = {}) => {
     if (!(await self.status()) || !url) throw new SourceError('auth', `Entre ${fem ? "na" : "no"} ${name} em Contas.`);
-    if (!self.health.ok) throw new SourceError('api', `A página ${dname} parou de responder (${self.health.why}). O Vigia está tentando de novo sozinho.`);
+    if (!self.health.ok) throw new SourceError('api', `A página ${dname} parou de responder (${self.health.why}). O Flare está tentando de novo sozinho.`);
     const fresh = !alive();
     ensure(url);
     if (win.isVisible()) throw new SourceError('network', `A janela ${dname} está aberta. Os avisos voltam quando você fechar.`);
     if (!fresh && (wanted !== url || (maxAge && loadedAt && Date.now() - loadedReal > maxAge))) load(url);
-    let last = '';
+    let last = '', steady = Date.now();
     const end = Date.now() + (list ? 45000 : 30000); // espera em tempo real (o relógio do vigia pode ser outro nos testes)
     while (Date.now() < end) {
       const since = loadedAt ? Date.now() - loadedReal : 0;
@@ -161,8 +161,11 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
         const r = await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null);
         if (r && r.loggedOut) { await out(); throw new SourceError('auth', `${fem ? "A" : "O"} ${name} pediu para entrar de novo. Abra em Contas.`); }
         // Conversas: espera a lista parar de mudar, porque ela chega aos poucos.
-        const keys = r && r.items[0]?.dm ? r.items.map((i) => i.key).join('|') : '', calm = !keys || keys === last;
+        const keys = r && r.items[0]?.dm ? r.items.map((i) => i.key).join('|') : '', same = !keys || keys === last;
+        if (!same) steady = Date.now();
         last = keys;
+        // O chat mostra primeiro a lista guardada e só depois busca o que chegou: dá tempo para isso.
+        const calm = !keys || (same && since > 7000 && Date.now() - steady > 1500);
         if (r && calm && (r.items.length || r.locked || (!list && r.badges.length) || since > (!list || r.inbox ? 12000 : r.shape ? 35000 : 20000))) { if (r.items.length || r.badges.length) healthy(); return r; }
       }
       await sleep(600);
@@ -176,6 +179,8 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     if (!alive()) ensure(url); else load(url);
     win.show(); win.focus();
   };
+  // Leitura feita: fecha a página e devolve a memória. À mostra, fica como está.
+  self.rest = () => { if (alive() && !win.isVisible() && !pin) drop(); };
   self.visible = () => alive() && win.isVisible();
   self.close = () => drop();
   self.logout = async () => { drop(); await ses().clearStorageData(); self.user = null; setLogin(false); };

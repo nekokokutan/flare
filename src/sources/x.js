@@ -32,23 +32,20 @@ module.exports = {
     const out = [];
     const rest = ['mention', 'follow', 'like', 'other'].filter((k) => ctx.events.includes(k));
     const dm = ctx.events.includes('dm'), count = (r) => unread({ badges: r?.badges || [], title: 0 }).message;
-    let before = 0, box = null, boxError = null;
+    let box = null, boxError = null;
+    // Uma visita às notificações (que também mostra o número de mensagens) e uma às mensagens. Abrir a caixa pode zerar o número, por isso ela vem depois.
+    const page = await ctx.sites.x.read(undefined, { list: rest.length > 0 });
     if (dm) {
-      // Olha o número de não lidas ANTES de abrir as mensagens: abrir a caixa pode zerar esse número.
-      before = count(await ctx.sites.x.read());
       try { box = await ctx.sites.x.read(INBOX, { list: true }); } catch (e) { if (e.kind === 'auth') throw e; boxError = e; }
     }
-    // As notificações ficam por último: a guia descansa nelas, e o número de mensagens do menu avisa na hora quando chega DM.
-    const page = await ctx.sites.x.read(undefined, { list: rest.length > 0, maxAge: 45000 });
     if (rest.length) out.push(...pickNew(page.items, (k) => ctx.seen('x:' + k)).map(toItem));
     if (dm) {
-      const after = count(page), last = ctx.data.dms;
-      const more = typeof last === 'number' ? Math.max(0, before - last) + Math.max(0, after - before) : 0;
-      ctx.data.dms = after;
+      const unreadNow = count(page), last = ctx.data.dms;
+      // Com a lista do chat na tela, quem manda é a bolinha de cada conversa. O número só serve quando ela não aparece.
+      const more = typeof last === 'number' && !box?.items[0]?.dm ? Math.max(0, unreadNow - last) : 0;
+      ctx.data.dms = unreadNow;
       const names = (b) => (b?.items[0]?.dm ? chats(b.items, (ctx.data.chats ??= {})) : b ? directs(b.items, ctx.seen, 'xdm:', (ctx.data.talks ??= {})) : []).map((d) => ({ ...d, url: d.url || INBOX }));
-      let named = names(box);
-      // Chegou entre uma leitura e outra: olha a lista mais uma vez, para dizer quem foi.
-      if (more && box?.items[0]?.dm && !named.length) named = names(await ctx.sites.x.read(INBOX, { list: true, maxAge: 1 }).catch(() => null));
+      const named = names(box);
       out.push(...named);
       // A lista não contou a novidade (chat trancado, pedido de mensagem, visual novo): o número de não lidas avisa assim mesmo.
       if (more && !named.some((d) => !d.quiet)) out.push({ event: 'dm', id: String(Date.now()), title: more === 1 ? 'Nova mensagem no X' : `${more} mensagens novas no X`, url: INBOX, when: Date.now() });
@@ -57,7 +54,7 @@ module.exports = {
         // Abre a tela do código sozinho, no máximo uma vez por dia. Depois disso, o botão "Abrir…" continua no app.
         if (!(Date.now() - ctx.data.pinAt < 864e5)) { ctx.data.pinAt = Date.now(); ctx.sites.x.askPin?.(INBOX); }
       } else if (box?.items.length) delete ctx.data.pinAt;
-      const trace = JSON.stringify({ trancado: !!box?.locked, conversas: box?.items.length ?? -1, naoLidas: [before, after], ...box?.shape });
+      const trace = JSON.stringify({ trancado: !!box?.locked, conversas: box?.items.length ?? -1, naoLidas: unreadNow, ...box?.shape });
       if (trace !== lastTrace) { lastTrace = trace; ctx.log?.('X mensagens:', trace); }
       if (boxError && !rest.length) throw boxError;
     }

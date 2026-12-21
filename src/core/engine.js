@@ -1,4 +1,5 @@
 // Confere cada fonte, descobre o que é novo e manda pro canal certo.
+const { hideCodes } = require('./privacy');
 const { createQueue, buildPayload } = require('./discord');
 const { newId } = require('./store');
 const networks = require('../sources');
@@ -25,6 +26,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     const ev = source.events[item.event];
     if (!def || !ev || !ev.channelId || (!test && (!ev.on || !source.enabled || config.paused))) return null;
     const full = { label: def.label, author: source.target.name, avatar: source.target.avatar, authorUrl: source.target.url, ...item };
+    if (/^(dm|message|group|other)$/.test(item.event)) { full.text = hideCodes(full.text, full.title); full.title = hideCodes(full.title, full.text); }
     onShow({ title: full.title, text: full.text, label: `${net.name} · ${def.label}`, network: source.network, avatar: full.avatar, url: full.url });
     return queue.push({
       id: newId(), at: Date.now(), channelId: ev.channelId, network: source.network, title: full.title, label: def.label, url: full.url, test,
@@ -40,10 +42,10 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     const net = networks[network], channelId = alertChannel(network);
     if (!channelId) return null;
     const title = test ? 'Teste do aviso de login' : `${net.name}: conta desconectada`;
-    const text = test ? 'É aqui que o Vigia vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Vigia.`;
+    const text = test ? 'É aqui que o Flare vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Flare.`;
     onShow({ title, text: text.split('\n')[0], network: test ? '' : network });
     return queue.push({ id: newId(), at: Date.now(), channelId, network: test ? null : network, title, label: 'Login', test,
-      payload: buildPayload(test ? { name: 'Vigia', color: 0x0a84ff } : net, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
+      payload: buildPayload(test ? { name: 'Flare', color: 0xf7941d } : net, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
   }
   function loginLost(network, key, reason) {
     const id = `${network}:${key}`, known = Object.keys(state.login);
@@ -66,8 +68,17 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
 
   // Uma leitura por fonte de cada vez, senão o mesmo aviso sairia duas vezes.
   const locks = new Map();
+  // Redes lidas por página: uma de cada vez, e a página fecha logo depois. É o que mantém o Flare leve.
+  let door = Promise.resolve();
+  function onePage(network, job) {
+    const site = sites[network];
+    if (!site) return job();
+    const turn = door.then(job).finally(() => site.rest?.());
+    door = turn.catch(() => {});
+    return turn;
+  }
   function checkSource(source) {
-    const next = (locks.get(source.id) || Promise.resolve()).then(() => readSource(source));
+    const next = (locks.get(source.id) || Promise.resolve()).then(() => onePage(source.network, () => readSource(source)));
     locks.set(source.id, next);
     return next;
   }

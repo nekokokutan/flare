@@ -230,8 +230,15 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     await click('[data-page=ajustes]'); await sleep(300);
     process.env.AVISANTE_TEST_UPDATE = up.base + '/version.json';
     await click('[data-act=updateCheck]'); await until(`document.querySelector('#toast').textContent.includes('mais nova')`, 'já é a mais nova'); ok(true, 'sem versão nova, diz que já é a mais nova');
-    up.v = '99.0.0'; await sleep(300);
-    await click('[data-act=updateCheck]'); await until(`document.querySelector('[data-act=updateInstall]')`, 'versão nova em Sobre'); ok(true, 'versão nova aparece em Ajustes, em Sobre');
+    ok(await js(`document.querySelector('[data-act=autoupdate]').getAttribute('aria-checked')==='true'`), 'Atualizar sozinho vem ligado');
+    // Ligado: instala sem perguntar, uma vez por versão. O instalador de mentira não abre, então na próxima ele pergunta.
+    up.v = '98.0.0'; await global.__vigiaCheck(); await sleep(1200);
+    const log = () => fs.readFileSync(path.join(process.env.VGEN_NOTIFIER_DATA, 'avisante.log'), 'utf8');
+    ok(/Atualização falhou/.test(log()), 'ligado: tenta instalar sozinho'); ok(!require('electron').BrowserWindow.getAllWindows().some((w) => w.webContents.getURL().includes('update.html')), 'ligado: sem pop-up');
+    await global.__vigiaCheck(true); await sleep(900); { const p = require('electron').BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('update.html')); ok(p, 'se não deu certo, pergunta em vez de insistir'); p.destroy(); }
+    await click('[data-act=autoupdate]'); await sleep(200); ok(await js(`S.settings.autoUpdate===false`), 'dá para desligar');
+    up.v = '99.0.0'; await js(`call('updateCheck')`); await sleep(300);
+    await until(`document.querySelector('[data-act=updateInstall]')`, 'versão nova em Sobre'); ok(true, 'versão nova aparece em Ajustes, em Sobre');
     await js(`document.querySelector('#main').scrollTop=9999`); await sleep(3200); await shot('sobre-nova'); await shot('sobre-nova-estreito', 560, 480); win.setContentSize(940, 680);
     const { BrowserWindow } = require('electron'); const pops = () => BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().includes('update.html'));
     ok(!pops().length, 'procurar na mão não abre pop-up por cima');

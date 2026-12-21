@@ -1,3 +1,3 @@
 module.exports = Object.fromEntries(
-  [require('./youtube'), require('./twitch'), require('./instagram'), require('./x'), require('./telegram'), require('./kick'), require('./bluesky'), require('./vgen'), require('./rss')].map((n) => [n.id, n])
+  [require('./youtube'), require('./twitch'), require('./instagram'), require('./x'), require('./telegram'), require('./pinterest'), require('./kick'), require('./bluesky'), require('./vgen'), require('./rss')].map((n) => [n.id, n])
 );

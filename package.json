@@ -1,11 +1,10 @@
 {
   "name": "vgen-notifier",
-  "productName": "Vigia",
-  "version": "2.7.0",
+  "productName": "Flare",
+  "version": "2.8.0",
   "description": "Alerts from VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick and RSS, each one in its own Discord channel",
   "main": "src/main.js",
   "scripts": {
-    "icon": "electron scripts/make-icon.js",
     "start": "electron .",
     "test": "node --test --test-timeout=8000 \"tests/*.test.js\"",
     "dist": "electron-builder --win"
@@ -19,18 +18,19 @@
   },
   "build": {
     "appId": "com.vgen.notifier",
-    "productName": "Vigia",
+    "productName": "Flare",
     "files": [
       "src/**/*",
       "!**/*.bak*",
       "build/icon.png",
+      "build/icon.ico",
       "package.json"
     ],
     "directories": {
       "output": "dist"
     },
     "win": {
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ],
@@ -43,15 +43,15 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Vigia",
-      "uninstallDisplayName": "Vigia",
+      "shortcutName": "Flare",
+      "uninstallDisplayName": "Flare",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "installerLanguages": [
         "pt_BR"
       ],
       "language": "1046",
-      "artifactName": "Vigia-Setup-${version}.exe"
+      "artifactName": "Flare-Setup-${version}.exe"
     }
   },
   "dependencies": {
@@ -59,6 +59,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/nekokokutan/vigia.git"
+    "url": "https://github.com/nekokokutan/flare.git"
   }
 }

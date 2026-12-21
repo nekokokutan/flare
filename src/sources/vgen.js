@@ -67,8 +67,33 @@ function readChatFrame(ev, st) {
   return null;
 }
 
+// Lista de conversas que o site baixa ao abrir: diz quem mandou o que enquanto a página estava fechada.
+function readChannels(body, st, now = Date.now()) {
+  const list = body && Array.isArray(body.channels) ? body.channels : [], out = [];
+  if (!list.length) return out;
+  const first = !st.chatAt, since = st.chatAt || now;
+  let top = since;
+  st.seenMessageIds ??= [];
+  for (const c of list) {
+    const read = (c.read || []).find((r) => r.user?.id === st.myId);
+    for (const m of c.messages || []) {
+      const at = +new Date(m.created_at || 0), from = m.user || {};
+      if (!m.id || !at || m.type === 'system' || m.type === 'deleted') continue;
+      if (at > top) top = at;
+      if (first || !st.myId || from.id === st.myId || at <= since || st.seenMessageIds.includes(m.id)) continue;
+      st.seenMessageIds.push(m.id);
+      if (read && at <= +new Date(read.last_read || 0)) continue; // já leu em outro lugar
+      const name = from.name || from.username || 'Alguém';
+      out.push({ event: 'message', id: m.id, title: `${name} mandou uma mensagem`, text: m.text || (m.attachments?.length ? `${m.attachments.length} anexo(s)` : ''), url: from.id ? `https://vgen.co/?chat=${encodeURIComponent(from.id)}` : 'https://vgen.co/', author: name, avatar: from.image, when: m.created_at });
+    }
+  }
+  st.seenMessageIds = st.seenMessageIds.slice(-500);
+  st.chatAt = top;
+  return out;
+}
+
 module.exports = {
-  id: 'vgen', name: 'VGen', color: 0xffb000, icon: 'vgen', describe, readChatFrame,
+  id: 'vgen', name: 'VGen', color: 0xffb000, icon: 'vgen', describe, readChatFrame, readChannels,
   requiresAccount: 'vgen', ownOnly: true,
   events: [
     { key: 'commission', label: 'Comissões e pedidos', sample: 'Exemplo de comissão', def: true },

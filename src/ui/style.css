@@ -4,13 +4,13 @@
   --bg: #1e1e1e; --side: #262626; --sheet: #2c2c2c; --menu: #363636; --card: rgba(255,255,255,.055);
   --fill: rgba(255,255,255,.1); --fill-2: rgba(255,255,255,.16); --fill-3: rgba(255,255,255,.22); --field: rgba(0,0,0,.25);
   --text: rgba(255,255,255,.92); --text-2: rgba(255,255,255,.6); --line: rgba(255,255,255,.09); --edge: rgba(255,255,255,.14);
-  --accent: #0071e3; --accent-2: #2086ee; --tint: #4ba3ff; --ring: rgba(75,163,255,.65); --red: #ff7a72; --badge: #d70015; --green: #30d158;
+  --accent: #f7a02b; --accent-2: #ec8a1c; --on-accent: #231300; --tint: #ffb545; --ring: rgba(255,181,69,.65); --red: #ff7a72; --badge: #d70015; --green: #30d158;
   --spring: cubic-bezier(.2,.9,.25,1); --t: .3s;
   color-scheme: dark;
   font: 400 13px/16px "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 @media (prefers-contrast: more) {
-  :root { --bg: #161616; --card: rgba(255,255,255,.07); --text: #fff; --text-2: rgba(255,255,255,.82); --line: rgba(255,255,255,.32); --edge: rgba(255,255,255,.5); --red: #ff9a94; --tint: #7cbcff; }
+  :root { --bg: #161616; --card: rgba(255,255,255,.07); --text: #fff; --text-2: rgba(255,255,255,.82); --line: rgba(255,255,255,.32); --edge: rgba(255,255,255,.5); --red: #ff9a94; --tint: #ffcb7a; }
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
@@ -83,7 +83,7 @@ button.row:active { background: var(--fill); }
 .btn { height: 28px; padding: 0 13px; border-radius: 14px; background: var(--fill); white-space: nowrap; text-align: center; flex: none; }
 .btn:hover { background: var(--fill-2); }
 .btn:active { background: var(--fill-3); }
-.btn.main { background: var(--accent); color: #fff; font-weight: 600; }
+.btn.main { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn.main:hover { background: #0a78e8; }
 .btn.main:active { background: #005bb8; }
 .btn.red { color: var(--red); }
@@ -115,7 +115,7 @@ select::picker-icon { content: ""; flex: none; width: 10px; height: 14px; margin
 ::picker(select) { -webkit-app-region: no-drag; margin: 4px 0; padding: 5px; border: 0; border-radius: 12px; background: var(--menu); color: var(--text); box-shadow: 0 0 0 .5px var(--edge), 0 12px 32px rgba(0,0,0,.5); min-width: max(anchor-size(width), 150px); max-width: 300px; max-height: 320px; }
 option { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 4px 12px 4px 6px; border-radius: 8px; white-space: nowrap; }
 option::checkmark { content: "✓"; width: 14px; text-align: center; font-weight: 600; }
-option:hover, option:focus { background: var(--accent); color: #fff; outline: none; }
+option:hover, option:focus { background: var(--accent); color: var(--on-accent); outline: none; }
 option[value="+"]:not(:only-child) { margin-top: 11px; overflow: visible; position: relative; }
 option[value="+"]:not(:only-child)::before { content: ""; position: absolute; top: -6px; left: 8px; right: 8px; height: 1px; background: var(--line); }
 
