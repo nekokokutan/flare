@@ -1,16 +1,16 @@
 <p align="center"><img src="media/icon.png" alt="" width="96"></p>
 
-<h1 align="center">Vigia</h1>
+<h1 align="center">Flare</h1>
 
 <h3 align="center">Alerts from all your networks, each one in its own Discord channel.</h3>
 
 <p align="center">
-  New commission on VGen, a raid on Twitch, a DM on X: Vigia checks every couple of minutes and posts it<br>
+  New commission on VGen, a raid on Twitch, a DM on X: Flare checks every couple of minutes and posts it<br>
   to the right channel of your Discord server. It runs in the Windows tray, so you set it up once and forget about it.
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="media/download.png" alt="Download Vigia" width="320"></a>
+  <a href="../../releases/latest"><img src="media/download.png" alt="Download Flare" width="320"></a>
 </p>
 
 <p align="center"><a href="../../releases/latest">All downloads</a> · <a href="#-for-developers">For developers</a> · <a href="LICENSE">MIT license</a></p>
@@ -40,11 +40,11 @@
 
 ## ✦ Get started
 
-1. Download and install Vigia from **[Releases](../../releases/latest)**.
-2. In Discord, open the channel you want the alerts in, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. In Vigia, paste it in **Canais** (Channels). A webhook is just a link that lets Vigia post in that channel.
-3. In **Avisos** (Alerts), press **+**, paste a profile link or pick a network, and choose what to watch. If a network needs your login, Vigia opens the real site in a window for you.
+1. Download and install Flare from **[Releases](../../releases/latest)**.
+2. In Discord, open the channel you want the alerts in, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. In Flare, paste it in **Canais** (Channels). A webhook is just a link that lets Flare post in that channel.
+3. In **Avisos** (Alerts), press **+**, paste a profile link or pick a network, and choose what to watch. If a network needs your login, Flare opens the real site in a window for you.
 
-That's it. Vigia starts with Windows and checks in the background (every 2 minutes by default, VGen every 5, both adjustable). It updates itself from this repo's Releases, and only runs an installer whose SHA-256 matches.
+That's it. Flare starts with Windows and checks in the background (every 2 minutes by default, VGen every 5, both adjustable). It updates itself from this repo's Releases, and only runs an installer whose SHA-256 matches.
 
 ## ✦ For developers
 
@@ -59,7 +59,7 @@ npm run dist     # build the Windows installer into dist/
 
 ## ✦ Heads up
 
-Vigia only reads your own accounts, through your own logged-in session, the same way your browser sees them. Sites change, so a network can stop working until an update. Reading some sites this way may go against their terms: use it with your own accounts and at your own risk.
+Flare only reads your own accounts, through your own logged-in session, the same way your browser sees them. Sites change, so a network can stop working until an update. Reading some sites this way may go against their terms: use it with your own accounts and at your own risk.
 
 The app and the installer are in Portuguese for now. Windows may show a blue "Windows protected your PC" screen for new apps: click **More info → Run anyway**.
 
@@ -72,7 +72,7 @@ Your logins and webhooks stay on your PC, encrypted with Windows' own storage.
 <a href="https://github.com/nekokokutan/rittomi"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/rittomi-studio-dark.png"><img src="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/rittomi-studio-light.png" width="96" alt="Rittomi Studio"></picture></a>
 <a href="https://github.com/nekokokutan/ae-plugins"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/ae-plugins-dark.png"><img src="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/ae-plugins-light.png" width="96" alt="AE plug-ins"></picture></a>
 <a href="https://github.com/nekokokutan/nexus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/nexus-dark.png"><img src="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/nexus-light.png" width="96" alt="Nexus"></picture></a>
-<a href="https://github.com/nekokokutan/7-widget"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/7-widget-dark.png"><img src="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/7-widget-light.png" width="96" alt="7-Widget"></picture></a>
+<a href="https://github.com/nekokokutan/nowbar"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/7-widget-dark.png"><img src="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/7-widget-light.png" width="96" alt="Nowbar"></picture></a>
 <a href="https://github.com/nekokokutan/7zone-bot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/7zone-bot-dark.png"><img src="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/7zone-bot-light.png" width="96" alt="Flow"></picture></a>
 </p>
 
