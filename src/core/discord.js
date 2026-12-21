@@ -1,0 +1,137 @@
+// Fila de envio pro Discord. Cada aviso vai pro webhook do canal escolhido.
+const WEBHOOK_RE = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+\/?$/;
+const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
+const isHttp = (u) => /^https?:\/\/\S+$/.test(u || '');
+
+function buildPayload(net, item, mention) {
+  const embed = {
+    color: item.color ?? net.color,
+    title: clip(item.title, 256) || 'Novidade',
+    url: isHttp(item.url) ? item.url : undefined,
+    description: clip(item.text, 1500) || undefined,
+    author: item.author ? { name: clip(item.author, 256), icon_url: isHttp(item.avatar) ? item.avatar : undefined, url: isHttp(item.authorUrl) ? item.authorUrl : undefined } : undefined,
+    image: isHttp(item.image) ? { url: item.image } : undefined,
+    fields: (item.fields || []).filter((f) => f && f.value).slice(0, 10).map((f) => ({ name: clip(f.name, 256), value: clip(f.value, 1024), inline: true })),
+    footer: { text: clip(`${net.name} · ${item.label}`, 200) },
+    timestamp: new Date(Number.isFinite(+new Date(item.when)) && item.when ? item.when : Date.now()).toISOString(),
+  };
+  const payload = { username: net.name, embeds: [embed], allowed_mentions: { parse: [] } };
+  // "Ver mais": abre o lugar exato (o comentário, a DM, a live). Botão de link, que webhook comum pode mandar.
+  if (isHttp(item.url) && item.url.length <= 512) payload.components = [{ type: 1, components: [{ type: 2, style: 5, label: item.more || 'Ver mais', url: item.url }] }];
+  if (mention === 'everyone' || mention === 'here') { payload.content = '@' + mention; payload.allowed_mentions = { parse: ['everyone'] }; }
+  else if (/^\d{15,22}$/.test(mention || '')) { payload.content = `<@&${mention}>`; payload.allowed_mentions = { parse: [], roles: [mention] }; }
+  else if (/^u:\d{15,22}$/.test(mention || '')) { const id = mention.slice(2); payload.content = `<@${id}>`; payload.allowed_mentions = { parse: [], users: [id] }; }
+  return payload;
+}
+
+// Resultado: 'ok' | 'retry' | 'gone' | 'bad'
+async function post(fetchFn, url, payload) {
+  let res;
+  try {
+    const withButton = payload.components ? (url.includes('?') ? '&' : '?') + 'with_components=true' : '';
+    res = await fetchFn(url + withButton, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000) });
+  } catch { return { r: 'retry', wait: 30000, error: 'Sem conexão com o Discord.' }; }
+  if (res.ok) return { r: 'ok' };
+  const body = await res.json().catch(() => ({}));
+  // Se um dia o Discord recusar o botão, manda sem ele: o título do aviso continua sendo o link.
+  if (res.status === 400 && payload.components) { const { components, ...rest } = payload; return post(fetchFn, url, rest); }
+  if (res.status === 429) return { r: 'retry', wait: Math.ceil((Number(body.retry_after) || 2) * 1000), error: 'O Discord pediu para esperar.' };
+  if (res.status === 404 || res.status === 401) return { r: 'gone', error: 'Este webhook foi apagado no Discord.' };
+  if (res.status >= 500) return { r: 'retry', wait: 30000, error: 'O Discord está fora do ar.' };
+  return { r: 'bad', error: `O Discord recusou o aviso (erro ${res.status}).` };
+}
+
+function createQueue({ store, fetch: fetchFn, onChange, log }) {
+  const { state } = store;
+  const busy = new Map(); // um envio por canal de cada vez; canal parado não trava os outros
+  const timers = new Map();
+
+  function activity(entry) {
+    state.activity.unshift(entry);
+    state.activity.length = Math.min(state.activity.length, 150);
+  }
+  function setStatus(id, status, error) {
+    const a = state.activity.find((x) => x.id === id);
+    if (a) { a.status = status; a.error = error || undefined; }
+  }
+  function push(job) {
+    // job: { id, channelId, payload, network, title, label, at }
+    state.queue.push({ id: job.id, channelId: job.channelId, payload: job.payload, at: job.at });
+    const ch = store.channel(job.channelId);
+    activity({ id: job.id, network: job.network, title: job.title, label: job.label, url: job.url, channelId: job.channelId, channelName: ch ? ch.name : '', at: job.at, status: 'fila', test: job.test });
+    store.saveState();
+    onChange();
+    return drain(job.channelId);
+  }
+  function drain(channelId) {
+    if (busy.has(channelId)) return busy.get(channelId);
+    const p = send(channelId);
+    busy.set(channelId, p);
+    return p;
+  }
+  async function send(channelId) {
+    await null; // deixa o drain registrar esta promessa antes de começar
+    clearTimeout(timers.get(channelId));
+    try {
+      for (;;) {
+        const job = state.queue.find((j) => j.channelId === channelId);
+        if (!job) break;
+        const ch = store.channel(channelId);
+        const done = (status, error) => {
+          const i = state.queue.indexOf(job);
+          if (i >= 0) state.queue.splice(i, 1);
+          setStatus(job.id, status, error);
+        };
+        if (!ch) { done('falhou', 'O canal foi removido do app.'); store.saveState(); continue; }
+        const out = await post(fetchFn, ch.webhookUrl, { ...job.payload, username: nameFor(store.config, ch) || job.payload.username });
+        if (out.r === 'ok') { done('entregue'); ch.error = undefined; }
+        else if (out.r === 'retry') {
+          setStatus(job.id, 'fila', out.error);
+          const t = setTimeout(() => drain(channelId), out.wait);
+          if (t.unref) t.unref();
+          timers.set(channelId, t);
+          store.saveState();
+          break;
+        } else {
+          done('falhou', out.error);
+          if (out.r === 'gone') { ch.error = out.error; store.saveConfig(); }
+          log('Aviso não entregue em', ch.name, '-', out.error);
+        }
+        store.saveState();
+        onChange();
+      }
+    } finally { busy.delete(channelId); onChange(); }
+  }
+  const drainAll = () => Promise.all([...new Set(state.queue.map((j) => j.channelId))].map(drain));
+  return { push, drain, drainAll };
+}
+
+// Nome que aparece no Discord: o do canal, senão o geral, senão o da rede (vem no aviso).
+const nameFor = (config, ch) => (ch && ch.discord && ch.discord.name) || (config.discord && config.discord.name) || '';
+// O Discord não aceita nomes com "discord" ou "clyde", nem acima de 80 letras.
+function checkName(n) {
+  n = String(n || '').trim();
+  if (n.length > 80) throw new Error('O nome pode ter até 80 letras.');
+  if (/discord|clyde/i.test(n)) throw new Error('O Discord não aceita nomes com “Discord” ou “Clyde”.');
+  return n;
+}
+// Foto: o Discord só aceita link de imagem em cada mensagem, então a foto escolhida vira a foto do próprio webhook.
+async function setAvatar(fetchFn, url, dataUri) {
+  let res;
+  try { res = await fetchFn(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ avatar: dataUri || null }), signal: AbortSignal.timeout(20000) }); } catch { return { ok: false, error: 'Sem conexão com o Discord.' }; }
+  if (res.ok) return { ok: true };
+  if (res.status === 404 || res.status === 401) return { ok: false, error: 'Este webhook foi apagado no Discord.' };
+  if (res.status === 429) return { ok: false, error: 'O Discord pediu para esperar um pouco. Tente de novo em instantes.' };
+  return { ok: false, error: `O Discord não aceitou a foto (erro ${res.status}).` };
+}
+
+// Lê o webhook sem postar nada: confirma que existe e devolve o nome.
+async function inspect(fetchFn, url) {
+  let res;
+  try { res = await fetchFn(url, { signal: AbortSignal.timeout(15000) }); } catch { return { ok: false, error: 'Sem conexão com o Discord.' }; }
+  if (res.status === 404 || res.status === 401) return { ok: false, error: 'O Discord não achou esse webhook. Copie o link de novo.' };
+  if (!res.ok) return { ok: false, error: `O Discord respondeu com erro ${res.status}. Tente de novo.` };
+  const b = await res.json().catch(() => ({}));
+  return { ok: true, name: b.name || '' };
+}
+module.exports = { createQueue, buildPayload, inspect, WEBHOOK_RE, clip, nameFor, checkName, setAvatar };

@@ -1,0 +1,63 @@
+{
+  "name": "vgen-notifier",
+  "productName": "Vigia",
+  "version": "2.5.0",
+  "description": "Alerts from VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick and RSS, each one in its own Discord channel",
+  "main": "src/main.js",
+  "scripts": {
+    "icon": "electron scripts/make-icon.js",
+    "start": "electron .",
+    "test": "node --test --test-timeout=8000 \"tests/*.test.js\"",
+    "dist": "electron-builder --win"
+  },
+  "author": "Neko_Kokutan (7ZONE)",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.vgen.notifier",
+    "productName": "Vigia",
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ],
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Vigia",
+      "uninstallDisplayName": "Vigia",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "artifactName": "Vigia-Setup-${version}.exe"
+    }
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nekokokutan/vigia.git"
+  }
+}

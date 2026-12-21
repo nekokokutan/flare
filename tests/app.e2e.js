@@ -1,0 +1,196 @@
+// Abre o app de verdade, escondido e mudo, e usa a tela por cliques.
+// Uso: electron tests/app.e2e.js <pasta-de-saida>
+// O Discord é um servidor local; YouTube e Bluesky são os sites reais.
+const { app, BrowserWindow, nativeTheme, Tray } = require('electron');
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
+const out = process.argv[2];
+fs.mkdirSync(out, { recursive: true });
+process.env.AVISANTE_TEST = '1';
+process.env.VGEN_NOTIFIER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'avisante-e2e-'));
+app.commandLine.appendSwitch('mute-audio');
+nativeTheme.themeSource = 'light'; // Windows claro: o app tem que continuar escuro
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const got = [], patched = [];
+const dead = new Set();
+const srv = http.createServer((q, s) => {
+  let b = '';
+  q.on('data', (c) => (b += c));
+  q.on('end', () => {
+    if (dead.has(q.url.split('?')[0])) { s.writeHead(404); return s.end('{}'); }
+    if (q.method === 'GET') { s.writeHead(200, { 'content-type': 'application/json' }); return s.end('{"name":"Gancho"}'); }
+    if (q.method === 'PATCH') { patched.push({ url: q.url, body: JSON.parse(b) }); s.writeHead(200, { 'content-type': 'application/json' }); return s.end('{}'); }
+    got.push({ url: q.url.split('?')[0], query: q.url.split('?')[1] || '', body: JSON.parse(b) }); s.writeHead(204); s.end();
+  });
+});
+const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.exit(1); }, 75000);
+
+(async () => {
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  require('../src/main.js');
+  await app.whenReady();
+  let win;
+  while (!(win = BrowserWindow.getAllWindows()[0])) await sleep(50);
+  const problems = [];
+  win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') { problems.push(e.message); console.log('CONSOLE', e.message); } });
+  if (win.webContents.isLoading()) await new Promise((r) => win.webContents.once('did-finish-load', r));
+  const js = (c) => win.webContents.executeJavaScript(c, true);
+  const until = async (c, what, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(`!!(${c})`)) return; await sleep(60); } throw new Error('não aconteceu: ' + what + ' | erro na tela: ' + await js(`document.querySelector('.sf .err')?.textContent`)); };
+  const click = (sel) => js(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw new Error('sem '+${JSON.stringify(sel)});e.click()})()`);
+  const type = (sel, v) => js(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  const choose = (sel, label) => js(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});const o=[...e.options].find(o=>o.textContent===${JSON.stringify(label)});if(!o)throw new Error('sem opção '+${JSON.stringify(label)});e.value=o.value;e.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  let n = 0;
+  async function cap() {
+    for (let i = 0; ; i++) try { return await win.webContents.capturePage(undefined, { stayHidden: true }); } catch (e) { if (i > 8) throw e; await sleep(120); }
+  }
+  async function shot(name, w = 940, h = 680) {
+    win.setContentSize(w, h);
+    // Janela escondida só desenha quando é capturada: capturas extras deixam a animação terminar.
+    await sleep(150);
+    for (let i = 0; i < 4; i++) { await cap(); await sleep(170); }
+    const over = await js(`(()=>{const o=[];for(const e of document.querySelectorAll('body *')){const r=e.getBoundingClientRect();if(!r.width||e.closest('#toast,.switch'))continue;if(r.right>innerWidth+1)o.push(e.className||e.tagName);if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible'&&e.clientWidth&&!['SPAN','svg'].includes(e.tagName))o.push('vaza:'+(e.className||e.tagName))}return [...new Set(o)]})()`);
+    if (over.length) problems.push(`${name} ${w}px: ${over.join(', ')}`);
+    fs.writeFileSync(path.join(out, `${String(++n).padStart(2, '0')}-${name}-${w}.png`), (await cap()).toPNG());
+  }
+  const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
+
+  await until(`document.querySelector('.empty')`, 'tela vazia');
+  await shot('vazio');
+  ok(await js(`matchMedia('(prefers-color-scheme: dark)').matches`), 'escuro mesmo com o Windows claro');
+  await click('[data-act=add]'); await until(`document.querySelector('.grid')`, 'redes');
+  await shot('redes');
+  // Primeiro uso: escolhe o YouTube sem ter canal nenhum
+  await click('[data-act=pick][data-id=youtube]'); await until(`document.querySelector('[name=q]')`, 'busca');
+  ok(await js(`document.activeElement.name==='q'`), 'o campo de busca já vem com foco');
+  await type('[name=q]', '@canal-que-nao-existe-918273'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent`, 'erro de busca');
+  await shot('busca-erro');
+  await type('[name=q]', '@YouTube'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'tipos de aviso');
+  await click('[data-act=saveSource]'); await until(`document.querySelector('.sf .err').textContent.includes('canal')`, 'pede canal');
+  ok(true, 'sem canal, explica o que falta');
+  await choose('[data-chg=evChannel][data-ev=video]', 'Novo canal…'); await until(`document.querySelector('[name=url]')`, 'novo canal');
+  await shot('novo-canal');
+  await type('[name=url]', 'https://google.com'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent`, 'webhook inválido');
+  await type('[name=url]', base + '/videos'); await type('[name=name]', 'vídeos'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta aos tipos');
+  ok(await js(`document.querySelector('[data-chg=evChannel][data-ev=video]').selectedOptions[0].textContent==='vídeos'`), 'canal criado já vem escolhido');
+  await choose('[data-chg=evChannel][data-ev=short]', 'Novo canal…'); await until(`document.querySelector('[name=url]')`, 'segundo canal');
+  await type('[name=url]', base + '/shorts'); await type('[name=name]', 'shorts'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta 2');
+  await choose('[data-chg=evMention][data-ev=short]', '@everyone'); await choose('[data-chg=evChannel][data-ev=live]', 'vídeos');
+  await shot('tipos'); await shot('tipos-estreito', 560, 480);
+  win.setContentSize(940, 680);
+  await click('[data-act=saveSource]'); await until(`document.querySelector('section.card')&&!document.querySelector('#sheet').open`, 'aviso na lista');
+  ok(got.length === 0, 'adicionar não dispara avisos antigos');
+  // Segunda rede real
+  await click('[data-act=add]'); await click('[data-act=pick][data-id=bluesky]'); await type('[name=q]', 'bsky.app'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'bluesky');
+  await choose('[data-chg=evChannel][data-ev=post]', 'vídeos'); await click('[data-act=saveSource]'); await until(`document.querySelectorAll('section.card').length===2&&!document.querySelector('#sheet').open`, 'dois avisos');
+  await sleep(2500);
+  ok(await js(`S.sources.every(s=>s.status&&s.status.ok)`), 'as duas redes reais foram lidas');
+  // Teste por tipo: cada um no seu canal
+  for (const k of ['video', 'short']) {
+    await click('section.card:last-of-type [data-act=edit]'); await until(`document.querySelector('[data-act=testEvent][data-ev=${k}]')`, 'botão de teste');
+    const c = got.length; await click(`[data-act=testEvent][data-ev=${k}]`); while (got.length === c) await sleep(30);
+    await click('[data-act=close]'); await sleep(300);
+  }
+  ok(got[0].url === '/videos' && got[1].url === '/shorts', 'cada tipo de aviso chegou no seu canal');
+  ok(!got[1].body.content, 'teste não marca @everyone');
+  // Trocar o canal direto na lista
+  await choose('section.card:last-of-type [data-ev=short]', 'vídeos'); await until(`S.sources[1].events.short.channelId===S.channels[0].id`, 'troca');
+  ok(true, 'trocar o canal direto na lista');
+  await choose('section.card:last-of-type [data-ev=short]', 'shorts');
+  await sleep(3200);
+  await js(`document.querySelector('section.card:last-of-type select').showPicker()`); await shot('menu'); await js(`document.activeElement.blur(); document.querySelectorAll('select').forEach(s=>s.matches(':open')&&s.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})))`);
+  await click('[data-page=canais]'); await click('[data-page=avisos]');
+  await shot('avisos'); await shot('avisos-estreito', 560, 480); await shot('avisos-largo', 1600, 900);
+  win.setContentSize(940, 680);
+  // Webhook apagado
+  dead.add('/shorts');
+  await click('[data-page=canais]'); await js(`[...document.querySelectorAll('[data-act=testChannel]')].pop().click()`); await until(`S.channels.some(c=>c.error)`, 'canal com erro');
+  await sleep(3200); await shot('canais');
+  await js(`S.channels.filter(c=>c.error).length`);
+  await click('[data-page=atividade]'); await shot('atividade');
+  await click('[data-page=contas]'); await shot('contas');
+  // Aviso de conta desconectada: canal e marcação próprios
+  await choose('[data-chg=loginChannel]', 'vídeos'); await choose('[data-chg=loginMention]', '@here'); await until(`S.settings.loginAlert.channelId===S.channels[0].id&&S.settings.loginAlert.mention==='here'`, 'salva o aviso de login');
+  let c0 = got.length; await click('[data-act=loginTest]'); while (got.length === c0) await sleep(30);
+  ok(got.at(-1).url === '/videos' && !got.at(-1).body.content, 'teste do aviso de login chega no canal escolhido, sem marcar');
+  await until(`document.querySelector('#toast').textContent==='Teste entregue em vídeos'`, 'mensagem de entregue'); ok(true, 'a tela diz que o teste chegou');
+  await shot('teste-enviado');
+  await choose('[data-chg=loginMention]', 'Um cargo…'); await until(`document.querySelector('#login-role')`, 'campo do cargo'); await sleep(3000); await shot('contas-cargo', 940, 820); await shot('contas-estreito', 560, 480); win.setContentSize(940, 680);
+  await js(`(()=>{const e=document.querySelector('#login-role');e.value='123456789012345678';e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.loginAlert.mention==='123456789012345678'`, 'salva cargo'); ok(true, 'cargo salvo');
+  await click('[data-act=loginOn]'); await until(`!S.settings.loginAlert.on&&!document.querySelector('[data-chg=loginChannel]')`, 'desliga'); await click('[data-act=loginOn]'); await until('S.settings.loginAlert.on', 'liga'); ok(true, 'liga e desliga');
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:',',ctrlKey:true,bubbles:true}))`); ok(await js(`document.querySelector('#bar h1').textContent==='Ajustes'`), 'Ctrl+, abre Ajustes'); await click('[data-page=contas]');
+  await click('[data-act=account][data-id=twitch]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'conta twitch'); await shot('conta-twitch');
+  ok(!(await js(`document.querySelector('#sheet input')`)), 'Twitch: entra com a conta, sem pedir Client ID');
+  await click('[data-act=close]'); await sleep(250);
+  await click('[data-act=account][data-id=x]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'entrar no X'); await shot('conta-x');
+  ok(await js(`document.querySelector('.sf .err').textContent===''`), 'nada de "false" no rodapé');
+  await click('[data-act=siteCheck]'); await until(`document.querySelector('.sf .err').textContent.includes('login')`, 'sem login, explica'); ok(true, 'sem login no X, explica o que falta');
+  await require('electron').session.fromPartition('persist:x').cookies.set({ url: 'https://x.com/', name: 'auth_token', value: '1', expirationDate: Date.now() / 1000 + 600 });
+  await click('[data-act=siteCheck]'); await until(`S.accounts.x&&document.querySelector('[data-act=disconnect]')`, 'login visto'); await shot('x-conectado');
+  ok(await js(`document.querySelector('.sf .err').textContent===''`), 'logado: some o "desconectou" e mostra Conectado');
+  await click('[data-act=disconnect]'); await click('#alert [value=y]'); await until('!S.accounts.x', 'desconecta');
+  await click('[data-act=close]'); await sleep(250);
+  await click('[data-page=ajustes]'); await shot('ajustes');
+  await click('[data-act=pause]'); await until('S.paused', 'pausa'); await click('[data-page=avisos]'); await shot('pausado');
+  await click('[data-act=resume]'); await until('!S.paused', 'retoma');
+  // Conta que caiu: a tela mostra onde reconectar
+  await js(`(()=>{const r0=render;window.undo=()=>{render=r0};render=()=>{const s=S;s.sources[0].status={ok:false,kind:'auth',error:'O acesso à Twitch venceu. Conecte de novo em Contas.'};s.sources[0].network='twitch';s.accounts.twitch={label:'lony'};r0()};render()})()`);
+  await shot('conta-caiu'); ok(await js(`!!document.querySelector('.foot [data-act=account][data-id=twitch]')`), 'aviso parado mostra Reconectar');
+  await click('.foot [data-act=account]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'reconectar'); await shot('reconectar'); await click('[data-act=close]'); await js('undo()'); await js(`call('snapshot').then(s=>{S=s;render()})`); await sleep(250);
+  // Remover pede confirmação
+  await click('section.card [data-act=edit]'); await sleep(200); await click('[data-act=removeSource]'); await until(`document.querySelector('#alert').open`, 'confirmação'); await shot('remover');
+  await click('#alert [value=n]'); await sleep(300); ok((await js('S.sources.length')) === 2, 'cancelar não remove');
+  await click('[data-act=removeSource]'); await sleep(200); await click('#alert [value=y]'); await until('S.sources.length===1', 'remove'); ok(true, 'confirmar remove');
+  // Colar um link: o app descobre a rede sozinho (Twitch real, sem Client ID)
+  await click('[data-act=add]'); await type('#sheet [name=q]', 'https://www.twitch.tv/lirik'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'twitch pelo link', 15000);
+  await shot('twitch-tipos');
+  ok(await js(`document.querySelector('.sh h3').textContent==='O que avisar'&&!document.querySelector('[data-ev=follow]')`), 'link colado vira o perfil certo; seguidores só aparecem no seu canal');
+  await choose('[data-chg=evChannel][data-ev=live]', 'vídeos'); await click('[data-act=saveSource]'); await until(`S.sources.some(s=>s.network==='twitch')&&!document.querySelector('#sheet').open`, 'twitch salvo');
+  await until(`S.sources.find(s=>s.network==='twitch').status?.ok`, 'twitch lida de verdade', 15000); ok(true, 'Twitch lida de verdade, sem chave');
+  await click('[data-act=add]'); await type('#sheet [name=q]', 'qualquer coisa'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent.includes('Escolha a rede')`, 'link desconhecido'); ok(true, 'link que não reconhece: explica o que fazer');
+  await click('[data-act=close]'); await sleep(250);
+  // Nome e foto no Discord, e "Ver mais"
+  await click('[data-page=ajustes]'); await until(`document.querySelector('[data-chg=lookName]')`, 'nome no discord');
+  await type('[data-chg=lookName]', 'Discord Bot'); await js(`document.querySelector('[data-chg=lookName]').dispatchEvent(new Event('change',{bubbles:true}))`);
+  await until(`document.querySelector('#toast').textContent.includes('Clyde')`, 'nome proibido explica'); ok(true, 'nome que o Discord recusa: explica na hora');
+  await type('[data-chg=lookName]', 'Vigia Bot'); await js(`document.querySelector('[data-chg=lookName]').dispatchEvent(new Event('change',{bubbles:true}))`); await until(`S.look.name==='Vigia Bot'`, 'nome salvo');
+  // Foto em pé (retângulo): a pessoa escolhe o recorte arrastando e com zoom
+  const tall = path.join(os.tmpdir(), 'vigia-foto-em-pe.png');
+  fs.writeFileSync(tall, require('electron').nativeImage.createFromPath(path.join(__dirname, '../build/icon.png')).resize({ width: 200, height: 420 }).toPNG());
+  const p0 = patched.length; await js(`window.__testPhoto=${JSON.stringify(tall)}`); await click('[data-act=photo]');
+  await until(`document.querySelector('.crop-view .crop-img')?.naturalWidth`, 'recorte aberto'); await sleep(700);
+  // A janela de teste fica escondida, então as animações não andam: mede o layout (offset), que não depende delas.
+  ok(await js(`(()=>{const v=document.querySelector('.crop-view'),i=document.querySelector('.crop-view .crop-img');return i.offsetWidth===240&&i.offsetHeight>v.offsetHeight})()`), 'foto em pé cobre o círculo e sobra para arrastar');
+  const r0 = await js(`new DOMMatrix(getComputedStyle(document.querySelector('.crop-view .crop-img')).transform).f`);
+  await sleep(500); const [cx, cy] = await js(`(()=>{const r=document.querySelector('.crop-view').getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+40)]})()`);
+  await win.webContents.sendInputEvent({ type: 'mouseDown', x: cx, y: cy, button: 'left', clickCount: 1 });
+  for (let k = 1; k <= 5; k++) { await win.webContents.sendInputEvent({ type: 'mouseMove', x: cx, y: cy + k * 20, button: 'left' }); await sleep(16); }
+  await win.webContents.sendInputEvent({ type: 'mouseUp', x: cx, y: cy + 100, button: 'left', clickCount: 1 });
+  await sleep(100); ok((await js(`new DOMMatrix(getComputedStyle(document.querySelector('.crop-view .crop-img')).transform).f`)) > r0 + 50, 'arrastar move a foto');
+  await js(`(()=>{const z=document.querySelector('[data-crop=zoom]');z.value=2;z.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  ok(await js(`document.querySelector('.crop-view .crop-img').offsetWidth===480`), 'zoom aumenta a foto');
+  ok(await js(`document.querySelector('.crop-mini .crop-img').style.transform!==''`), 'prévia do Discord acompanha o recorte'); await shot('recorte');
+  await click('[data-act=cropUse]');
+  await until(`!!S.look.photo&&document.querySelector('img.face')&&!document.querySelector('#sheet').open`, 'foto aparece'); await shot('ajustes-discord');
+  ok(await js(`document.querySelector('.dc-name').textContent==='Vigia Bot'&&document.querySelector('.dc-av').src.startsWith('data:image/png')`), 'prévia do Discord mostra nome e foto');
+  ok(patched.length - p0 === (await js('S.channels.filter(c=>!c.error).length')) && patched.slice(p0).every((x) => x.body.avatar.startsWith('data:image/png;base64,')), 'foto vai para cada canal do Discord');
+  const vid = await js(`S.channels.find(c=>c.name==='vídeos').id`), g0 = got.length;
+  await js(`call('channelTest',{id:'${vid}'})`); while (got.length === g0) await sleep(30);
+  ok(got.at(-1).body.username === 'Vigia Bot', 'aviso sai com o nome escolhido');
+  const vm = got.find((g) => g.body.components); ok(vm && vm.query === 'with_components=true' && vm.body.components[0].components[0].label === 'Ver mais', 'aviso com link leva o botão Ver mais');
+  await click('[data-page=canais]'); await click(`[data-act=channel][data-id="${vid}"]`); await until(`document.querySelector('#sheet [data-chg=lookName]')`, 'nome por canal'); await shot('canal-discord');
+  await type('#sheet [data-chg=lookName]', 'Lives'); await js(`document.querySelector('#sheet [data-chg=lookName]').dispatchEvent(new Event('change',{bubbles:true}))`); await until(`S.channels.find(c=>c.id==='${vid}').discord.name==='Lives'`, 'nome do canal');
+  await click('[data-act=close]'); await sleep(300);
+  const g1 = got.length; await js(`call('channelTest',{id:'${vid}'})`); while (got.length === g1) await sleep(30);
+  ok(got.at(-1).body.username === 'Lives', 'canal com nome próprio usa o dele');
+  // Marcar uma pessoa
+  await click('[data-page=contas]'); await choose('[data-chg=loginMention]', 'Uma pessoa…'); await until(`document.querySelector('#login-role')`, 'campo da pessoa');
+  await type('#login-role', '123456789012345678'); await js(`document.querySelector('#login-role').dispatchEvent(new Event('change',{bubbles:true}))`); await until(`S.settings.loginAlert.mention==='u:123456789012345678'`, 'pessoa salva');
+  const g2 = got.length; await click('[data-act=loginTest]'); while (got.length === g2) await sleep(30);
+  ok(await js(`document.querySelector('[data-chg=loginMention]').value==='user'`), 'marcar uma pessoa fica salvo');
+  const files = fs.readdirSync(process.env.VGEN_NOTIFIER_DATA);
+  ok(files.includes('avisante.json') && files.includes('avisante-estado.json'), 'configuração gravada');
+  ok(!(await js('JSON.stringify(S)')).includes('127.0.0.1'), 'a tela nunca recebe o link do webhook');
+  console.log(problems.length ? 'PROBLEMAS DE TELA:\n' + [...new Set(problems)].join('\n') : 'sem erros de console nem layout vazando');
+  clearTimeout(timeout);
+  app.exit(0);
+})().catch((e) => { console.log('FALHOU:', e.message); app.exit(1); });

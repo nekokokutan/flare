@@ -1,0 +1,205 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const { createStore, writeJson } = require('../src/core/store');
+const { createEngine } = require('../src/core/engine');
+const nets = require('../src/sources');
+const crypt = { encrypt: (s) => Buffer.from(s).toString('base64'), decrypt: (s) => Buffer.from(s, 'base64').toString() };
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'avisante-'));
+const H1 = 'https://discord.com/api/webhooks/1/aaa', H2 = 'https://discord.com/api/webhooks/2/bbb';
+
+// Discord de mentira, mas por HTTP de verdade: registra o que chegou em cada webhook.
+async function discord() {
+  const got = []; const script = [];
+  const srv = http.createServer((q, s) => { let b = ''; q.on('data', (c) => (b += c)); q.on('end', () => { const r = script.shift() || [204]; got.push({ url: q.url, status: r[0], body: JSON.parse(b || 'null') }); s.writeHead(r[0], { 'content-type': 'application/json' }); s.end(r[0] === 204 ? undefined : JSON.stringify(r[1] || {})); }); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  srv.unref(); // teste que falha não segura o processo aberto
+  const base = 'http://127.0.0.1:' + srv.address().port;
+  return { got, script, close: () => srv.close(), ok: () => got.filter((g) => g.status === 204), fetch: (routes) => async (u, o) => {
+    if (u.startsWith('https://discord.com')) return fetch(base + new URL(u).pathname, o);
+    for (const [k, v] of routes) if (u.includes(k)) { const x = typeof v === 'function' ? v(u, o) : v; const [st, body] = Array.isArray(x) && typeof x[0] === 'number' ? x : [200, x]; return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: st }); }
+    throw new TypeError('sem rota ' + u);
+  } };
+}
+const ev = (channelId, mention = '', on = true) => ({ on, channelId, mention });
+function setup(d, routes, source) {
+  const store = createStore(tmp(), crypt);
+  store.config.channels.push({ id: 'a', name: '#videos', webhookUrl: H1 }, { id: 'b', name: '#lives', webhookUrl: H2 });
+  const src = { id: 's', enabled: true, ...source };
+  store.config.sources.push(src);
+  const engine = createEngine({ store, fetch: d.fetch(routes), log: () => {} });
+  return { store, engine, src, run: async () => { await engine.checkSource(src); await engine.queue.drainAll(); } };
+}
+const now = () => new Date().toISOString();
+const yt = (list) => `<?xml version="1.0"?><feed xmlns:yt="y" xmlns:media="m"><title>C</title>${list.map((v) => `<entry><yt:videoId>${v.id}</yt:videoId><title>${v.t || v.id}</title><link rel="alternate" href="https://www.youtube.com/${v.short ? 'shorts/' : 'watch?v='}${v.id}"/><published>${v.when || now()}</published></entry>`).join('')}</feed>`;
+
+test('YouTube: primeira leitura calada, depois cada tipo no seu canal', async () => {
+  const d = await discord(); let list = [{ id: 'v1' }, { id: 's1', short: 1 }];
+  const t = setup(d, [['feeds/videos.xml', () => yt(list)]], { network: 'youtube', target: { id: 'UC1', name: 'Canal' }, events: { video: ev('a'), short: ev('b', 'everyone') } });
+  await t.run(); assert.equal(d.got.length, 0);
+  list = [{ id: 'v2', t: 'Tom &amp; Jerry' }, { id: 's2', short: 1 }, { id: 'velho', when: '2020-01-01T00:00:00Z' }, ...list];
+  await t.run(); await t.run();
+  assert.equal(d.got.length, 2);
+  const v = d.got.find((g) => g.url.endsWith('/1/aaa')), s = d.got.find((g) => g.url.endsWith('/2/bbb'));
+  assert.equal(v.body.embeds[0].title, 'Tom & Jerry'); assert.equal(v.body.content, undefined);
+  assert.equal(s.body.content, '@everyone'); assert.deepEqual(s.body.allowed_mentions, { parse: ['everyone'] });
+  d.close();
+});
+test('YouTube sem chave: live pela página /live, live no RSS não vira vídeo, vídeo normal avisa', async () => {
+  const d = await discord(); let list = [{ id: 'v1' }], liveNow = false;
+  const livePage = () => (liveNow ? '<link rel="canonical" href="https://www.youtube.com/watch?v=LLLLLLLLLLL"><meta property="og:title" content="Live!">"isLive":true' : '<link rel="canonical" href="https://www.youtube.com/channel/UC1">');
+  const watch = (u) => (u.includes('LLLLLLLLLLL') ? '"isLiveContent":true' : '"isLiveContent":false');
+  const t = setup(d, [['feeds/videos.xml', () => yt(list)], ['/live', livePage], ['watch?v=', watch]], { network: 'youtube', target: { id: 'UC1', name: 'Canal' }, events: { video: ev('a'), live: ev('b') } });
+  await t.run(); assert.equal(d.got.length, 0);
+  liveNow = true; list = [{ id: 'LLLLLLLLLLL' }, ...list]; await t.run(); await t.run();
+  assert.equal(d.got.length, 1, 'uma live, um aviso'); assert.ok(d.got[0].url.endsWith('/2/bbb')); assert.equal(d.got[0].body.embeds[0].title, 'Live!');
+  liveNow = false; list = [{ id: 'v9' }, ...list]; await t.run();
+  assert.equal(d.got.length, 2); assert.equal(d.got[1].body.embeds[0].title, 'v9'); d.close();
+});
+test('Discord: 429 reenvia, webhook apagado marca o canal e não trava o outro', async () => {
+  const d = await discord(); let list = [];
+  const t = setup(d, [['feeds/videos.xml', () => yt(list)]], { network: 'youtube', target: { id: 'U', name: 'C' }, events: { video: ev('a'), short: ev('b') } });
+  await t.run(); d.script.push([429, { retry_after: 0.05 }]); list = [{ id: 'x' }]; await t.run();
+  await new Promise((r) => setTimeout(r, 300)); assert.equal(d.ok().length, 1);
+  d.script.push([404, {}]); list = [{ id: 'y' }]; await t.run();
+  assert.equal(t.store.state.activity[0].status, 'falhou'); assert.match(t.store.config.channels[0].error, /apagado/);
+  list = [{ id: 'z', short: 1 }]; await t.run(); assert.equal(d.ok().length, 2);
+  d.close();
+});
+test('sem internet: avisos ficam na fila e saem depois, mesmo reabrindo o app', async () => {
+  const d = await discord(); let list = [], off = false; const base = d.fetch([['feeds/videos.xml', () => yt(list)]]);
+  const t = setup(d, [], { network: 'youtube', target: { id: 'U', name: 'C' }, events: { video: ev('a') } });
+  const f = (u, o) => (off && u.includes('discord') ? Promise.reject(new TypeError('x')) : base(u, o));
+  const e1 = createEngine({ store: t.store, fetch: f }); await e1.checkSource(t.src);
+  off = true; list = [{ id: 'n' }]; await e1.checkSource(t.src); await new Promise((r) => setTimeout(r, 50));
+  assert.equal(t.store.state.queue.length, 1);
+  off = false; const s2 = createStore(t.store.dir, crypt); s2.config.channels = t.store.config.channels;
+  await createEngine({ store: s2, fetch: f }).queue.drainAll();
+  assert.equal(d.ok().length, 1); assert.equal(s2.state.queue.length, 0); d.close();
+});
+test('pausa não despeja o atraso; ligar um evento depois também não', async () => {
+  const d = await discord(); let list = [{ id: '1' }];
+  const t = setup(d, [['feeds/videos.xml', () => yt(list)]], { network: 'youtube', target: { id: 'U', name: 'C' }, events: { video: ev('a'), short: ev('b', '', false) } });
+  await t.run(); t.engine.setPaused(true); list = [{ id: '2' }, { id: 's', short: 1 }]; await t.engine.tick(); t.engine.setPaused(false); await t.engine.tick();
+  t.src.events.short.on = true; await t.run(); assert.equal(d.got.length, 0);
+  list = [{ id: 's3', short: 1 }]; await t.run(); assert.equal(d.got.length, 1); d.close();
+});
+test('Twitch sem Client ID e Kick: live avisa uma vez por transmissão', async () => {
+  const d = await discord(); let start = '';
+  const page = () => `<meta property="og:title" content="C - Twitch"><script type="application/ld+json">{"@graph":[{"@type":"ProfilePage"},{"@type":"VideoObject","description":"Oi","thumbnailUrl":["https://x/1.jpg"],"publication":{"@type":"BroadcastEvent","startDate":"${start}","isLiveBroadcast":${!!start}}}]}</script>`;
+  const t = setup(d, [['twitch.tv/c', page]], { network: 'twitch', target: { id: 'c', handle: 'c', name: 'C', url: 'https://www.twitch.tv/c' }, events: { live: ev('b', '123456789012345678') } });
+  await t.run(); start = now(); await t.run(); await t.run();
+  assert.equal(d.got.length, 1); assert.equal(d.got[0].body.content, '<@&123456789012345678>'); assert.equal(d.got[0].body.embeds[0].title, 'Oi');
+  start = ''; await t.run(); start = new Date(Date.now() + 1000).toISOString(); await t.run(); assert.equal(d.got.length, 2, 'outra transmissão, outro aviso');
+  assert.deepEqual(await nets.twitch.resolve('https://www.twitch.tv/c', { fetch: d.fetch([['twitch.tv/c', page]]) }).then((x) => [x.id, x.name]), ['c', 'C']);
+  let on = false; const k = setup(d, [['id.kick.com', { access_token: 'a', expires_in: 100 }], ['kick.com/public', () => ({ data: [{ slug: 'c', stream_title: 'K', stream: { is_live: on, start_time: on ? now().slice(0, 10) : '' } }] })]], { network: 'kick', target: { id: 'c', name: 'c' }, events: { live: ev('a') } });
+  k.store.secrets.kick = { id: 'i', secret: 's' };
+  await k.run(); on = true; await k.run(); await k.run(); assert.equal(d.got.length, 3); d.close();
+});
+test('Twitch pelo feed de atividades: cada tipo no seu canal, só no canal de quem entrou', async () => {
+  const d = await discord(); const it = (key, title) => ({ key, title, text: '' });
+  let items = [it('1', 'Ana seguiu você')];
+  const t = setup(d, [['twitch.tv/c', '<meta property="og:title" content="C - Twitch">']], { network: 'twitch', target: { id: 'c', handle: 'c', name: 'C', url: 'https://www.twitch.tv/c' }, events: { live: ev('a'), follow: ev('a'), sub: ev('b'), raid: ev('b') } });
+  t.engine.ctx.sites.twitch = { user: 'c', status: async () => true, read: async () => ({ items }) };
+  await t.run(); assert.equal(d.got.length, 0);
+  items = [it('4', 'Duda fez uma raid com 30 espectadores'), it('3', 'Bia se inscreveu no nível 1'), it('2', 'Caio seguiu você'), ...items];
+  await t.run(); await t.run();
+  assert.equal(d.got.length, 3); assert.equal(d.got.filter((g) => g.url.endsWith('/2/bbb')).length, 2);
+  t.engine.ctx.sites.twitch.user = 'outra'; items = [it('5', 'Eva seguiu você'), ...items]; await t.run();
+  assert.equal(d.got.length, 3); assert.match(t.engine.status.s.error, /outra/); d.close();
+});
+test('X pela leitura genérica: primeira leitura calada, cada tipo no seu canal, troca de visual não inunda', async () => {
+  const d = await discord(); const n = (key, title, url) => ({ key, title, text: '', url });
+  let items = [n('a', 'Ana curtiu seu post'), n('z1', 'Zé', 'https://x.com/z/status/1')];
+  const t = setup(d, [], { network: 'x', target: { id: 'me', name: 'Minha conta' }, events: { mention: ev('a'), follow: ev('b'), like: ev('a', '', false), other: ev('a') } });
+  t.engine.ctx.sites.x = { read: async () => ({ items }) };
+  await t.run(); assert.equal(d.got.length, 0);
+  items = [n('z2', 'Zé respondeu', 'https://x.com/z/status/2'), n('b', 'Bia seguiu você'), n('c', 'Caio curtiu seu post'), ...items];
+  await t.run(); await t.run();
+  assert.equal(d.got.length, 2);
+  const m = d.got.find((g) => g.url.endsWith('/1/aaa')), f = d.got.find((g) => g.url.endsWith('/2/bbb'));
+  assert.equal(m.body.embeds[0].url, 'https://x.com/z/status/2'); assert.equal(f.body.embeds[0].title, 'Bia seguiu você');
+  items = Array.from({ length: 12 }, (_, i) => n('novo-visual-' + i, 'Fulano seguiu você ' + i)); await t.run(); await t.run();
+  assert.equal(d.got.length, 2, 'site mudou o visual: marca sem avisar'); d.close();
+});
+test('Instagram pela página: avisa só quando o número sobe', async () => {
+  const d = await discord(); const b = (m, o) => ({ badges: [{ n: m, label: 'Direct /direct/inbox/' }, { n: o, label: 'Notificações' }].filter((x) => x.n), title: 0 });
+  let r = b(2, 0);
+  const t = setup(d, [], { network: 'instagram', target: { id: 'me', name: 'Minha conta' }, events: { message: ev('a'), activity: ev('b') } });
+  t.engine.ctx.sites.instagram = { read: async (u) => (u ? { items: [], badges: [] } : r) };
+  await t.run(); assert.equal(d.got.length, 0);
+  r = b(3, 0); await t.run(); await t.run(); assert.equal(d.got.length, 1);
+  r = b(0, 0); await t.run(); r = b(1, 1); await t.run(); assert.equal(d.got.length, 3); d.close();
+});
+test('marcar uma pessoa: só ela é chamada', () => {
+  const { buildPayload } = require('../src/core/discord');
+  const p = buildPayload({ name: 'X', color: 0 }, { title: 't', label: 'l' }, 'u:123456789012345678');
+  assert.equal(p.content, '<@123456789012345678>'); assert.deepEqual(p.allowed_mentions, { parse: [], users: ['123456789012345678'] });
+  assert.equal(buildPayload({ name: 'X' }, { title: 't' }, 'u:12').content, undefined, 'ID errado não marca ninguém');
+});
+test('DM no X e no Instagram: diz quem mandou, não avisa o que eu mandei', async () => {
+  const d = await discord(); const c = (key, title, text) => ({ key, title, text });
+  let box = [c('a1', 'Ana', 'oi')];
+  const x = setup(d, [], { network: 'x', target: { id: 'me', name: 'eu' }, events: { dm: ev('a') } });
+  x.engine.ctx.sites.x = { read: async (u) => { assert.equal(u, 'https://x.com/messages'); return { items: box }; } };
+  await x.run(); assert.equal(d.got.length, 0);
+  box = [c('a2', 'Ana', 'tudo bem? · 2 min'), c('b1', 'Bia', 'Você: valeu')]; await x.run(); await x.run();
+  assert.equal(d.got.length, 1); assert.equal(d.got[0].body.embeds[0].title, 'Ana mandou uma mensagem'); assert.equal(d.got[0].body.embeds[0].description, 'tudo bem?');
+  assert.equal(d.got[0].body.components[0].components[0].url, 'https://x.com/messages', 'Ver mais abre as mensagens');
+  let ig = [c('z1', 'Zé', 'eae')];
+  const i = setup(d, [], { network: 'instagram', target: { id: 'me', name: 'eu' }, events: { message: ev('b') } });
+  i.engine.ctx.sites.instagram = { read: async (u) => (u ? { items: ig, badges: [] } : { items: [], badges: [] }) };
+  await i.run(); ig = [c('z2', 'Zé', 'bora jogar?'), ...ig.slice(1)]; await i.run(); await i.run();
+  assert.equal(d.got.length, 2); assert.equal(d.got[1].body.embeds[0].title, 'Zé mandou uma mensagem'); assert.ok(d.got[1].url.endsWith('/2/bbb')); d.close();
+});
+test('migra o VGen 1.x sem repetir avisos antigos', async () => {
+  const dir = tmp(); writeJson(path.join(dir, 'config.json'), { webhookUrl: H1, intervalMinutes: 30, notifyAllNotifications: false }); writeJson(path.join(dir, 'state.json'), { initialized: true, seenNotificationIds: ['o1'], seenMessageIds: ['m1'], lastChatUnread: 2 });
+  const store = createStore(dir, crypt); const s = store.config.sources[0]; const d = await discord();
+  assert.equal(store.config.vgenMinutes, 30); assert.equal(s.events.other.on, false); assert.equal(s.events.commission.on, true);
+  const list = [{ _id: 'o1', notificationCategory: 'ARTIST' }, { _id: 'o2', notificationCategory: 'ARTIST', users: [{ displayName: 'Ana' }], created: now() }];
+  const e = createEngine({ store, fetch: d.fetch([]), vgen: { notifications: async () => list } });
+  await e.checkSource(s); await e.queue.drainAll(); assert.equal(d.got.length, 1); assert.match(d.got[0].body.embeds[0].title, /Ana/);
+  assert.ok(fs.existsSync(path.join(dir, 'config.json'))); d.close();
+});
+test('VGen chat: mensagem minha não avisa, repetida não avisa', () => {
+  const st = {}; const r = nets.vgen.readChatFrame;
+  r({ type: 'health.check', me: { id: 'eu', total_unread_count: 0 } }, st);
+  assert.equal(r({ type: 'message.new', message: { id: '1', user: { id: 'eu' } } }, st), null);
+  const m = { type: 'message.new', message: { id: '2', text: 'oi', user: { id: 'z', name: 'Zé' } } };
+  assert.equal(r(m, st).title, 'Zé mandou uma mensagem'); assert.equal(r(m, st), null);
+});
+test('RSS: RSS 2, Atom, CDATA e entidades', () => {
+  const f = nets.rss.parseFeed('<rss><channel><title>B</title><link>https://b.com</link><item><title><![CDATA[Oi & tchau]]></title><guid isPermaLink="false">g</guid><link>/p</link><description>&lt;p&gt;Um &amp;amp; dois&lt;/p&gt;&lt;img src="/i.png"&gt;</description></item></channel></rss>', 'https://b.com/feed');
+  assert.deepEqual([f.items[0].title, f.items[0].id, f.items[0].url, f.items[0].text, f.items[0].image], ['Oi & tchau', 'g', 'https://b.com/p', 'Um & dois', 'https://b.com/i.png']);
+  assert.equal(nets.rss.parseFeed('<feed><title type="text">A</title><entry><id>1</id><title type="html">x</title><link rel="self" href="/s"/><link rel="alternate" href="/a"/></entry></feed>', 'https://a.com').items[0].url, 'https://a.com/a');
+  assert.equal(nets.rss.parseFeed('<html><body>x</body></html>', 'https://a.com'), null);
+});
+
+test('conta desconectada: um aviso por queda, no canal e com a marcação escolhidos', async () => {
+  const d = await discord(); let ok = true;
+  const t = setup(d, [], { network: 'x', target: { id: 'me', name: 'zé' }, events: { other: ev('a') } });
+  const s2 = { id: 's2', enabled: true, network: 'x', target: { id: 'me2', name: 'bia' }, events: { other: ev('a') } };
+  t.store.config.sources.push(s2);
+  t.engine.ctx.sites.x = { read: async () => { if (!ok) throw Object.assign(new Error('O X pediu para entrar de novo.'), { kind: 'auth' }); return { items: [] }; } };
+  const round = async () => { await t.run(); await t.engine.checkSource(s2); await t.engine.queue.drainAll(); };
+  await round(); assert.equal(d.got.length, 0);
+  ok = false; await round(); await round();
+  assert.equal(d.got.length, 1, 'duas fontes, uma mensagem'); assert.ok(d.got[0].url.endsWith('/1/aaa'), 'sem escolha, vai no canal dos avisos'); assert.equal(d.got[0].body.content, undefined);
+  assert.match(d.got[0].body.embeds[0].title, /X \(Twitter\): conta desconectada/);
+  Object.assign(t.store.config.loginAlert, { channelId: 'b', mention: 'everyone' });
+  ok = true; await round(); ok = false; await round();
+  assert.equal(d.got.length, 2, 'voltou e caiu de novo: avisa de novo'); assert.ok(d.got[1].url.endsWith('/2/bbb')); assert.equal(d.got[1].body.content, '@everyone');
+  ok = true; await round(); t.store.config.loginAlert.on = false; ok = false; await round(); assert.equal(d.got.length, 2, 'desligado não manda');
+  t.store.config.loginAlert.on = true; t.store.config.paused = true; await round(); assert.equal(d.got.length, 2, 'pausado não manda');
+  t.store.config.paused = false; await round(); assert.equal(d.got.length, 3, 'religado, avisa da conta que segue fora');
+  ok = true; await round(); ok = false; t.engine.loginQuiet('x'); await round(); assert.equal(d.got.length, 3, 'quem desconectou fui eu: silêncio');
+  d.close();
+});
+test('conta desconectada: duas fontes que percebem a queda não avisam em dobro', async () => {
+  const d = await discord();
+  const t = setup(d, [], { network: 'x', target: { id: 'me', name: 'zé' }, events: { other: ev('a') } });
+  t.engine.ctx.sites.x = { read: async () => { throw Object.assign(new Error('fora'), { kind: 'auth' }); } };
+  t.engine.loginLost('x', 'tempo-real', 'caiu'); await t.run(); assert.equal(d.got.length, 1);
+  t.engine.loginOk('x', 'tempo-real'); await t.run(); assert.equal(d.got.length, 1, 'ainda está fora pela leitura');
+  d.close();
+});

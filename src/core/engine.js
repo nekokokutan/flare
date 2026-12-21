@@ -1,0 +1,156 @@
+// Confere cada fonte, descobre o que é novo e manda pro canal certo.
+const { createQueue, buildPayload } = require('./discord');
+const { newId } = require('./store');
+const networks = require('../sources');
+
+const SEEN_MAX = 600;
+const BURST_MAX = 10; // depois de muito tempo desligado, não inunda o canal
+const DAY = 86400000;
+
+function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => {}, vgen = null, sites = {} }) {
+  const { config, state } = store;
+  const status = {}; // por fonte: { ok, error, kind, at, fails }
+  const queue = createQueue({ store, fetch: fetchFn, onChange, log });
+  const ctx = { fetch: fetchFn, secrets: store.secrets, saveSecrets: store.saveSecrets, vgen, sites, log };
+  let running = null;
+  let lastVgen = 0;
+  let timer = null;
+
+  const enabledEvents = (s) => Object.keys(s.events).filter((k) => s.events[k].on && s.events[k].channelId);
+  const srcState = (id) => (state.sources[id] ??= { ready: {}, seen: [], data: {} });
+
+  function emit(source, item, { test = false } = {}) {
+    const net = networks[source.network];
+    const def = net.events.find((e) => e.key === item.event);
+    const ev = source.events[item.event];
+    if (!def || !ev || !ev.channelId || (!test && (!ev.on || !source.enabled || config.paused))) return null;
+    const full = { label: def.label, author: source.target.name, avatar: source.target.avatar, authorUrl: source.target.url, ...item };
+    return queue.push({
+      id: newId(), at: Date.now(), channelId: ev.channelId, network: source.network, title: full.title, label: def.label, url: full.url, test,
+      payload: buildPayload(net, full, test ? '' : ev.mention),
+    });
+  }
+
+  // Conta que parou de funcionar: um aviso por rede, até ela voltar.
+  // `key` é quem percebeu a queda (o id da fonte, ou "tempo-real" na Twitch).
+  const firstChannel = (network) => config.sources.filter((s) => s.enabled && s.network === network).flatMap((s) => enabledEvents(s).map((k) => s.events[k].channelId))[0];
+  const alertChannel = (network) => (store.channel(config.loginAlert.channelId) ? config.loginAlert.channelId : firstChannel(network));
+  function loginAlert(network, reason, { test = false } = {}) {
+    const net = networks[network], channelId = alertChannel(network);
+    if (!channelId) return null;
+    const title = test ? 'Teste do aviso de login' : `${net.name}: conta desconectada`;
+    const text = test ? 'É aqui que o Vigia vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Avisante.`;
+    return queue.push({ id: newId(), at: Date.now(), channelId, network: test ? null : network, title, label: 'Login', test,
+      payload: buildPayload(test ? { name: 'Vigia', color: 0x0a84ff } : net, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
+  }
+  function loginLost(network, key, reason) {
+    const id = `${network}:${key}`, known = Object.keys(state.login);
+    if (known.includes(id) || config.paused || !config.loginAlert.on) return;
+    // Outra fonte da mesma rede já avisou: só anota.
+    if (!known.some((k) => k.startsWith(network + ':')) && !loginAlert(network, reason)) return;
+    state.login[id] = Date.now();
+    store.saveState();
+  }
+  function loginOk(network, key) {
+    if (!state.login[`${network}:${key}`]) return;
+    delete state.login[`${network}:${key}`];
+    store.saveState();
+  }
+  // A própria pessoa desconectou: não é queda, então não avisa.
+  function loginQuiet(network) {
+    for (const s of config.sources) if (s.network === network) state.login[`${network}:${s.id}`] = Date.now();
+    store.saveState();
+  }
+
+  // Uma leitura por fonte de cada vez, senão o mesmo aviso sairia duas vezes.
+  const locks = new Map();
+  function checkSource(source) {
+    const next = (locks.get(source.id) || Promise.resolve()).then(() => readSource(source));
+    locks.set(source.id, next);
+    return next;
+  }
+  async function readSource(source) {
+    if (!config.sources.includes(source)) return;
+    const net = networks[source.network];
+    const st = srcState(source.id);
+    const on = enabledEvents(source);
+    for (const k of Object.keys(st.ready)) if (!on.includes(k)) delete st.ready[k];
+    if (!on.length) return loginOk(source.network, source.id);
+    const seen = new Set(st.seen);
+    // Trabalha numa cópia: se a leitura falhar no meio, nada fica marcado como já visto.
+    const data = structuredClone(st.data);
+    const failed = new Map(); // evento -> erro, quando só uma parte falha
+    try {
+      const items = await net.poll(source, { ...ctx, fail: (keys, e) => { if (!e.kind) throw e; keys.forEach((k) => failed.set(k, e)); }, events: on, data, isReady: (k) => !!st.ready[k], seen: (k) => seen.has(k) });
+      const fresh = [];
+      st.data = data;
+      for (const it of items) {
+        const key = it.key || `${it.event}:${it.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        st.seen.push(key);
+        if (it.quiet) continue; // o site mudou o visual: só marca, não avisa
+        if (!on.includes(it.event) || !st.ready[it.event]) continue; // primeira leitura: só marca o que já existia
+        // Item antigo que reapareceu (ex.: apagaram um vídeo e outro velho voltou à lista)
+        if (it.when && !it.live && +new Date(it.when) < st.ready[it.event] - DAY) continue;
+        fresh.push(it);
+      }
+      for (const k of on) if (!failed.has(k)) st.ready[k] ??= Date.now();
+      st.seen = st.seen.slice(-SEEN_MAX);
+      store.saveState();
+      fresh.sort((a, b) => +new Date(a.when || 0) - +new Date(b.when || 0));
+      for (const it of fresh.slice(-BURST_MAX)) emit(source, it);
+      const part = [...failed.entries()].find(([k]) => on.includes(k));
+      if (part) throw part[1];
+      loginOk(source.network, source.id);
+      status[source.id] = { ok: true, at: Date.now(), fails: 0 };
+    } catch (e) {
+      const prev = status[source.id] || {};
+      const fails = (prev.fails || 0) + 1;
+      const kind = e.kind || 'bug';
+      if (kind === 'bug') log('Erro inesperado em', source.network, e.stack || String(e));
+      // Queda passageira não vira alarme: só aparece depois de 3 falhas seguidas.
+      const soft = (kind === 'network' || kind === 'api' || kind === 'limit') && fails < 3;
+      status[source.id] = { ok: soft ? prev.ok ?? null : false, error: soft ? undefined : e.kind ? e.message : 'Algo deu errado ao conferir.', kind, at: prev.at, fails };
+      if (kind === 'auth') loginLost(source.network, source.id, e.message);
+      if (!soft && fails <= 3) log('Falha em', source.network, source.target.name, '-', e.message);
+    }
+    onChange();
+  }
+
+  async function tick({ force = false } = {}) {
+    if (running) return running;
+    if (config.paused && !force) return;
+    running = (async () => {
+      const vgenDue = force || Date.now() - lastVgen >= config.vgenMinutes * 60000 - 5000;
+      const list = config.sources.filter((s) => s.enabled && (s.network !== 'vgen' || vgenDue));
+      if (list.some((s) => s.network === 'vgen')) lastVgen = Date.now();
+      // Três por vez: rápido sem martelar nenhum site.
+      const pending = [...list];
+      await Promise.all([0, 1, 2].map(async () => { while (pending.length) await checkSource(pending.shift()); }));
+      engine.lastCheck = Date.now();
+    })().finally(() => { running = null; onChange(); });
+    onChange();
+    return running;
+  }
+  function schedule() {
+    clearInterval(timer);
+    const min = Math.min(config.intervalMinutes, config.vgenMinutes);
+    timer = setInterval(() => { queue.drainAll(); tick(); }, min * 60000);
+  }
+  function setPaused(v) {
+    config.paused = v;
+    // Ao voltar, recomeça do agora em vez de despejar o que aconteceu durante a pausa.
+    if (!v) for (const s of Object.values(state.sources)) { s.ready = {}; }
+    store.saveConfig(); store.saveState(); onChange();
+    if (!v) tick({ force: true });
+  }
+  function sendTest(source, eventKey) {
+    const net = networks[source.network];
+    const def = net.events.find((e) => e.key === eventKey);
+    return emit(source, { event: eventKey, id: 'teste', title: def.sample, text: 'Este é um aviso de teste.', url: source.target.url, when: Date.now() }, { test: true });
+  }
+  const engine = { ctx, status, queue, emit, tick, schedule, setPaused, sendTest, loginAlert, loginLost, loginOk, loginQuiet, checkSource, srcState, lastCheck: 0, get checking() { return !!running; }, stop: () => clearInterval(timer) };
+  return engine;
+}
+module.exports = { createEngine };

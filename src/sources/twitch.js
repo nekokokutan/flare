@@ -1,0 +1,76 @@
+// Twitch sem Client ID.
+// Live de qualquer canal: a página pública do canal diz, nos dados para buscadores (schema.org), se está ao vivo.
+// Seguidor, inscrição, bits e raid do seu canal: o feed de atividades do painel, aberto com o seu login.
+const { SourceError, request, decode } = require('../core/http');
+const { pickNew, classify } = require('./scan');
+
+const RULES = [
+  ['raid', /(raid|reide|invadiu|incursão)/i],
+  ['bits', /(bits|cheer|torcid)/i],
+  ['sub', /(inscre|inscri|assin|\bsub|presente|gift)/i],
+  ['follow', /(seguiu|seguindo|follow)/i],
+];
+const meta = (html, k) => decode((html.match(new RegExp(`property="og:${k}" content="([^"]*)"`)) || [])[1] || '');
+function parseLive(html) {
+  for (const m of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) {
+    let d; try { d = JSON.parse(m[1]); } catch { continue; }
+    const all = [].concat(d['@graph'] || d);
+    const v = all.find((x) => x && x.publication && x.publication.isLiveBroadcast);
+    if (v) return { start: v.publication.startDate, title: v.description || v.name, image: [].concat(v.thumbnailUrl || []).pop() };
+  }
+  return null;
+}
+const loginOf = (input) => (input.match(/twitch\.tv\/(\w+)/i) || input.trim().match(/^@?(\w{2,25})$/) || [])[1];
+
+module.exports = {
+  id: 'twitch', name: 'Twitch', color: 0x9146ff, icon: 'twitch', parseLive, RULES,
+  placeholder: 'nome do canal ou link', optionalAccount: 'twitch',
+  site: {
+    domain: 'twitch.tv', cookie: 'auth-token', userCookie: 'login', login: 'https://www.twitch.tv/login', staleMinutes: 45,
+    home: (s) => (s.user ? `https://dashboard.twitch.tv/popout/u/${s.user}/stream-manager/activity-feed` : null),
+  },
+  events: [
+    { key: 'live', label: 'Entrou ao vivo', sample: 'Exemplo de live', def: true },
+    { key: 'follow', label: 'Novo seguidor', sample: 'Exemplo de seguidor', own: true, needs: 'twitch' },
+    { key: 'sub', label: 'Inscrição', sample: 'Exemplo de inscrição', own: true, needs: 'twitch' },
+    { key: 'bits', label: 'Bits', sample: 'Exemplo de bits', own: true, needs: 'twitch' },
+    { key: 'raid', label: 'Raid', sample: 'Exemplo de raid', own: true, needs: 'twitch' },
+  ],
+  async resolve(input, ctx) {
+    const login = loginOf(input);
+    if (!login) throw new SourceError('input', 'Digite o nome do canal ou cole o link.');
+    // Canal que não existe também volta 200, só que sem og:title. Às vezes a Twitch manda uma página incompleta: tenta 3 vezes.
+    let r, name = '';
+    for (let i = 0; i < 3 && !name; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, 1200));
+      r = await request(ctx, `https://www.twitch.tv/${login.toLowerCase()}`, { headers: { 'Accept-Language': 'pt-BR' } });
+      if (!r.ok) throw new SourceError('api', `A Twitch respondeu com erro ${r.status}.`);
+      name = meta(r.text, 'title').replace(/\s+-\s+[^-]*Twitch$/i, '').trim();
+    }
+    if (!name) throw new SourceError('input', 'Não achei esse canal na Twitch.');
+    const handle = login.toLowerCase();
+    return { id: handle, handle, name, avatar: meta(r.text, 'image') || undefined, url: `https://www.twitch.tv/${handle}` };
+  },
+  async poll(source, ctx) {
+    const out = [];
+    const handle = source.target.handle || source.target.id;
+    if (ctx.events.includes('live')) {
+      const r = await request(ctx, `https://www.twitch.tv/${handle}`, { headers: { 'Accept-Language': 'pt-BR' } });
+      if (!r.ok) throw new SourceError('api', `A Twitch respondeu com erro ${r.status}.`);
+      const live = parseLive(r.text);
+      if (live) out.push({ event: 'live', live: true, id: live.start, title: live.title || `${source.target.name} está ao vivo`, text: 'Está ao vivo agora.', url: source.target.url, image: live.image && `${live.image}?t=${Date.parse(live.start)}`, when: live.start });
+    }
+    const own = ['follow', 'sub', 'bits', 'raid'].filter((k) => ctx.events.includes(k));
+    if (own.length) try {
+      const site = ctx.sites?.twitch;
+      if (!site || !(await site.status())) throw new SourceError('auth', 'Entre na Twitch em Contas para ver seguidores, inscrições, bits e raids.');
+      if (site.user && site.user !== handle) throw new SourceError('input', `Você entrou na Twitch como ${site.user}; estes avisos só valem para o seu canal.`);
+      const r = await site.read();
+      for (const n of pickNew(r.items, (k) => ctx.seen('tw:' + k))) {
+        const event = classify(`${n.title} ${n.text}`, RULES);
+        out.push({ event, id: n.key, key: 'tw:' + n.key, title: n.title, text: n.text, avatar: n.avatar, url: n.url || source.target.url, quiet: n.quiet });
+      }
+    } catch (e) { ctx.fail(own, e); }
+    return out;
+  },
+};

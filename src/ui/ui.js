@@ -1,0 +1,527 @@
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+let S = null; // retrato do app enviado pelo processo principal
+let page = 'avisos';
+let sheet = null; // folha aberta: { kind, net, ... }
+
+// Mola de verdade: calcula a curva (rigidez e amortecimento) e entrega pro CSS.
+(() => {
+  const k = 420, c = 34, w0 = Math.sqrt(k), z = c / (2 * w0), wd = w0 * Math.sqrt(1 - z * z), T = 0.36, pts = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = (i / 40) * T;
+    pts.push((1 - Math.exp(-z * w0 * t) * (Math.cos(wd * t) + ((z * w0) / wd) * Math.sin(wd * t))).toFixed(4));
+  }
+  pts[40] = 1;
+  document.documentElement.style.setProperty('--spring', `linear(${pts.join()})`);
+  document.documentElement.style.setProperty('--t', T + 's');
+})();
+
+async function call(name, args) {
+  const r = await window.app.call(name, args);
+  if (!r.ok) throw Object.assign(new Error(r.error), { kind: r.kind });
+  return r.data;
+}
+let toastGone, toastTimer;
+function toast(t) {
+  const e = $('#toast');
+  // Camada de cima (popover): fica por cima de qualquer folha aberta, sem morar dentro dela.
+  if (e.matches(':popover-open')) e.hidePopover();
+  e.showPopover();
+  e.textContent = t;
+  e.getBoundingClientRect();
+  e.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => e.classList.remove('on'), 2800);
+  clearTimeout(toastGone); toastGone = setTimeout(() => e.hidePopover(), 3400);
+}
+
+// ---------------------------------------------------------------- desenho
+const I = (d) => `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const G = (d) => `<svg class="g" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  avisos: I('<path d="M9 2.2c-2.600 0-4.400 2-4.400 4.500 0 3.600-1.600 4.800-1.600 6h12c0-1.200-1.600-2.400-1.600-6C13.400 4.200 11.600 2.200 9 2.200zM7.300 15.200c.4.500 1 .8 1.700.8s1.300-.3 1.700-.8"/>'),
+  canais: I('<path d="M7 2.800 5.600 15.200M12.400 2.800 11 15.200M3 6.500h12.500M2.500 11.500H15"/>'),
+  atividade: I('<circle cx="9" cy="9" r="6.600"/><path d="M9 5.200V9l2.600 1.600"/>'),
+  contas: I('<circle cx="9" cy="6.200" r="3"/><path d="M3.200 15.200c.5-2.900 2.900-4.500 5.800-4.500s5.300 1.600 5.800 4.500"/>'),
+  ajustes: I('<path d="M2.500 5.500h6M12.500 5.500h3M2.500 12.500h3M9.500 12.500h6"/><circle cx="10.500" cy="5.500" r="2"/><circle cx="7.500" cy="12.500" r="2"/>'),
+  fechar: I('<path d="m5 5 8 8M13 5l-8 8"/>'),
+  voltar: I('<path d="M11 3.500 5.500 9l5.500 5.500"/>'),
+  seta: I('<path d="m7 4 5 5-5 5"/>'),
+  mais: I('<path d="M9 3.500v11M3.500 9h11"/>'),
+  erro: G('<path d="M8 2.300 14.300 13.200H1.700zM8 6.400v3.200"/><circle cx="8" cy="11.300" r=".5" fill="currentColor"/>'),
+  certo: G('<circle cx="8" cy="8" r="6"/><path d="m5.400 8.200 1.800 1.800 3.400-3.800"/>'),
+  espera: G('<circle cx="8" cy="8" r="6"/><path d="M8 4.700V8l2.100 1.300"/>'),
+};
+const COLORS = { youtube: '#f00', twitch: '#9146ff', instagram: 'linear-gradient(45deg,#f9a825,#e1306c 50%,#833ab4)', x: '#000', kick: '#0b0e0f', bluesky: '#1185fe', rss: '#e86f00', discord: '#5865f2', vgen: '#b8ff26' };
+const FG = { kick: '#53fc19', vgen: '#ffc300' };
+// Logos que são imagem (o oficial não é um desenho simples de traço).
+const PICS = { vgen: 'vgen.png' };
+const logo = (id, cls = '') => PICS[id] ? `<span class="logo pic ${cls}" aria-hidden="true"><img src="${PICS[id]}" alt=""></span>` : `<span class="logo ${cls}" style="background:${COLORS[id] || 'var(--accent)'};color:${FG[id] || '#fff'}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${LOGOS[id] || ''}"/></svg></span>`;
+const broken = new Set(); // imagens que não carregaram: mostra só o logo da rede
+const who = (n, t) => (/^https:/.test(t.avatar || '') && !broken.has(t.avatar)
+  ? `<span class="who" data-key="foto"><img src="${esc(t.avatar)}" alt="" referrerpolicy="no-referrer">${logo(n)}</span>`
+  : `<span class="who plain" data-key="logo">${logo(n)}</span>`);
+const sw = (on, act, data, label, dis, main) => `<button type="button" class="switch${main ? ' main' : ''}" role="switch" aria-checked="${!!on}" data-act="${act}" ${data} aria-label="${esc(label)}" ${dis ? 'disabled' : ''}></button>`;
+const errLine = (t) => (t ? `<span class="err" role="alert">${ICONS.erro}<span>${esc(t)}</span></span>` : '<span class="err" role="alert"></span>');
+const MENTIONS = [['', 'Ninguém'], ['here', '@here'], ['everyone', '@everyone'], ['role', 'Um cargo…'], ['user', 'Uma pessoa…']];
+// Marcação guardada: '', 'here', 'everyone', '<id>' (cargo) ou 'u:<id>' (pessoa). "pick" = escolheu cargo/pessoa e ainda não pôs o ID.
+const mKind = (m, pick) => pick || (/^u:/.test(m) ? 'user' : /^\d+$/.test(m) ? 'role' : m);
+const mWant = (kind, id) => (kind === 'user' ? 'u:' : '') + id;
+const ID_OK = /^\d{15,22}$/;
+const idField = (kind, value, attrs) => `<label class="line" data-key="id-${kind}"><span class="grow">${kind === 'user' ? 'ID da pessoa' : 'ID do cargo'}</span><input class="inline" ${attrs} inputmode="numeric" placeholder="123456789012345678" value="${esc(value.replace(/\D/g, ''))}"></label>`;
+const short = (n) => n.name.split(' ')[0];
+const no = (n) => (n.id === 'twitch' ? 'na ' : 'no ') + short(n), doo = (n) => (n.id === 'twitch' ? 'da ' : 'do ') + short(n); // "na Twitch", "no X"
+const net = (id) => S.networks.find((n) => n.id === id);
+const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+const chOpts = (cur) => opts([...(cur ? [] : [['', 'Escolher canal…']]), ...S.channels.map((c) => [c.id, c.name]), ['+', 'Novo canal…']], cur);
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+function ago(t) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return 'agora';
+  if (m < 60) return `há ${m} min`;
+  const d = new Date(t), hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? `hoje às ${hm}` : `${d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })} às ${hm}`;
+}
+
+// Atualiza só o que mudou, para não cortar animações nem perder o foco.
+function morph(a, b) {
+  const x = [...a.childNodes], y = [...b.childNodes];
+  y.forEach((n, i) => {
+    const o = x[i];
+    if (!o) return a.appendChild(n);
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.dataset && o.dataset.key !== n.dataset.key)) return o.replaceWith(n);
+    if (o.nodeType === 3) { if (o.data !== n.data) o.data = n.data; return; }
+    for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
+    for (const { name, value } of [...n.attributes]) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+    morph(o, n);
+    if (o.nodeName === 'SELECT') o.value = n.value;
+  });
+  x.slice(y.length).forEach((n) => n.remove());
+}
+function paint(el, html) {
+  if (el._html === html) return;
+  el._html = html;
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  morph(el, t.content);
+}
+
+// ---------------------------------------------------------------- páginas
+const badSources = () => S.sources.filter((s) => s.enabled && s.status && s.status.ok === false);
+// Conta que existia e parou: precisa entrar de novo.
+const lost = (st, id) => st.sources.some((s) => s.network === id && s.enabled && s.status?.ok === false && s.status.kind === 'auth');
+const linked = (st, id) => !!st.accounts[id] && !lost(st, id);
+const badChannels = () => S.channels.filter((c) => c.error);
+const PAGES = { avisos: 'Avisos', canais: 'Canais', atividade: 'Atividade', contas: 'Contas', ajustes: 'Ajustes' };
+// Só o Kick pede chave: o link leva direto à página onde ela é criada.
+const KICK_KEYS = 'https://kick.com/settings/developer';
+const WEBHOOK_HELP = 'https://support.discord.com/hc/pt-br/articles/228383668';
+
+// Nome e foto com que os avisos aparecem no Discord. channelId vazio = geral.
+const lookCard = (look, channelId, fallback = 'Nome da rede', inherit = '') => `<div class="card" data-key="look-${channelId}"><label class="row"><span class="grow t">Nome</span><input class="inline wide" data-chg="lookName" data-ch="${channelId}" maxlength="80" placeholder="${esc(fallback)}" value="${esc(look.name)}" autocomplete="off" spellcheck="false"></label><div class="row"><div class="grow t">Foto</div>${look.photo || inherit ? `<img class="face ${look.photo ? '' : 'inherit'}" src="${look.photo || inherit}" alt="Foto atual">` : ''}${look.photo ? `<button type="button" class="btn" data-act="photoClear" data-ch="${channelId}">Remover</button>` : ''}<button type="button" class="btn" data-act="photo" data-ch="${channelId}">Escolher…</button></div><div class="row dcrow">${dcPreview(look.name || (channelId && S.look.name) || 'YouTube', look.photo || inherit)}</div></div>`;
+// Prévia de como o aviso aparece no Discord (cores do próprio Discord, tema escuro).
+const DC_AVATAR = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#5865f2"/><path fill="#fff" d="M27.6 13.6a17 17 0 0 0-4.2-1.3l-.5 1a16 16 0 0 0-4.8 0l-.5-1a17 17 0 0 0-4.2 1.3c-2.7 4-3.4 7.8-3 11.6a17 17 0 0 0 5.1 2.6l1.1-1.8a11 11 0 0 1-1.7-.8l.4-.3a12 12 0 0 0 10.4 0l.4.3-1.7.8 1.1 1.8a17 17 0 0 0 5.1-2.6c.5-4.4-.8-8.2-3-11.6ZM16.7 22.9c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>');
+const hhmm = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const dcPreview = (name, photo, avatar = '') => `<div class="dc" aria-label="Prévia no Discord">${avatar || `<img class="dc-av" src="${photo || DC_AVATAR}" alt="">`}<div class="dc-body"><div class="dc-head"><b class="dc-name">${esc(name)}</b><span class="dc-app">APP</span><span class="dc-time">Hoje às ${hhmm()}</span></div><div class="dc-embed"><div class="dc-title">Novo vídeo no canal</div><div class="dc-text">Assista agora.</div><div class="dc-foot">YouTube · Novo vídeo</div></div><span class="dc-btn">Ver mais <svg viewBox="0 0 12 12"><path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span></div></div>`;
+const empty = (icon, title, btn = '') => `<div class="empty"><div class="sym">${icon}</div><b>${title}</b>${btn}</div>`;
+let loginPick = ''; // escolheu "Um cargo…" ou "Uma pessoa…", mas ainda não escreveu o ID
+const view = {
+  avisos() {
+    if (!S.sources.length) return empty(ICONS.avisos, 'Nenhum aviso ainda', '<button class="btn main" data-act="add">Adicionar aviso…</button>');
+    const paused = S.paused ? '<div class="card" data-key="pausa"><div class="row"><div class="grow t">Pausado</div><button class="btn" data-act="resume">Retomar</button></div></div>' : '';
+    return paused + S.sources.map((s) => {
+      const n = net(s.network), on = n.events.filter((e) => s.events[e.key]?.on);
+      const rows = on.map((e) => `<div class="row in" data-key="${e.key}"><div class="grow fade">${esc(e.label)}</div><select class="fade" data-chg="route" data-id="${s.id}" data-ev="${e.key}" aria-label="Canal de ${esc(e.label)}">${chOpts(s.events[e.key].channelId)}</select></div>`).join('')
+        || `<div class="row in"><div class="grow s">Nenhum tipo de aviso ligado.</div></div>`;
+      const foot = s.enabled && s.status?.ok === false
+        ? `<div class="row in foot" data-key="erro">${errLine(s.status.error)}${s.status.kind === 'auth' ? `<button class="btn" data-act="account" data-id="${n.id}">Reconectar…</button>` : ''}</div>` : '';
+      return `<section class="card ${s.enabled ? '' : 'off'}" data-key="${s.id}"><div class="row top"><span class="fade">${who(s.network, s.target)}</span><div class="grow fade"><div class="t one">${esc(s.target.name)}</div>${s.target.name !== n.name ? `<div class="s one">${esc(n.name)}</div>` : ''}</div><button class="btn" data-act="edit" data-id="${s.id}" aria-label="Editar ${esc(s.target.name)}">Editar…</button>${sw(s.enabled, 'toggle', `data-id="${s.id}"`, `Avisos de ${s.target.name}`, false, true)}</div>${foot}${rows}</section>`;
+    }).join('');
+  },
+  canais() {
+    const uses = (id) => S.sources.reduce((a, s) => a + Object.values(s.events).filter((e) => e.on && e.channelId === id).length, 0);
+    if (!S.channels.length) return empty(ICONS.canais, 'Nenhum canal ainda', '<button class="btn main" data-act="channel">Adicionar canal…</button>');
+    return `<div class="card">${S.channels.map((c) => `<div class="row" data-key="${c.id}">${logo('discord')}<div class="grow"><div class="t one">${esc(c.name)}</div>${c.error ? errLine(c.error) : `<div class="s">${uses(c.id) ? plural(uses(c.id), 'tipo de aviso', 'tipos de aviso') : 'Sem avisos'}</div>`}</div><button class="btn" data-act="testChannel" data-id="${c.id}">Testar</button><button class="btn" data-act="channel" data-id="${c.id}" aria-label="Editar ${esc(c.name)}">Editar…</button></div>`).join('')}</div>`;
+  },
+  atividade() {
+    if (!S.activity.length) return empty(ICONS.atividade, 'Nada enviado ainda');
+    const word = { entregue: `${ICONS.certo}Entregue`, fila: `${ICONS.espera}Na fila`, falhou: `${ICONS.erro}Não chegou` };
+    return `<div class="card">${S.activity.map((a) => {
+      const inner = `${logo(a.network || 'discord')}<div class="grow"><div class="t one">${esc(a.title)}</div><div class="s one">${a.test ? 'Teste' : esc(a.label)} para ${esc(a.channelName)}, ${ago(a.at)}</div>${a.error && a.status !== 'entregue' ? `<div class="s">${esc(a.error)}</div>` : ''}</div><span class="state ${a.status}">${word[a.status]}</span>`;
+      return a.url ? `<button class="row" data-key="${a.id}" data-act="open" data-url="${esc(a.url)}">${inner}</button>` : `<div class="row" data-key="${a.id}">${inner}</div>`;
+    }).join('')}</div>`;
+  },
+  contas() {
+    const needs = S.networks.filter((n) => n.requiresAccount || n.optionalAccount);
+    const l = S.settings.loginAlert, kind = mKind(l.mention, loginPick), needId = kind === 'role' || kind === 'user';
+    return `<div class="card">${needs.map((n) => {
+      const a = S.accounts[n.id], bad = lost(S, n.id);
+      return `<button class="row" data-act="account" data-id="${n.id}" data-key="${n.id}">${logo(n.id)}<div class="grow"><div class="t">${esc(n.name)}</div>${a && a.label !== 'Minha conta' ? `<div class="s">${esc(a.label)}</div>` : ''}</div><span class="state ${bad ? 'falhou' : ''}">${bad ? `${ICONS.erro}Reconectar` : a ? `${ICONS.certo}Conectado` : 'Conectar'}</span><span class="s">${ICONS.seta}</span></button>`;
+    }).join('')}</div>
+    <h2>Conta desconectada</h2><div class="card" data-key="login"><div class="row"><div class="grow t">Avisar no Discord</div>${sw(l.on, 'loginOn', '', 'Avisar no Discord quando uma conta desconectar')}</div>${l.on ? `<div class="row" data-key="canal"><div class="grow">Canal</div><select data-chg="loginChannel" aria-label="Canal do aviso de conta">${opts([['', 'O mesmo dos avisos'], ...S.channels.map((c) => [c.id, c.name]), ['+', 'Novo canal…']], l.channelId)}</select></div>
+    <div class="row" data-key="marcar"><div class="grow">Marcar</div><select data-chg="loginMention" aria-label="Quem marcar">${opts(MENTIONS, kind)}</select></div>${needId ? `<div class="row" data-key="id">${idField(kind, l.mention, `id="login-role" data-chg="loginRole" data-kind="${kind}"`).replace(/^<label class="line"[^>]*>|<\/label>$/g, '')}</div>` : ''}${S.channels.length ? '<div class="row" data-key="teste"><div class="grow">Teste</div><button class="btn" data-act="loginTest">Enviar teste</button></div>' : ''}` : ''}</div>`;
+  },
+  ajustes() {
+    const s = S.settings, mins = s.intervals.map((m) => [m, `${m} min`]), look = S.look;
+    return `<div class="card"><div class="row"><div class="grow t">Pausar avisos</div>${sw(S.paused, 'pause', '', 'Pausar avisos')}</div>
+    <div class="row"><div class="grow t">Iniciar com o Windows</div>${sw(s.autoStart, 'autostart', '', 'Iniciar com o Windows', !s.canAutoStart)}</div></div>
+    <h2>No Discord</h2>${lookCard(look, '')}
+    <h2>Conferir a cada</h2><div class="card"><div class="row"><div class="grow t">Redes e sites</div><select data-chg="interval" aria-label="Frequência das redes">${opts(mins, s.intervalMinutes)}</select></div>
+    <div class="row"><div class="grow t">VGen</div><select data-chg="vgenInterval" aria-label="Frequência do VGen">${opts(mins, s.vgenMinutes)}</select></div></div>
+    <h2>Sobre</h2><div class="card"><div class="row"><div class="grow t">Versão</div><span class="s">${esc(S.version)}</span></div><div class="row"><div class="grow t">Pasta de dados</div><button class="btn" data-act="data">Abrir…</button></div></div>`;
+  },
+};
+function render() {
+  if (!S) return;
+  const bad = badSources().length, badC = badChannels().length;
+  paint($('#nav'), Object.entries(PAGES).map(([k, t], i) => {
+    const c = k === 'avisos' ? bad : k === 'canais' ? badC : 0;
+    return `<button data-act="go" data-page="${k}" ${k === page ? 'aria-current="page"' : ''} title="${t} (Ctrl+${i + 1})" aria-label="${t}${c ? `, ${plural(c, 'problema', 'problemas')}` : ''}">${ICONS[k]}<span>${t}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`;
+  }).join(''));
+  const status = !S.sources.length ? '' : S.paused ? 'Pausado' : bad ? plural(bad, 'aviso precisa de atenção', 'avisos precisam de atenção') : S.checking ? 'Conferindo…' : S.lastCheck ? `Conferido ${ago(S.lastCheck)}` : 'Iniciando…';
+  const add = page === 'avisos' && S.sources.length ? ['add', 'Adicionar aviso'] : page === 'canais' && S.channels.length ? ['channel', 'Adicionar canal'] : null;
+  paint($('#bar'), `<div class="grow"><h1>${PAGES[page]}</h1>${page === 'avisos' && status ? `<p>${status}</p>` : ''}</div>${add ? `<button class="tool" data-act="${add[0]}" title="${add[1]} (Ctrl+N)" aria-label="${add[1]}">${ICONS.mais}</button>` : ''}`);
+  paint($('#page'), view[page]());
+}
+setInterval(render, 30000);
+
+// ---------------------------------------------------------------- folhas
+const head = (title, canBack) => `<div class="sh">${canBack ? `<button type="button" class="tool" data-act="back" aria-label="Voltar" title="Voltar">${ICONS.voltar}</button>` : ''}<h3 id="sheet-title">${esc(title)}</h3></div>`;
+// Rodapé: ação que remove à esquerda; Cancelar e a ação principal à direita. Com o botão Voltar no topo, não há Cancelar.
+const foot = (main, { left = '', err = '', cancel = true } = {}) => `<div class="sf">${left}${errLine(err)}${cancel ? '<button type="button" class="btn" data-act="close">Cancelar</button>' : ''}${main}</div>`;
+const mainBtn = (text, busy, attr = '') => `<button class="btn main" ${attr} ${sheet.busy ? 'disabled' : ''}>${sheet.busy ? busy || text : text}</button>`;
+const stepKey = () => `${sheet.kind}-${sheet.net || ''}-${sheet.id || ''}`;
+const hasAccount = (id) => !id || !!S.accounts[id];
+const needsId = (v) => ['role', 'user'].includes(mKind(v.mention, v.pick));
+const visibleEvents = () => net(sheet.net).events.filter((e) => !e.own || sheet.target.own);
+
+const sheets = {
+  add() {
+    const list = S.networks.filter((n) => !(n.ownOnly && S.sources.some((s) => s.network === n.id)));
+    return head('Novo aviso') + `<form class="step" data-key="${stepKey()}" data-form="link"><div class="sb"><input name="q" aria-label="Link" placeholder="Cole um link ou escolha abaixo" autocomplete="off" spellcheck="false" value="${esc(sheet.q)}"><div class="grid">${list.map((n) => `<button type="button" data-act="pick" data-id="${n.id}" data-key="${n.id}">${logo(n.id, 'big')}<span><b>${esc(n.name)}</b></span></button>`).join('')}</div></div>${foot(mainBtn('Continuar', 'Buscando…'), { err: sheet.err })}</form>`;
+  },
+  find() {
+    const n = net(sheet.net), rss = n.id === 'rss';
+    return head(n.name, true) + `<form class="step" data-key="${stepKey()}" data-form="find"><div class="sb"><input name="q" aria-label="${rss ? 'Endereço do site' : 'Perfil'}" placeholder="${esc(n.placeholder)}" autocomplete="off" spellcheck="false" value="${esc(sheet.q)}"></div>${foot(mainBtn('Continuar', 'Buscando…'), { err: sheet.err, cancel: false })}</form>`;
+  },
+  events() {
+    const n = net(sheet.net), t = sheet.target, saved = S.sources.find((s) => s.id === sheet.id);
+    const rows = visibleEvents().map((e) => {
+      const v = sheet.events[e.key], locked = !hasAccount(e.needs), on = v.on && !locked, kind = mKind(v.mention, v.pick);
+      const canTest = saved && v.channelId && saved.events[e.key]?.channelId === v.channelId;
+      const more = on ? `<div class="sub"><label class="line"><span class="grow">Canal</span><select data-chg="evChannel" data-ev="${e.key}">${chOpts(v.channelId)}</select></label><label class="line"><span class="grow">Marcar</span><select data-chg="evMention" data-ev="${e.key}">${opts(MENTIONS, kind)}</select></label>${kind === 'role' || kind === 'user' ? idField(kind, v.mention, `data-inp="id" data-kind="${kind}" data-ev="${e.key}"`) : ''}${canTest ? `<div class="line" data-key="teste"><span class="grow">Teste</span><button class="btn" data-act="testEvent" data-ev="${e.key}">Enviar teste</button></div>` : ''}</div>` : '';
+      return `<div class="ev" data-key="${e.key}"><div class="row"><div class="grow t">${esc(e.label)}</div>${locked ? `<button class="btn" data-act="account" data-id="${e.needs}">Entrar ${esc(no(net(e.needs)))}…</button>` : sw(on, 'ev', `data-ev="${e.key}"`, e.label)}</div>${more}</div>`;
+    }).join('');
+    return head(sheet.id ? 'Editar aviso' : 'O que avisar', !sheet.id) + `<div class="sb step" data-key="${stepKey()}"><div class="card"><div class="row">${who(n.id, t)}<div class="grow"><div class="t one">${esc(t.name)}</div>${t.name !== n.name ? `<div class="s one">${esc(n.name)}${t.handle && t.handle.toLowerCase() !== t.name.toLowerCase() ? ', ' + esc(t.handle) : ''}</div>` : ''}</div></div></div><div class="card">${rows}</div></div>${foot(mainBtn(sheet.id ? 'Salvar' : 'Adicionar', '', 'data-act="saveSource"'), { err: sheet.err, cancel: !!sheet.id, left: sheet.id ? '<button class="btn red" data-act="removeSource">Remover…</button>' : '' })}`;
+  },
+  channel() {
+    const c = S.channels.find((x) => x.id === sheet.id);
+    return head(c ? 'Editar canal' : 'Novo canal', !!sheet.prev) + `<form class="step" data-key="${stepKey()}" data-form="channel"><div class="sb"><label class="f" style="margin-top:0"><span>${c ? 'Trocar o link do webhook' : 'Link do webhook'}${c ? '' : ` <button type="button" class="link" data-act="open" data-url="${WEBHOOK_HELP}">Onde achar?</button>`}</span><input name="url" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" spellcheck="false"></label><label class="f"><span>Nome do canal</span><input name="name" placeholder="Ex.: lives" maxlength="60" autocomplete="off" value="${esc(c ? c.name : '')}"></label>${c ? `<h4>No Discord</h4>${lookCard(c.discord, c.id, S.look.name || 'Nome da rede', S.look.photo)}` : ''}</div>${foot(mainBtn('Salvar', 'Conferindo…'), { err: sheet.err, cancel: !sheet.prev, left: c ? '<button type="button" class="btn red" data-act="removeChannel">Remover…</button>' : '' })}</form>`;
+  },
+  crop() {
+    const name = (sheet.ch ? S.channels.find((c) => c.id === sheet.ch)?.discord.name : '') || S.look.name || 'YouTube';
+    return head('Foto', !!sheet.prev) + `<div class="sb step" data-key="crop"><div class="crop"><div class="crop-view" data-crop="view"><img class="crop-img" src="${sheet.src}" alt="" draggable="false"></div></div><input class="zoom" type="range" min="1" max="4" step="0.01" value="${sheet.z}" data-crop="zoom" aria-label="Zoom"><div class="card"><div class="row dcrow">${dcPreview(name, '', `<div class="dc-av crop-mini"><img class="crop-img" src="${sheet.src}" alt="" draggable="false"></div>`)}</div></div></div>` + foot(mainBtn('Usar', 'Enviando…', 'type="button" data-act="cropUse"'), { cancel: !sheet.prev });
+  },
+  account() {
+    const n = net(sheet.net), a = linked(S, n.id) && S.accounts[n.id], bad = lost(S, n.id);
+    const key = `${stepKey()}${a ? 'ok' : 'form'}`;
+    const end = (b) => foot(b, { err: sheet.err || (bad && !sheet.busy ? 'Esta conta desconectou.' : ''), cancel: !a && !sheet.prev, left: a ? '<button type="button" class="btn red" data-act="disconnect">Desconectar…</button>' : '' });
+    const top = (t) => head(t, !!sheet.prev);
+    if (a) return top(n.name) + `<div class="sb step" data-key="${key}"><div class="card"><div class="row">${logo(n.id)}<div class="grow"><div class="t">${esc(a.label)}</div><div class="s">Conectado</div></div></div></div></div>` + end(`<button class="btn main" data-act="${sheet.prev ? 'back' : 'close'}">${sheet.prev ? 'Continuar' : 'Pronto'}</button>`);
+    if (n.login) return top(`Entrar ${no(n)}`) + `<div class="sb step" data-key="${key}"><div class="hero">${logo(n.id, 'big')}<button type="button" class="link" data-act="siteCheck" ${sheet.busy ? 'disabled' : ''}>${sheet.busy ? 'Conferindo…' : 'Já entrei'}</button></div></div>` + end(`<button class="btn main" data-act="siteOpen">Abrir ${n.id === "twitch" ? "a" : "o"} ${short(n)}…</button>`);
+    return top('Conectar ' + n.name) + `<form class="step" data-key="${key}" data-form="account"><div class="sb"><button type="button" class="link" data-act="open" data-url="${KICK_KEYS}">Pegar a chave no Kick…</button>${n.fields.map((f, i) => `<label class="f"${i ? '' : ' style="margin-top:10px"'}><span>${esc(f.label)}</span><input name="${f.key}" type="${f.secret ? 'password' : 'text'}" autocomplete="off" spellcheck="false"></label>`).join('')}</div>${end(mainBtn('Conectar', 'Conferindo…'))}</form>`;
+  },
+};
+// A folha muda de tamanho com mola, em vez de pular, quando o conteúdo troca.
+function grow(el, h0) {
+  const h1 = el.getBoundingClientRect().height;
+  if (!h0 || Math.abs(h1 - h0) < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.getAnimations().forEach((a) => a.id === 'grow' && a.cancel());
+  const a = el.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 420, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring') });
+  a.id = 'grow';
+}
+// ---------------------------------------------------------------- recorte da foto
+// A imagem cobre o círculo; arrastar move, o controle e a rodinha dão zoom. A mesma posição vale para a prévia pequena.
+const CROP = 240;
+function cropFit() {
+  const img = $('.crop-view .crop-img');
+  if (!img || !img.naturalWidth) return null;
+  const w = img.naturalWidth, h = img.naturalHeight, s = (CROP / Math.min(w, h)) * sheet.z;
+  const mx = (w * s - CROP) / 2, my = (h * s - CROP) / 2;
+  sheet.x = Math.max(-mx, Math.min(mx, sheet.x)); sheet.y = Math.max(-my, Math.min(my, sheet.y));
+  return { w, h, s };
+}
+function cropDraw() {
+  const f = cropFit();
+  if (!f) return;
+  document.querySelectorAll('#sheet .crop-img').forEach((img) => {
+    const box = img.parentElement.clientWidth, k = box / CROP;
+    Object.assign(img.style, { width: f.w * f.s * k + 'px', height: f.h * f.s * k + 'px', transform: `translate(${sheet.x * k}px, ${sheet.y * k}px)` });
+  });
+}
+function cropOut() {
+  const f = cropFit(), img = $('.crop-view .crop-img'), c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const side = CROP / f.s, cx = f.w / 2 - sheet.x / f.s, cy = f.h / 2 - sheet.y / f.s;
+  c.getContext('2d').drawImage(img, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256);
+  return c.toDataURL('image/png');
+}
+let dragFrom = null;
+document.addEventListener('pointerdown', (e) => {
+  const v = e.target.closest('[data-crop=view]');
+  if (!v || sheet?.kind !== 'crop') return;
+  v.setPointerCapture(e.pointerId); dragFrom = { px: e.clientX, py: e.clientY, x: sheet.x, y: sheet.y };
+});
+document.addEventListener('pointermove', (e) => { if (!dragFrom || sheet?.kind !== 'crop') return; sheet.x = dragFrom.x + e.clientX - dragFrom.px; sheet.y = dragFrom.y + e.clientY - dragFrom.py; cropDraw(); });
+document.addEventListener('pointerup', () => { dragFrom = null; });
+document.addEventListener('wheel', (e) => {
+  if (sheet?.kind !== 'crop' || !e.target.closest('[data-crop=view]')) return;
+  e.preventDefault(); sheet.z = Math.max(1, Math.min(4, sheet.z * Math.exp(-e.deltaY / 500))); $('[data-crop=zoom]').value = sheet.z; cropDraw();
+}, { passive: false });
+document.addEventListener('load', (e) => { if (e.target.classList?.contains('crop-img')) cropDraw(); }, true);
+
+function drawSheet(focus) {
+  if (!sheet) return;
+  const d = $('#sheet'), h0 = d.open ? d.getBoundingClientRect().height : 0;
+  paint($('#sheet-body'), sheets[sheet.kind]());
+  if (!d.open) d.showModal();
+  if (sheet.kind === 'crop') cropDraw();
+  if (h0) grow(d, h0);
+  if (focus) ($('#sheet .sb input') || $('#sheet .sb button, #sheet .sb select, #sheet .btn.main') || $('#sheet button')).focus({ focusVisible: !!$('#sheet .sb input') });
+}
+function open(next) { sheet = next; $('#sheet-body')._html = null; drawSheet(true); }
+function back() {
+  if (sheet.prev) return open(Object.assign(sheet.prev, { err: '' }));
+  open(sheet.kind === 'events' && !net(sheet.net).ownOnly ? { kind: 'find', net: sheet.net, q: sheet.q } : { kind: 'add' });
+}
+// Solta a folha na hora: o evento "close" chega atrasado e uma folha já fechada não pode ser redesenhada.
+function leave() {
+  sheet = null;
+  document.body.appendChild($('#toast'));
+}
+function close() { leave(); $('#sheet').close(); }
+$('#sheet').addEventListener('close', () => { if (!$('#sheet').open) leave(); }); // tecla Esc
+
+function ask(title, text, yes) {
+  return new Promise((res) => {
+    $('#alert-body').innerHTML = `<img src="../../build/icon.png" alt="" width="52" height="52"><b id="alert-title">${esc(title)}</b><p>${esc(text)}</p><div class="acts"><button class="btn" value="n" autofocus>Cancelar</button><button class="btn red" value="y">${esc(yes)}</button></div>`;
+    const d = $('#alert');
+    let ok = false;
+    d.querySelectorAll('button').forEach((b) => (b.onclick = () => { ok = b.value === 'y'; d.close(); }));
+    d.addEventListener('close', () => res(ok), { once: true });
+    d.showModal();
+  });
+}
+async function work(fn) {
+  const mine = sheet;
+  mine.busy = true; mine.err = '';
+  drawSheet();
+  try { await fn(); } catch (e) { mine.err = e.message; } finally { mine.busy = false; if (sheet === mine) drawSheet(); }
+}
+const blank = (n) => Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: S.channels.length === 1 ? S.channels[0].id : '', mention: '' }]));
+async function findTarget(network, input) {
+  const from = sheet;
+  const r = await call('resolve', { network, input });
+  if (sheet !== from) return; // a pessoa fechou ou voltou enquanto buscava
+  if (r.existing) { editSource(r.existing); return toast('Este perfil já está na lista.'); }
+  open({ kind: 'events', net: network, target: r.target, events: blank(net(network)), q: input });
+}
+// Link colado: descobre a rede sozinho.
+const LINKS = [['youtube', /youtube\.com|youtu\.be/i], ['twitch', /twitch\.tv/i], ['kick', /kick\.com/i], ['x', /(^|\/\/|\.)(x|twitter)\.com/i], ['instagram', /instagram\.com/i], ['bluesky', /bsky\.app/i], ['vgen', /vgen\.co/i]];
+function guess(q) {
+  const hit = LINKS.find(([, re]) => re.test(q));
+  if (hit) return hit[0];
+  if (/^https?:\/\/|\.\w{2,}(\/|$)/i.test(q) || /^@[^@\s]+@[^@\s]+$/.test(q)) return 'rss';
+  throw new Error('Não reconheci esse link. Escolha a rede abaixo.');
+}
+function pick(id) {
+  const n = net(id);
+  if (n.requiresAccount && !linked(S, id)) return open({ kind: 'account', net: id, prev: { kind: 'add' }, then: id });
+  if (n.ownOnly) { if (sheet.kind !== 'add') open({ kind: 'add' }); return work(() => findTarget(id, '')); }
+  open({ kind: 'find', net: id });
+}
+function editSource(id) {
+  const s = S.sources.find((x) => x.id === id);
+  const base = Object.fromEntries(net(s.network).events.map((e) => [e.key, { on: false, channelId: '', mention: '' }]));
+  open({ kind: 'events', id, net: s.network, target: s.target, events: structuredClone({ ...base, ...s.events }) });
+}
+const result = (r, ch) => toast(r.status === 'entregue' ? `Teste entregue em ${ch}` : r.error || 'O teste ficou na fila.');
+const flip = (el) => { const on = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', on); return on; };
+const channelName = (id) => S.channels.find((c) => c.id === id)?.name || '';
+const repaint = () => { $('#page')._html = null; render(); };
+
+// ---------------------------------------------------------------- ações
+const acts = {
+  go(d) { if (page === d.page) return; page = d.page; $('#page').replaceChildren(); repaint(); $('#main').scrollTop = 0; $('#page').animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring') }); },
+  add: () => open({ kind: 'add' }),
+  pick: (d) => pick(d.id),
+  back, close,
+  edit: (d) => editSource(d.id),
+  toggle: (d, el) => call('sourceToggle', { id: d.id, on: flip(el) }),
+  resume: () => call('pause', { on: false }),
+  pause: (_d, el) => call('pause', { on: flip(el) }),
+  autostart: (_d, el) => call('settings', { autoStart: flip(el) }),
+  ev(d) {
+    const v = sheet.events[d.ev];
+    v.on = !v.on;
+    if (v.on && !v.channelId && S.channels.length === 1) v.channelId = S.channels[0].id;
+    sheet.err = '';
+    drawSheet();
+  },
+  async saveSource() {
+    const on = visibleEvents().filter((e) => sheet.events[e.key].on && hasAccount(e.needs));
+    const miss = on.find((e) => !sheet.events[e.key].channelId);
+    const badRole = on.find((e) => needsId(sheet.events[e.key]) && !ID_OK.test(sheet.events[e.key].mention.replace(/^u:/, '')));
+    sheet.err = !on.length ? 'Ligue pelo menos um tipo de aviso.' : miss ? `Escolha o canal de “${miss.label}”.` : badRole ? `O ID ${mKind(sheet.events[badRole.key].mention, sheet.events[badRole.key].pick) === 'user' ? 'da pessoa' : 'do cargo'} em “${badRole.label}” tem de 15 a 22 números.` : '';
+    if (sheet.err) return drawSheet();
+    const { id, events } = sheet, network = sheet.net;
+    await work(async () => {
+      await call('sourceSave', { id, network, events });
+      close();
+      if (page !== 'avisos') acts.go({ page: 'avisos' });
+      toast(id ? 'Alterações salvas' : 'Aviso adicionado. Vale a partir de agora.');
+    });
+  },
+  async removeSource() {
+    const { id, target } = sheet;
+    if (await ask(`Remover ${target.name}?`, 'Os avisos deste perfil param de chegar.', 'Remover')) { await call('sourceRemove', { id }); close(); }
+  },
+  testEvent: (d) => work(async () => { const ch = channelName(sheet.events[d.ev].channelId); result(await call('eventTest', { id: sheet.id, event: d.ev }), ch); }),
+  channel: (d) => open({ kind: 'channel', id: d.id }),
+  async removeChannel() {
+    const { id } = sheet, n = S.sources.filter((s) => Object.values(s.events).some((e) => e.on && e.channelId === id)).length;
+    if (await ask(`Remover ${channelName(id)}?`, n ? `${plural(n, 'perfil para', 'perfis param')} de avisar neste canal. Nada muda no Discord.` : 'Nada muda no Discord.', 'Remover')) { await call('channelRemove', { id }); close(); }
+  },
+  async testChannel(d, el) { el.disabled = true; try { result(await call('channelTest', { id: d.id }), channelName(d.id)); } finally { el.disabled = false; } },
+  account: (d) => open({ kind: 'account', net: d.id, prev: sheet || undefined }),
+  async disconnect() {
+    const n = net(sheet.net);
+    if (await ask(`Desconectar ${n.name}?`, 'Os avisos que dependem desta conta param até você reconectar.', 'Desconectar')) { await call('accountDisconnect', { network: n.id }); close(); }
+  },
+  siteOpen: () => call('siteOpen', { network: sheet.net }),
+  siteCheck: () => work(async () => { const n = net(sheet.net); if (!(await call('siteStatus', { network: n.id })).loggedIn) throw new Error(`Ainda não vi o seu login ${no(n)}.`); }),
+  open: (d) => call('openUrl', { url: d.url }),
+  data: () => call('openData'),
+  loginOn: (_d, el) => call('loginAlertSave', { on: flip(el) }),
+  async photo(d, el) {
+    el.disabled = true;
+    try {
+      const r = await call('discordPhoto', { channelId: d.ch, file: window.__testPhoto });
+      if (r && r.pick) open({ kind: 'crop', ch: d.ch || '', src: r.pick, z: 1, x: 0, y: 0, prev: sheet && sheet.kind === 'channel' ? sheet : undefined });
+    } finally { el.disabled = false; }
+  },
+  async cropUse() {
+    const mine = sheet;
+    await work(async () => {
+      const r = await call('discordPhotoSave', { channelId: mine.ch, data: cropOut() });
+      if (r.errors.length) toast(r.errors[0]); else toast('Foto trocada no Discord');
+      if (mine.prev) open(Object.assign(mine.prev, { err: '' })); else close();
+    });
+  },
+  async photoClear(d, el) { el.disabled = true; try { const r = await call('discordPhotoClear', { channelId: d.ch }); if (r.errors.length) toast(r.errors[0]); } finally { el.disabled = false; } },
+  async loginTest(_d, el) { el.disabled = true; try { const r = await call('loginAlertTest'); result(r, r.channelName); } finally { el.disabled = false; } },
+};
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  try { await acts[el.dataset.act](el.dataset, el); } catch (err) { toast(err.message); }
+});
+
+const changes = {
+  async route(d, v) {
+    const s = S.sources.find((x) => x.id === d.id);
+    const save = (channelId) => { const events = structuredClone(s.events); events[d.ev].channelId = channelId; return call('sourceSave', { id: s.id, events }); };
+    if (v === '+') { repaint(); return open({ kind: 'channel', done: save }); }
+    await save(v);
+    toast('Canal trocado');
+  },
+  evChannel(d, v) {
+    const p = sheet;
+    if (v === '+') return open({ kind: 'channel', prev: p, done: (id) => { p.events[d.ev].channelId = id; } });
+    p.events[d.ev].channelId = v; p.err = '';
+    drawSheet();
+  },
+  evMention(d, v) { const x = sheet.events[d.ev], id = v === 'role' || v === 'user'; x.pick = id ? v : ''; x.mention = id ? '' : v; drawSheet(); if (id) $(`[data-inp=id][data-ev=${d.ev}]`)?.focus(); },
+  loginChannel(_d, v) {
+    const save = (channelId) => call('loginAlertSave', { channelId });
+    if (v === '+') { repaint(); return open({ kind: 'channel', done: save }); }
+    return save(v);
+  },
+  loginMention(_d, v) { loginPick = v === 'role' || v === 'user' ? v : ''; render(); if (loginPick) $('#login-role').focus(); return call('loginAlertSave', { mention: loginPick ? '' : v }); },
+  loginRole(d, v) {
+    const kind = d.kind || 'role';
+    if (!ID_OK.test(v.trim())) throw new Error(`O ID ${kind === 'user' ? 'da pessoa' : 'do cargo'} tem de 15 a 22 números.`);
+    loginPick = '';
+    return call('loginAlertSave', { mention: mWant(kind, v.trim()) });
+  },
+  lookName: (d, v) => call('discordName', { channelId: d.ch, name: v }),
+  interval: (_d, v) => call('settings', { intervalMinutes: +v }),
+  vgenInterval: (_d, v) => call('settings', { vgenMinutes: +v }),
+};
+document.addEventListener('change', async (e) => {
+  const d = e.target.dataset;
+  if (!d.chg) return;
+  try { await changes[d.chg](d, e.target.value); } catch (err) { toast(err.message); repaint(); }
+});
+document.addEventListener('input', (e) => {
+  const d = e.target.dataset;
+  if (d.crop === 'zoom') { sheet.z = +e.target.value; cropDraw(); return; }
+  if (d.chg === 'lookName') { const n = e.target.closest('.card')?.querySelector('.dc-name'); if (n) n.textContent = e.target.value.trim() || e.target.placeholder.replace('Nome da rede', 'YouTube'); }
+  if (d.inp === 'id') Object.assign(sheet.events[d.ev], { mention: mWant(d.kind, e.target.value.trim()), pick: d.kind });
+});
+document.addEventListener('keydown', (e) => {
+  if (!e.ctrlKey || e.altKey || e.shiftKey || !S || sheet || $('#alert').open) return;
+  const to = e.key === ',' ? 'ajustes' : Object.keys(PAGES)[e.key - 1];
+  if (to) acts.go({ page: to });
+  else if (e.key === 'n') page === 'canais' ? acts.channel({}) : acts.add();
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(e.target)), mine = sheet;
+  if (mine.busy) return;
+  const run = {
+    find() { mine.q = v.q; return findTarget(mine.net, v.q); },
+    async link() {
+      const q = (v.q || '').trim();
+      if (!q) throw new Error('Cole um link ou escolha a rede abaixo.');
+      const id = guess(q);
+      mine.q = q;
+      const n = net(id);
+      if (n.ownOnly || (n.requiresAccount && !linked(S, id))) return pick(id);
+      open({ kind: 'find', net: id, q, prev: undefined });
+      return work(() => findTarget(id, q));
+    },
+    async channel() {
+      const { id } = await call('channelSave', { id: mine.id, ...v });
+      S = await call('snapshot');
+      if (mine.done) await mine.done(id);
+      render();
+      if (mine.prev) back(); else { close(); toast('Canal salvo'); }
+    },
+    account: () => call('accountConnect', { network: mine.net, values: v }),
+  };
+  work(run[e.target.dataset.form]);
+});
+document.addEventListener('error', (e) => {
+  if (e.target.tagName !== 'IMG') return;
+  broken.add(e.target.getAttribute('src'));
+  repaint(); drawSheet();
+}, true);
+
+window.app.onState((s) => {
+  const had = S;
+  S = s;
+  render();
+  if (!sheet || !had) return;
+  // Conectou: se veio de "adicionar aviso", segue direto para o próximo passo.
+  if (sheet.kind === 'account' && !linked(had, sheet.net) && linked(S, sheet.net)) {
+    toast(`Entrou ${no(net(sheet.net))}`);
+    if (sheet.then) return pick(sheet.then);
+    if (sheet.prev) return back();
+  }
+  if (sheet.kind === 'account' || sheet.kind === 'events') drawSheet();
+});
+call('snapshot').then((s) => { S = s; render(); });
