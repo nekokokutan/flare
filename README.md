@@ -38,6 +38,8 @@
 | Instagram | DMs, plus new activity (likes, comments, follows) |
 | Bluesky | new posts |
 | Kick | going live |
+| Telegram | private messages, plus groups and channels if you want (muted chats stay quiet) |
+| Pinterest | new pins from a profile or board |
 | Sites and blogs | new posts (RSS / Atom, Mastodon) |
 
 ## ✦ Get started
