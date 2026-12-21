@@ -7,7 +7,7 @@ const SEEN_MAX = 600;
 const BURST_MAX = 10; // depois de muito tempo desligado, não inunda o canal
 const DAY = 86400000;
 
-function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => {}, vgen = null, sites = {} }) {
+function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => {}, vgen = null, sites = {}, onShow = () => {} }) {
   const { config, state } = store;
   const status = {}; // por fonte: { ok, error, kind, at, fails }
   const queue = createQueue({ store, fetch: fetchFn, onChange, log });
@@ -25,6 +25,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     const ev = source.events[item.event];
     if (!def || !ev || !ev.channelId || (!test && (!ev.on || !source.enabled || config.paused))) return null;
     const full = { label: def.label, author: source.target.name, avatar: source.target.avatar, authorUrl: source.target.url, ...item };
+    onShow({ title: full.title, text: full.text, label: `${net.name} · ${def.label}`, network: source.network, avatar: full.avatar, url: full.url });
     return queue.push({
       id: newId(), at: Date.now(), channelId: ev.channelId, network: source.network, title: full.title, label: def.label, url: full.url, test,
       payload: buildPayload(net, full, test ? '' : ev.mention),
@@ -40,6 +41,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     if (!channelId) return null;
     const title = test ? 'Teste do aviso de login' : `${net.name}: conta desconectada`;
     const text = test ? 'É aqui que o Vigia vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Vigia.`;
+    onShow({ title, text: text.split('\n')[0], network: test ? '' : network });
     return queue.push({ id: newId(), at: Date.now(), channelId, network: test ? null : network, title, label: 'Login', test,
       payload: buildPayload(test ? { name: 'Vigia', color: 0x0a84ff } : net, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
   }

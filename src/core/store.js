@@ -18,6 +18,7 @@ function writeJson(file, obj) {
 const DEFAULT_CONFIG = { version: 2, paused: false, intervalMinutes: 2, vgenMinutes: 5, autoStart: true, channels: [], sources: [],
   // Conta que caiu: canal vazio quer dizer "o mesmo canal dos avisos daquela rede".
   loginAlert: { on: true, channelId: '', mention: '' },
+  screen: { on: false, flash: false, windows: false }, // avisos no próprio PC, além do Discord
   marks: [], // pessoas e cargos já usados nas marcações: { key: 'u:<id>' ou '<id>', name }
   discord: { name: '', photo: '' }, // como os avisos aparecem no Discord; cada canal pode ter o seu (channel.discord)
 };
@@ -36,7 +37,7 @@ function createStore(dir, crypt) {
     if (old && !state) state = old.state;
     migrated = !!old;
   }
-  config = { ...structuredClone(DEFAULT_CONFIG), ...config, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) } };
+  config = { ...structuredClone(DEFAULT_CONFIG), ...config, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) }, screen: { ...DEFAULT_CONFIG.screen, ...(config.screen || {}) } };
   state = { ...DEFAULT_STATE, ...structuredClone(DEFAULT_STATE), ...(state || {}) };
 
   let secrets = {};

@@ -53,11 +53,6 @@ const ICONS = {
   certo: G('<circle cx="8" cy="8" r="6"/><path d="m5.400 8.200 1.800 1.800 3.400-3.800"/>'),
   espera: G('<circle cx="8" cy="8" r="6"/><path d="M8 4.700V8l2.100 1.300"/>'),
 };
-const COLORS = { youtube: '#f00', twitch: '#9146ff', instagram: 'linear-gradient(45deg,#f9a825,#e1306c 50%,#833ab4)', x: '#000', kick: '#0b0e0f', bluesky: '#1185fe', rss: '#e86f00', discord: '#5865f2', vgen: '#b8ff26' };
-const FG = { kick: '#53fc19', vgen: '#ffc300' };
-// Logos que são imagem (o oficial não é um desenho simples de traço).
-const PICS = { vgen: 'vgen.png' };
-const logo = (id, cls = '') => PICS[id] ? `<span class="logo pic ${cls}" aria-hidden="true"><img src="${PICS[id]}" alt=""></span>` : `<span class="logo ${cls}" style="background:${COLORS[id] || 'var(--accent)'};color:${FG[id] || '#fff'}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${LOGOS[id] || ''}"/></svg></span>`;
 const broken = new Set(); // imagens que não carregaram: mostra só o logo da rede
 const who = (n, t) => (/^https:/.test(t.avatar || '') && !broken.has(t.avatar)
   ? `<span class="who" data-key="foto"><img src="${esc(t.avatar)}" alt="" referrerpolicy="no-referrer">${logo(n)}</span>`
@@ -166,6 +161,10 @@ const view = {
     const s = S.settings, mins = s.intervals.map((m) => [m, `${m} min`]), look = S.look;
     return `<div class="card"><div class="row"><div class="grow t">Pausar avisos</div>${sw(S.paused, 'pause', '', 'Pausar avisos')}</div>
     <div class="row"><div class="grow t">Iniciar com o Windows</div>${sw(s.autoStart, 'autostart', '', 'Iniciar com o Windows', !s.canAutoStart)}</div></div>
+    <h2>No PC</h2><div class="card" data-key="pc"><div class="row"><div class="grow t">Aviso no topo da tela</div>${sw(s.screen.on, 'screenSet', 'data-k="on"', 'Aviso no topo da tela')}</div>
+    <div class="row"><div class="grow t">Brilho nas bordas da tela</div>${sw(s.screen.flash, 'screenSet', 'data-k="flash"', 'Brilho nas bordas da tela')}</div>
+    <div class="row"><div class="grow t">Notificação do Windows</div>${sw(s.screen.windows, 'screenSet', 'data-k="windows"', 'Notificação do Windows')}</div>
+    ${s.screen.on || s.screen.flash || s.screen.windows ? '<div class="row" data-key="teste"><div class="grow t">Teste</div><button class="btn" data-act="screenTest">Mostrar</button></div>' : ''}</div>
     <h2>No Discord</h2>${lookCard(look, '')}
     <h2>Conferir a cada</h2><div class="card"><div class="row"><div class="grow t">Redes e sites</div><select data-chg="interval" aria-label="Frequência das redes">${opts(mins, s.intervalMinutes)}</select></div>
     <div class="row"><div class="grow t">VGen</div><select data-chg="vgenInterval" aria-label="Frequência do VGen">${opts(mins, s.vgenMinutes)}</select></div></div>
@@ -185,6 +184,8 @@ function render() {
   paint($('#page'), view[page]());
 }
 setInterval(render, 30000);
+// Link já salvo: um clique seleciona tudo, e colar troca.
+document.addEventListener('focusin', (e) => { if (e.target.name === 'url' && e.target.value.includes('•')) setTimeout(() => e.target.select()); });
 
 // ---------------------------------------------------------------- folhas
 const head = (title, canBack) => `<div class="sh">${canBack ? `<button type="button" class="tool" data-act="back" aria-label="Voltar" title="Voltar">${ICONS.voltar}</button>` : ''}<h3 id="sheet-title">${esc(title)}</h3></div>`;
@@ -222,7 +223,7 @@ const sheets = {
   },
   channel() {
     const c = S.channels.find((x) => x.id === sheet.id);
-    return head(c ? 'Editar canal' : 'Novo canal', !!sheet.prev) + `<form class="step" data-key="${stepKey()}" data-form="channel"><div class="sb"><label class="f" style="margin-top:0"><span>${c ? 'Trocar o link do webhook' : 'Link do webhook'}${c ? '' : ` <button type="button" class="link" data-act="open" data-url="${WEBHOOK_HELP}">Onde achar?</button>`}</span><input name="url" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" spellcheck="false"></label><label class="f"><span>Nome do canal</span><input name="name" placeholder="Ex.: lives" maxlength="60" autocomplete="off" value="${esc(c ? c.name : '')}"></label>${c ? `<h4>No Discord</h4>${lookCard(c.discord, c.id, S.look.name || 'Nome da rede', S.look.photo)}` : ''}</div>${foot(mainBtn('Salvar', 'Conferindo…'), { err: sheet.err, cancel: !sheet.prev, left: c ? '<button type="button" class="btn red" data-act="removeChannel">Remover…</button>' : '' })}</form>`;
+    return head(c ? 'Editar canal' : 'Novo canal', !!sheet.prev) + `<form class="step" data-key="${stepKey()}" data-form="channel"><div class="sb"><label class="f" style="margin-top:0"><span>Link do webhook${c ? '' : ` <button type="button" class="link" data-act="open" data-url="${WEBHOOK_HELP}">Onde achar?</button>`}</span><input name="url" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" spellcheck="false" value="${esc(c ? c.hook : '')}"></label><label class="f"><span>Nome do canal</span><input name="name" placeholder="Ex.: lives" maxlength="60" autocomplete="off" value="${esc(c ? c.name : '')}"></label>${c ? `<h4>No Discord</h4>${lookCard(c.discord, c.id, S.look.name || 'Nome da rede', S.look.photo)}` : ''}</div>${foot(mainBtn('Salvar', 'Conferindo…'), { err: sheet.err, cancel: !sheet.prev, left: c ? '<button type="button" class="btn red" data-act="removeChannel">Remover…</button>' : '' })}</form>`;
   },
   crop() {
     const name = (sheet.ch ? S.channels.find((c) => c.id === sheet.ch)?.discord.name : '') || S.look.name || 'YouTube';
@@ -379,6 +380,8 @@ const acts = {
   toggle: (d, el) => call('sourceToggle', { id: d.id, on: flip(el) }),
   resume: () => call('pause', { on: false }),
   pause: (_d, el) => call('pause', { on: flip(el) }),
+  screenSet: (d, el) => call('settings', { screen: { [d.k]: flip(el) } }),
+  screenTest: () => call('screenTest'),
   autostart: (_d, el) => call('settings', { autoStart: flip(el) }),
   ev(d) {
     const v = sheet.events[d.ev];

@@ -18,10 +18,18 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   const ses = () => session.fromPartition('persist:' + id);
   const alive = () => !!(win && !win.isDestroyed());
   const setLogin = (v) => { if (self.loggedIn !== v) { self.loggedIn = v; onChange(); } };
+  const out = async () => { if (site.probe) await ses().cookies.remove(`https://${site.domain}/`, site.cookie).catch(() => {}); setLogin(false); };
   const cookie = async (n) => (await ses().cookies.get({ domain: site.domain, name: n }))[0];
 
+  // Site que não usa cookie de login (Telegram): olha a página e deixa uma marca nossa no lugar do cookie.
+  async function probe() {
+    if (!site.probe || !alive() || !loadedAt) return;
+    const inside = await win.webContents.executeJavaScript(site.probe, true).catch(() => null);
+    if (inside && !(await cookie(site.cookie))) await ses().cookies.set({ url: `https://${site.domain}/`, name: site.cookie, value: '1', secure: true, expirationDate: Date.now() / 1000 + 390 * 86400 }).catch(() => {});
+  }
   // Está logado? Basta o cookie de login existir; o valor não é lido. Na Twitch, o cookie "login" é só o nome de usuário.
   self.status = async () => {
+    await probe();
     const has = !!(await cookie(site.cookie));
     if (has && site.userCookie) self.user = decodeURIComponent((await cookie(site.userCookie))?.value || '') || null;
     setLogin(has);
@@ -101,7 +109,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     if (!alive()) return;
     if (!r) return heal('a página não respondeu');
     lastLife = Math.max(lastLife, r.life || 0, lastNet);
-    if (r.loggedOut) return setLogin(false);
+    if (r.loggedOut) return out();
     const sig = `${r.title}|${r.badges.map((b) => b.n).join()}|${r.items.slice(0, 3).map((i) => i.key).join('|')}`;
     // Mudou alguma coisa: confere agora, sem esperar a rodada. No máximo a cada 45 s, para uma página inquieta não virar martelada.
     if (lastSig === null) lastSig = sig;
@@ -151,7 +159,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
       const since = loadedAt ? Date.now() - loadedReal : 0;
       if (loadedAt && since > 2500) {
         const r = await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null);
-        if (r && r.loggedOut) { setLogin(false); throw new SourceError('auth', `${fem ? "A" : "O"} ${name} pediu para entrar de novo. Abra em Contas.`); }
+        if (r && r.loggedOut) { await out(); throw new SourceError('auth', `${fem ? "A" : "O"} ${name} pediu para entrar de novo. Abra em Contas.`); }
         // Conversas: espera a lista parar de mudar, porque ela chega aos poucos.
         const keys = r && r.items[0]?.dm ? r.items.map((i) => i.key).join('|') : '', calm = !keys || keys === last;
         last = keys;

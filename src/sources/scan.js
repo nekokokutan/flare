@@ -15,7 +15,8 @@ function scanPage() {
   const pass = deep('input[type=password]').some(shown);
   // O chat novo do X pede um código próprio para abrir as mensagens. Isso não é "saiu da conta".
   const locked = chat && !LOGIN.test(location.href) && (/\/pin(\/|$)/.test(location.pathname) || pass || deep('input[inputmode=numeric],input[autocomplete=one-time-code],input[pattern="[0-9]*"],[data-testid="pin-title"],[data-testid="pin-code-input-container"],[data-testid="pin-onboarding-title"]').some(shown));
-  const loggedOut = LOGIN.test(location.href) || (pass && !locked);
+  const tg = location.hostname === 'web.telegram.org';
+  const loggedOut = LOGIN.test(location.href) || (pass && !locked) || (tg && !!document.querySelector('#auth-qr-form,#auth-phone-number-form,#auth-code-form,#auth-password-form'));
   const TIME = /(\bhá\s+)?\b\d{1,3}\s?(s|seg|min|m|h|d|sem|w|mo|a|y)\b(\s+(atrás|ago))?|\b(agora|now|ontem|yesterday|just now)\b/gi;
   const chrome = (e) => e.closest('nav,header,footer,aside,[role=navigation],[role=banner],[role=dialog],[role=menu],[aria-hidden="true"]');
   const sig = (e) => `${e.tagName}|${e.getAttribute('role') || ''}|${e.getAttribute('data-testid') || [...e.classList].sort()[0] || ''}`;
@@ -66,7 +67,16 @@ function scanPage() {
       url: a ? a.href : 'https://x.com/i/chat/' + id.slice(DM.length).replace(/:/g, '-'), avatar: img && /^https:/.test(img.src) ? img.src : undefined,
     };
   }).filter((t) => t.title).map((t) => ({ ...t, key: `${t.url} ${t.text}` })) : [];
-  const items = talks.length ? talks : (best || []).map((c) => {
+  // Telegram: a lista de conversas do site oficial, que tem código aberto.
+  if (tg) for (const c of document.querySelectorAll('[data-testid^="chat-item-"]')) {
+    if (!shown(c)) continue;
+    const id = c.getAttribute('data-testid').slice(10), line = (q) => ((c.querySelector(q) || {}).innerText || '').replace(/\s+/g, ' ').trim();
+    const title = line('.info-row h3') || line('.info-row .title'), text = line('.subtitle .last-message') || line('.subtitle p');
+    const mark = c.querySelector('.subtitle [data-testid="chat-unread"]') || c.querySelector('[data-testid="chat-unread"]'), img = c.querySelector('.Avatar img');
+    const url = `https://web.telegram.org/a/#${id}`;
+    if (title) talks.push({ dm: true, title: title.slice(0, 200), text: text.slice(0, 600), age: line('.LastMessageMeta .time'), n: mark ? parseInt(mark.innerText, 10) || 1 : 0, unread: !!mark, typing: !!c.querySelector('.typing-status'), muted: !!c.querySelector('.info-row .icon-muted'), mine: !!c.querySelector('.MessageOutgoingStatus'), url, avatar: img && /^https:/.test(img.src) ? img.src : undefined, key: `${url} ${text}` });
+  }
+  const items = talks.length ? talks : tg ? [] : (best || []).map((c) => {
     const r = c.getBoundingClientRect();
     if (!r.height) return null;
     const t = c.querySelector('time');
@@ -129,6 +139,8 @@ function directs(items, seen, prefix, memo) {
 // "now", "2m", "3 h", "1 sem" em minutos. Data ou texto desconhecido: null.
 function ageOf(s) {
   if (/^(now|agora)/i.test(s || '')) return 0;
+  const c = /^(\d{1,2}):(\d{2})\s*([ap])?/i.exec(s || ''); // hora do relógio: mensagem de hoje
+  if (c) { const d = new Date(), t = ((+c[1] % (c[3] ? 12 : 24)) + (/p/i.test(c[3] || '') ? 12 : 0)) * 60 + +c[2]; return Math.max(0, d.getHours() * 60 + d.getMinutes() - t); }
   const m = /^(?:há\s+)?(\d+)\s*(s|seg|min|m|h|d|sem|w)\b/i.exec(s || '');
   return m ? m[1] * { s: 0, seg: 0, m: 1, min: 1, h: 60, d: 1440, sem: 10080, w: 10080 }[m[2].toLowerCase()] : null;
 }
@@ -138,10 +150,10 @@ function chats(items, memo) {
   for (const i of items) {
     if (i.typing) continue; // "digitando…" no lugar da mensagem
     const was = memo[i.url], age = ageOf(i.age);
-    memo[i.url] = { t: i.text, u: i.unread, a: age };
-    if (first || !i.unread || MINE.test(i.text)) continue;
+    memo[i.url] = { t: i.text, u: i.unread, a: age, ...(i.n !== undefined ? { n: i.n, h: i.age } : {}) };
+    if (first || !i.unread || i.mine || MINE.test(i.text)) continue;
     // Conversa que nunca apareceu: só é novidade se for recente (a lista antiga pode ir chegando aos poucos).
-    const isNew = was ? !was.u || was.t !== i.text || (age !== null && was.a !== null && age < was.a) : age === null ? !i.age : age <= 60;
+    const isNew = was && i.n !== undefined ? i.n > (was.n || 0) || (i.n === was.n && was.t !== i.text && was.h !== i.age) : was ? !was.u || was.t !== i.text || (age !== null && was.a !== null && age < was.a) : age === null ? !i.age : age <= 60;
     if (isNew) out.push({ event: 'dm', id: `${i.url} ${Date.now()}`, key: `xdm:${i.key}:${Date.now()}`, avatar: i.avatar, url: i.url, title: i.ask ? 'Novo pedido de mensagem no X' : `${i.title} mandou uma mensagem`, text: i.text.slice(0, 300) });
   }
   return out;

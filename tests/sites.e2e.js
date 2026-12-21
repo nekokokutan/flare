@@ -95,6 +95,30 @@ app.whenReady().then(async () => {
     s.quit(); s.close(); px.protocol.unhandle('https'); await px.clearStorageData();
   }
 
+  // Telegram: mesma estrutura do site oficial (código aberto). O login não usa cookie.
+  {
+    const pt = session.fromPartition('persist:telegram'); let inside = false, rows = [];
+    const row = ({ id, name, text, time, n, mine, muted }) => `<div class="ListItem Chat ${id < 0 ? 'group' : 'private'}" data-testid="chat-item-${id}"><div class="status"><div class="Avatar">${name[0]}</div></div><div class="info"><div class="info-row"><div class="title"><h3>${name}</h3></div>${muted ? '<i class="icon icon-muted">m</i>' : ''}<div class="LastMessageMeta">${mine ? '<div class="MessageOutgoingStatus">v</div>' : ''}<span class="time">${time}</span></div></div><div class="subtitle"><p class="last-message">${text}</p>${n ? `<div data-testid="chat-unread">${n}</div>` : ''}</div></div></div>`;
+    pt.protocol.handle('https', () => new Response('<meta charset=utf-8>' + (inside ? `<div id="LeftColumn">${rows.map(row).join('')}</div>` : '<div id="auth-qr-form">QR</div>'), { headers: { 'content-type': 'text/html' } }));
+    const s = createSite({ id: 'telegram', name: 'Telegram', site: nets.telegram.site, icon: path.join(__dirname, '../build/icon.png'), onChange() {}, onHint() {}, log: () => {}, ghost: true });
+    const data = {}; const poll = () => nets.telegram.poll({}, { sites: { telegram: s }, events: ['dm', 'group'], data, seen: () => false });
+    ok((await poll().catch((e) => e)).kind === 'auth', 'Telegram: sem login, pede para entrar');
+    await s.open(); await sleep(2500); ok(!(await s.status()), 'Telegram: tela do QR code ainda não é login');
+    const page = webContents.getAllWebContents().find((x) => x.session === pt), draw = async () => { await page.loadURL('https://web.telegram.org/a/'); await sleep(300); };
+    inside = true; rows = [{ id: 11, name: 'Caio', text: 'velha', time: '09:00', n: 1 }, { id: -22, name: 'Grupo', text: 'Bia: oi', time: 'Dec 3' }, { id: 33, name: 'Mudo', text: 'a', time: '09:00' }];
+    await draw(); ok(await s.status(), 'Telegram: leu o QR code, o login aparece sozinho');
+    page.getOwnerBrowserWindow().hide();
+    ok((await poll()).length === 0, 'Telegram: primeira leitura não despeja nada');
+    const hm = new Date().toTimeString().slice(0, 5);
+    rows = [{ id: 44, name: 'Nova', text: 'primeiro contato', time: hm, n: 1 }, { id: 11, name: 'Caio', text: 'velha', time: hm, n: 2 }, { id: -22, name: 'Grupo', text: 'Bia: chegou', time: hm, n: 1 }, { id: 33, name: 'Mudo', text: 'b', time: hm, n: 5, muted: true }];
+    await draw(); const d = await poll();
+    ok(d.map((x) => `${x.event}|${x.title}|${x.text}`).join() === 'dm|Nova mandou uma mensagem|primeiro contato,dm|Caio mandou uma mensagem|velha,group|Grupo|Bia: chegou', 'Telegram: privada, texto repetido e grupo avisam; silenciada não');
+    ok((await poll()).length === 0, 'Telegram: não repete');
+    rows[1] = { ...rows[1], text: 'respondi', n: 0, mine: true }; await draw(); ok((await poll()).length === 0, 'Telegram: mensagem própria não avisa');
+    inside = false; await draw(); ok((await poll().catch((e) => e)).kind === 'auth' && !(await s.status()), 'Telegram: saiu da conta, pede para entrar de novo');
+    s.quit(); s.close(); pt.protocol.unhandle('https'); await pt.clearStorageData();
+  }
+
   // 2) Página real, que muda sozinha: Mudanças recentes da Wikipédia.
   await w.loadURL('https://pt.wikipedia.org/wiki/Especial:Mudan%C3%A7as_recentes?hidebots=1&limit=50&days=1&enhanced=0').catch(() => {});
   await sleep(2500);

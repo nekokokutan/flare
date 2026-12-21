@@ -22,7 +22,7 @@ const srv = http.createServer((q, s) => {
     got.push({ url: q.url.split('?')[0], query: q.url.split('?')[1] || '', body: JSON.parse(b) }); s.writeHead(204); s.end();
   });
 });
-const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.exit(1); }, 105000);
+const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.exit(1); }, 150000);
 
 (async () => {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -176,7 +176,8 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await js(`call('channelTest',{id:'${vid}'})`); while (got.length === g0) await sleep(30);
   ok(got.at(-1).body.username === 'Vigia Bot', 'aviso sai com o nome escolhido');
   const vm = got.find((g) => g.body.components); ok(vm && vm.query === 'with_components=true' && vm.body.components[0].components[0].label === 'Ver mais', 'aviso com link leva o botão Ver mais');
-  await click('[data-page=canais]'); await click(`[data-act=channel][data-id="${vid}"]`); await until(`document.querySelector('#sheet [data-chg=lookName]')`, 'nome por canal'); await shot('canal-discord');
+  await click('[data-page=canais]'); await click(`[data-act=channel][data-id="${vid}"]`); await until(`document.querySelector('#sheet [data-chg=lookName]')`, 'nome por canal');
+  ok(await js(`document.querySelector('#sheet [name=url]').value.includes('•')`), 'editar canal mostra que o link está salvo'); await click('.sf .main'); await until(`!document.querySelector('#sheet').open`, 'salvar sem mexer no link'); await click(`[data-act=channel][data-id="${vid}"]`); await until(`document.querySelector('#sheet [data-chg=lookName]')`, 'reabre'); await sleep(300); await shot('canal-discord');
   await type('#sheet [data-chg=lookName]', 'Lives'); await js(`document.querySelector('#sheet [data-chg=lookName]').dispatchEvent(new Event('change',{bubbles:true}))`); await until(`S.channels.find(c=>c.id==='${vid}').discord.name==='Lives'`, 'nome do canal');
   await click('[data-act=close]'); await sleep(300);
   const g1 = got.length; await js(`call('channelTest',{id:'${vid}'})`); while (got.length === g1) await sleep(30);
@@ -197,6 +198,30 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await until(`S.sources.at(-1).events.live.mention==='u:123456789012345678,u:223456789012345678'`, 'pelo nome'); ok(true, 'depois da primeira vez, basta o nome');
   await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markDrop][data-key2="u:223456789012345678"]'); await click('#alert [value=y]'); await until(`S.marks.length===2`, 'removida'); await click('.sf .main'); await until(`!document.querySelector('#sheet').open`, 'fecha');
   ok(await js(`!JSON.stringify(S.sources).includes('223456789012345678')`), 'remover a pessoa tira de todos os avisos');
+  // Aviso no topo da tela
+  {
+    await click('[data-page=ajustes]'); await sleep(300);
+    ok(!(await js(`!!document.querySelector('[data-act=screenTest]')`)), 'avisos no PC vêm desligados');
+    for (const k of ['on', 'flash', 'windows']) { await click(`[data-act=screenSet][data-k=${k}]`); await until(`S.settings.screen.${k}`, k); }
+    await sleep(300); await js(`document.querySelector('[data-key=pc]').scrollIntoView({block:'center'})`); await shot('no-pc'); await shot('no-pc-estreito', 560, 480); win.setContentSize(940, 680);
+    const page = (f) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(f));
+    await click('[data-act=screenTest]'); for (let i = 0; i < 60 && !page('banner.html'); i++) await sleep(50);
+    const b = page('banner.html'); if (b.webContents.isLoading()) await new Promise((r) => b.webContents.once('did-finish-load', r));
+    b.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') problems.push('banner: ' + e.message); });
+    const bj = (c) => b.webContents.executeJavaScript(c); await sleep(700);
+    ok(await bj(`document.querySelectorAll('.slot.in').length===1&&document.querySelector('.ban b').textContent==='Ana mandou uma mensagem'`), 'aviso desce no topo da tela');
+    ok(!b.isFocusable() && b.getBounds().y === require('electron').screen.getPrimaryDisplay().workArea.y, 'no topo do monitor principal, sem roubar o teclado');
+    ok(!!page('flash.html'), 'as bordas brilham');
+    for (let i = 0; i < 4; i++) await js(`call('screenTest')`);
+    await sleep(600); ok(await bj(`document.querySelectorAll('.slot:not(.out)').length<=3&&document.body.scrollWidth<=innerWidth`), 'no máximo três de uma vez');
+    for (let i = 0; i < 3; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(120); }
+    fs.writeFileSync(path.join(process.argv.at(-1), '91-banner.png'), (await b.webContents.capturePage(undefined, { stayHidden: true })).toPNG());
+    await bj(`document.querySelector('.slot:not(.out) .x').click()`); await sleep(400);
+    const t0 = Date.now(); while (Date.now() - t0 < 25000 && await bj(`document.querySelectorAll('.slot').length`)) await sleep(200);
+    ok(await bj(`!document.querySelector('.slot')`), 'some sozinho');
+    for (const k of ['on', 'flash', 'windows']) await click(`[data-act=screenSet][data-k=${k}]`);
+    b.destroy();
+  }
   // Versão nova: pop-up próprio (sem notificação do Windows) e Ajustes > Sobre
   {
     const exe = Buffer.from('instalador de mentira');

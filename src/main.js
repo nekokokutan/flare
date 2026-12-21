@@ -10,6 +10,7 @@ const networks = require('./sources');
 const { createVgen } = require('./vgen-window');
 const { createSite } = require('./site-window');
 const updater = require('./core/updater');
+const { createBanner } = require('./banner');
 
 // Mesma pasta do VGen Notifier 1.x: o login e o histórico continuam valendo depois de atualizar.
 app.setPath('userData', process.env.VGEN_NOTIFIER_DATA || path.join(app.getPath('appData'), 'VGen Notifier'));
@@ -24,7 +25,7 @@ const INTERVALS = [1, 2, 5, 10, 15, 30];
 const justUpdated = process.argv.includes('--updated'); // o instalador abriu depois de atualizar
 const startHidden = justUpdated || process.argv.includes('--hidden');
 const sites = {}; // redes lidas pela página aberta com o login da pessoa
-let store, engine, vgen, win = null, tray = null, quitting = false;
+let store, engine, vgen, banner, win = null, tray = null, quitting = false;
 
 const logFile = path.join(dir, 'avisante.log');
 function log(...a) {
@@ -43,13 +44,15 @@ const netInfo = Object.values(networks).map((n) => ({
   events: n.events.map(({ key, label, def, needs, own }) => ({ key, label, def: !!def, needs, own: !!own })),
   login: !!n.site || n.id === 'vgen', fields: n.account ? n.account.fields : null,
 }));
+// O link do webhook dá acesso ao canal: a tela mostra que ele está salvo, sem a parte secreta.
+const maskHook = (u) => `https://discord.com/api/webhooks/${(/\/webhooks\/(\d+)\//.exec(u || '') || [])[1] || ''}/••••••••`.replace('webhooks//', 'webhooks/');
 function snapshot() {
   const { config, state, secrets } = store;
   const accounts = Object.fromEntries(Object.entries(secrets).filter(([k]) => networks[k]?.account).map(([k, v]) => [k, { label: v.label }]));
   for (const [k, s] of Object.entries(sites)) if (s.loggedIn) accounts[k] = { label: s.user || 'Minha conta' };
   return {
     version: app.getVersion(), update: update.file ? { version: update.info.version, busy: update.busy, skipped: config.skipVersion === update.info.version } : null, networks: netInfo, accounts,
-    channels: config.channels.map(({ id, name, error, discord }) => ({ id, name, error, discord: { name: discord?.name || '', photo: preview(discord?.photo) } })),
+    channels: config.channels.map(({ id, name, error, discord, webhookUrl }) => ({ id, name, error, hook: maskHook(webhookUrl), discord: { name: discord?.name || '', photo: preview(discord?.photo) } })),
     marks: config.marks,
     look: { name: config.discord.name, photo: preview(config.discord.photo) },
     sources: config.sources.map((s) => {
@@ -58,7 +61,7 @@ function snapshot() {
       return { ...s, target: { ...s.target, own: mine }, status: engine.status[s.id] || sick || null };
     }),
     activity: state.activity.slice(0, 100),
-    settings: { intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, loginAlert: config.loginAlert },
+    settings: { intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, loginAlert: config.loginAlert, screen: config.screen },
     paused: config.paused, checking: engine.checking, lastCheck: engine.lastCheck,
   };
 }
@@ -177,6 +180,8 @@ const actions = {
   async channelSave({ id, name, url }) {
     name = str(name, 60); url = str(url);
     const ch = id ? store.channel(id) || fail('Este canal não existe mais.') : null;
+    if (ch && url === maskHook(ch.webhookUrl)) url = ''; // não mexeu no link
+    if (url.includes('•')) fail('Para trocar o link, apague tudo e cole o novo.');
     if (!ch || url) {
       if (!WEBHOOK_RE.test(url) && !isTestHook(url)) fail('Esse link não é de um webhook do Discord.');
       if (store.config.channels.some((c) => c !== ch && c.webhookUrl === url)) fail('Esse webhook já está em outro canal da lista.');
@@ -260,8 +265,10 @@ const actions = {
     if (INTERVALS.includes(p.intervalMinutes)) c.intervalMinutes = p.intervalMinutes;
     if (INTERVALS.includes(p.vgenMinutes)) c.vgenMinutes = p.vgenMinutes;
     if (typeof p.autoStart === 'boolean') { c.autoStart = p.autoStart; applyAutoStart(); }
+    for (const k of ['on', 'flash', 'windows']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
     store.saveConfig(); engine.schedule(); changed();
   },
+  screenTest() { showOnPc({ title: 'Ana mandou uma mensagem', text: 'Oi! Vi seu trabalho e adorei. Ainda tem vaga?', network: 'x' }); },
   async updateCheck() { await checkUpdate({ manual: true }); return { found: !!update.file }; },
   updateInstall() { return installUpdate(); },
   // Pessoas e cargos guardados pelo nome: o ID só é pedido uma vez.
@@ -301,6 +308,21 @@ const actions = {
   openUrl({ url }) { if (/^https?:\/\//.test(url)) shell.openExternal(url); },
   openData() { shell.openPath(dir); },
 };
+// ---------------------------------------------------------------- avisos no próprio PC
+const toasts = new Set(); // guardadas: soltas, o clique se perde
+const openAlert = (url) => (/^https?:\/\//.test(url || '') ? shell.openExternal(url) : showWindow());
+function showOnPc(x) {
+  const c = store.config.screen;
+  if (c.on) banner.show(x);
+  if (c.flash) banner.flash();
+  if (c.windows && Notification.isSupported() && !process.env.AVISANTE_TEST) {
+    const n = new Notification({ title: x.title, body: x.text || x.label || '', icon: ICON });
+    toasts.add(n); if (toasts.size > 30) toasts.delete(toasts.values().next().value);
+    n.on('click', () => { toasts.delete(n); openAlert(x.url); });
+    n.on('failed', (_e, m) => log('A notificação do Windows não apareceu:', m));
+    n.show();
+  }
+}
 const lastResult = () => { const a = store.state.activity[0]; return { status: a.status, error: a.error, channelName: a.channelName }; };
 const recheck = (network) => Promise.all(store.config.sources.filter((s) => s.network === network && s.enabled).map((s) => engine.checkSource(s)));
 const authStuck = (network) => store.config.sources.some((s) => s.network === network && engine.status[s.id]?.kind === 'auth' && engine.status[s.id].ok === false);
@@ -467,7 +489,8 @@ app.whenReady().then(() => {
       onChange: () => siteLogin(n.id) });
     sites[n.id].status();
   }
-  engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites });
+  banner = createBanner({ icon: ICON, log, onOpen: openAlert, hidden: !!process.env.AVISANTE_TEST });
+  engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites, onShow: showOnPc });
   applyAutoStart();
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16, quality: 'best' }));
   tray.on('click', showWindow);
