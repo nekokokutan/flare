@@ -22,7 +22,7 @@ const srv = http.createServer((q, s) => {
     got.push({ url: q.url.split('?')[0], query: q.url.split('?')[1] || '', body: JSON.parse(b) }); s.writeHead(204); s.end();
   });
 });
-const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.exit(1); }, 150000);
+const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.exit(1); }, 220000);
 
 (async () => {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -220,6 +220,27 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     await bj(`document.querySelector('.slot:not(.out) .x').click()`); await sleep(400);
     const t0 = Date.now(); while (Date.now() - t0 < 25000 && await bj(`document.querySelectorAll('.slot').length`)) await sleep(200);
     ok(await bj(`!document.querySelector('.slot')`), 'some sozinho');
+    // Monitor, posição, tamanho e duração
+    { const frames = async () => { for (let i = 0; i < 8; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(100); } }; // janela escondida só anima quando é fotografada
+      const scr = require('electron').screen, ds = scr.getAllDisplays(), last = ds.at(-1), prim = scr.getPrimaryDisplay();
+      const n = await js(`document.querySelectorAll('.mon').length`); ok(n === ds.length && await js(`document.querySelectorAll('.spot[aria-checked=true]').length===1&&document.querySelector('.spot[aria-checked=true]').dataset.pos==='top'`), 'mapa mostra os monitores, no topo de fábrica');
+      const id = last.id === prim.id ? '' : String(last.id);
+      await js(`document.querySelector('.spot.bottom-right[data-mon="${id}"]').click()`); await until(`S.settings.screen.pos==='bottom-right'`, 'posição'); await sleep(900);
+      const r = b.getBounds(), a = last.workArea; ok(r.x + r.width === a.x + a.width && r.y + r.height === a.y + a.height, 'vai para o canto escolhido, no monitor escolhido');
+      await frames(); ok(await bj(`document.body.classList.contains('down')&&document.querySelector('.slot.in .ban').getBoundingClientRect().bottom>innerHeight-60&&document.querySelector('.slot.in .ban').getBoundingClientRect().bottom<innerHeight`), 'um exemplo aparece na hora, embaixo');
+      await js(`(()=>{const i=document.querySelector('[data-chg=scale]');i.value='150';i.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.screen.scale===150`, 'tamanho'); await sleep(900);
+      await frames(); ok(b.getBounds().width === 660 && await bj(`document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.slot.in .ban').getBoundingClientRect().width>560`), 'tamanho muito grande cabe na janela');
+      for (let i = 0; i < 3; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(120); }
+      fs.writeFileSync(path.join(process.argv.at(-1), '93-embaixo.png'), (await b.webContents.capturePage(undefined, { stayHidden: true })).toPNG());
+      await js(`(()=>{const i=document.querySelector('[data-chg=stay]');i.value='0';i.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.screen.stay===0`, 'duração');
+      await js(`document.querySelector('[data-key=pc]').scrollIntoView({block:'start'})`); await shot('mapa'); await shot('mapa-estreito', 560, 480); win.setContentSize(940, 680);
+      await sleep(7500); ok(await bj(`document.querySelectorAll('.slot:not(.out)').length>=1`), 'até eu fechar: não some sozinho');
+      await bj(`document.querySelectorAll('.slot .x').forEach((x)=>x.click())`); await sleep(500);
+      if (n > 1) { await click('[data-act=follow]'); await until(`S.settings.screen.monitor==='cursor'&&document.querySelectorAll('.mon').length===1`, 'segue'); ok(true, 'no monitor em uso: um desenho só'); await click('[data-act=follow]'); await until(`S.settings.screen.monitor===''`, 'volta'); }
+      await js(`call('settings',{screen:{monitor:'',pos:'top',scale:100,stay:4}})`); await sleep(6500); ok(await bj(`!document.querySelector('.slot')`), '4 segundos: some'); await js(`call('settings',{screen:{stay:6}})`); await sleep(300);
+      await js(`(()=>{S.settings.displays=[{id:'1',main:true,x:0,y:0,width:2560,height:1440}];repaint()})()`); await sleep(200); ok(await js(`document.querySelectorAll('.mon').length===1&&!document.querySelector('[data-act=follow]')`), 'com um monitor só, sem opção de monitor'); await shot('mapa-um');
+      await js(`(()=>{S.settings.displays=[{id:'2',main:false,x:-1080,y:-400,width:1080,height:1920},{id:'1',main:true,x:0,y:0,width:2560,height:1440},{id:'3',main:false,x:2560,y:200,width:1920,height:1080}];repaint()})()`); await sleep(200); await shot('mapa-tres', 560, 480); win.setContentSize(940, 680);
+      await bj(`document.querySelectorAll('.slot .x').forEach((x)=>x.click())`); await js(`call('settings',{})`); await sleep(900); }
     // Cor de cada rede
     ok(await js(`document.querySelector('[data-chg=color][data-id=youtube]').value==='#ff0000'&&!document.querySelector('[data-act=colorReset]')`), 'cada rede já vem com a sua cor');
     await js(`(()=>{const i=document.querySelector('[data-chg=color][data-id=youtube]');i.value='#12ab34';i.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`document.querySelector('[data-act=colorReset][data-id=youtube]')`, 'cor trocada');

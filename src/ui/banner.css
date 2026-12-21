@@ -2,6 +2,8 @@
 html, body { background: transparent; }
 body { display: block; overflow: hidden; }
 #stack { padding: 28px 20px 0; } /* folga para barras e widgets que moram no topo */
+.down #stack { position: absolute; inset: auto 0 0; display: flex; flex-direction: column-reverse; padding: 0 20px 20px; }
+.down .ban { margin: 0 0 10px; transform: translateY(150px); }
 .slot { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .42s var(--spring); }
 .slot.in { grid-template-rows: 1fr; }
 .slot > div { min-height: 0; }

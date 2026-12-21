@@ -114,6 +114,18 @@ const KICK_KEYS = 'https://kick.com/settings/developer';
 const WEBHOOK_HELP = 'https://support.discord.com/hc/pt-br/articles/228383668';
 
 // Nome e foto com que os avisos aparecem no Discord. channelId vazio = geral.
+// Os monitores como estão na mesa; cada um dividido em 6 lugares. Um clique escolhe o monitor e a posição.
+const SPOTS = { 'top-left': 'em cima à esquerda', top: 'em cima', 'top-right': 'em cima à direita', 'bottom-left': 'embaixo à esquerda', bottom: 'embaixo', 'bottom-right': 'embaixo à direita' };
+const spotRows = (s) => {
+  const c = s.screen, many = s.displays.length > 1, follow = many && c.monitor === 'cursor';
+  if (!c.on && !(c.flash && many)) return '';
+  const main = s.displays.find((d) => d.main) || s.displays[0], list = follow ? [main] : s.displays;
+  const cur = (list.find((d) => d.id === c.monitor) || main).id;
+  const x0 = Math.min(...list.map((d) => d.x)), y0 = Math.min(...list.map((d) => d.y)), w = Math.max(...list.map((d) => d.x + d.width)) - x0, h = Math.max(...list.map((d) => d.y + d.height)) - y0;
+  const k = Math.min(400 / w, 150 / h, 176 / main.width), pc = (n, t) => `${(n / t * 100).toFixed(2)}%`;
+  const map = `<div class="row maprow" data-key="mapa"><div class="map" role="radiogroup" aria-label="Lugar do aviso" style="width:${Math.round(w * k)}px;aspect-ratio:${w}/${h}">${list.map((d, i) => `<div class="mon" style="left:${pc(d.x - x0, w)};top:${pc(d.y - y0, h)};width:${pc(d.width, w)};height:${pc(d.height, h)}">${Object.keys(SPOTS).map((p) => `<button type="button" role="radio" class="spot ${p}" aria-checked="${d.id === cur && p === c.pos}" data-act="spot" data-pos="${p}" data-mon="${follow ? 'cursor' : d.main ? '' : d.id}" aria-label="${list.length > 1 ? `Monitor ${i + 1}, ` : ''}${SPOTS[p]}"></button>`).join('')}</div>`).join('')}</div></div>`;
+  return `${map}${many ? `<div class="row" data-key="segue"><div class="grow t">Seguir o monitor em uso</div>${sw(follow, 'follow', '', 'Seguir o monitor em uso')}</div>` : ''}${c.on ? `<div class="row" data-key="tamanho"><div class="grow t">Tamanho</div><select data-chg="scale" aria-label="Tamanho do aviso">${opts([[80, 'Pequeno'], [100, 'Normal'], [125, 'Grande'], [150, 'Muito grande']], c.scale)}</select></div><div class="row" data-key="duracao"><div class="grow t">Duração</div><select data-chg="stay" aria-label="Duração do aviso">${opts([[4, '4 s'], [6, '6 s'], [10, '10 s'], [20, '20 s'], [0, 'Até eu fechar']], c.stay)}</select></div>` : ''}\n    `;
+};
 // Uma cor por rede em uso: vale no Discord, no aviso da tela e no brilho.
 const colorCard = () => {
   const used = S.networks.filter((n) => S.sources.some((x) => x.network === n.id));
@@ -166,8 +178,8 @@ const view = {
     const s = S.settings, mins = s.intervals.map((m) => [m, `${m} min`]), look = S.look;
     return `<div class="card"><div class="row"><div class="grow t">Pausar avisos</div>${sw(S.paused, 'pause', '', 'Pausar avisos')}</div>
     <div class="row"><div class="grow t">Iniciar com o Windows</div>${sw(s.autoStart, 'autostart', '', 'Iniciar com o Windows', !s.canAutoStart)}</div></div>
-    <h2>No PC</h2><div class="card" data-key="pc"><div class="row"><div class="grow t">Aviso no topo da tela</div>${sw(s.screen.on, 'screenSet', 'data-k="on"', 'Aviso no topo da tela')}</div>
-    <div class="row"><div class="grow t">Brilho nas bordas da tela</div>${sw(s.screen.flash, 'screenSet', 'data-k="flash"', 'Brilho nas bordas da tela')}</div>
+    <h2>No PC</h2><div class="card" data-key="pc"><div class="row"><div class="grow t">Aviso na tela</div>${sw(s.screen.on, 'screenSet', 'data-k="on"', 'Aviso na tela')}</div>
+    ${spotRows(s)}    <div class="row"><div class="grow t">Brilho nas bordas da tela</div>${sw(s.screen.flash, 'screenSet', 'data-k="flash"', 'Brilho nas bordas da tela')}</div>
     <div class="row"><div class="grow t">Notificação do Windows</div>${sw(s.screen.windows, 'screenSet', 'data-k="windows"', 'Notificação do Windows')}</div>
     <div class="row"><div class="grow t">Modo de jogo</div>${sw(s.screen.game !== false, 'screenSet', 'data-k="game"', 'Modo de jogo')}</div>
     ${s.screen.on || s.screen.flash || s.screen.windows ? '<div class="row" data-key="teste"><div class="grow t">Teste</div><button class="btn" data-act="screenTest">Mostrar</button></div>' : ''}</div>
@@ -387,6 +399,8 @@ const acts = {
   toggle: (d, el) => call('sourceToggle', { id: d.id, on: flip(el) }),
   resume: () => call('pause', { on: false }),
   pause: (_d, el) => call('pause', { on: flip(el) }),
+  spot: (d) => call('settings', { screen: { monitor: d.mon, pos: d.pos } }),
+  follow: (_d, el) => call('settings', { screen: { monitor: flip(el) ? 'cursor' : '' } }),
   screenSet: (d, el) => call('settings', { screen: { [d.k]: flip(el) } }),
   screenTest: () => call('screenTest'),
   colorReset: (d) => call('settings', { color: { id: d.id, value: '' } }),
@@ -495,6 +509,8 @@ const changes = {
     return save(v);
   },
   pendKind(d, v) { sheet.pend[d.i].kind = v; },
+  scale: (_d, v) => call('settings', { screen: { scale: +v } }),
+  stay: (_d, v) => call('settings', { screen: { stay: +v } }),
   color: (d, v) => call('settings', { color: { id: d.id, value: v } }),
   lookName: (d, v) => call('discordName', { channelId: d.ch, name: v }),
   interval: (_d, v) => call('settings', { intervalMinutes: +v }),

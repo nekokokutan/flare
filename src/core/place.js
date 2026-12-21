@@ -1,0 +1,14 @@
+// Onde o aviso aparece: contas puras, sem Electron, para dar para testar.
+const POS = ['top-left', 'top', 'top-right', 'bottom-left', 'bottom', 'bottom-right'], SCALES = [80, 100, 125, 150], STAYS = [4, 6, 10, 20, 0]; // 0 = fica até dispensar
+const W = 440, H = 340;
+// Monitor escolhido; se foi desligado, vale o principal.
+function pickDisplay(screenCfg, { all, primary, cursor }) {
+  if (screenCfg.monitor === 'cursor') return cursor || primary;
+  return all.find((d) => String(d.id) === String(screenCfg.monitor)) || primary;
+}
+function box(area, pos, scale) {
+  const k = scale / 100, w = Math.min(Math.round(W * k), area.width), h = Math.min(Math.round(H * k), area.height);
+  const x = /left/.test(pos) ? area.x : /right/.test(pos) ? area.x + area.width - w : area.x + (area.width - w) / 2;
+  return { x: Math.round(x), y: /^bottom/.test(pos) ? area.y + area.height - h : area.y, width: w, height: h };
+}
+module.exports = { POS, SCALES, STAYS, pickDisplay, box };

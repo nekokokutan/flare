@@ -22,6 +22,7 @@ app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('in-process-gpu'); // sem placa de vídeo, o processo dela só ocuparia memória
 
 const dir = app.getPath('userData');
+const { POS, SCALES, STAYS } = require('./core/place');
 const { colorOf, defaultColor, isColor } = require('./core/colors');
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
 const INTERVALS = [1, 2, 5, 10, 15, 30];
@@ -65,7 +66,7 @@ function snapshot() {
       return { ...s, target: { ...s.target, own: mine }, status: engine.status[s.id] || sick || null };
     }),
     activity: state.activity.slice(0, 100),
-    settings: { intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen },
+    settings: { intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen, displays: screen.getAllDisplays().map((d) => ({ id: String(d.id), main: d.id === screen.getPrimaryDisplay().id, ...d.bounds })) },
     paused: config.paused, checking: engine.checking, lastCheck: engine.lastCheck,
   };
 }
@@ -272,9 +273,16 @@ const actions = {
     if (p.color && networks[p.color.id]) { if (isColor(p.color.value) && p.color.value.toLowerCase() !== defaultColor(p.color.id)) c.colors[p.color.id] = p.color.value.toLowerCase(); else delete c.colors[p.color.id]; }
     if (typeof p.autoUpdate === 'boolean') { c.autoUpdate = p.autoUpdate; installQuiet(); }
     for (const k of ['on', 'flash', 'windows', 'game']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
+    // Lugar, tamanho e duração: mudou, um exemplo aparece na hora.
+    const v = p.screen || {}, was = JSON.stringify(c.screen);
+    if (v.monitor === '' || v.monitor === 'cursor' || screen.getAllDisplays().some((d) => String(d.id) === v.monitor)) c.screen.monitor = v.monitor;
+    if (POS.includes(v.pos)) c.screen.pos = v.pos;
+    if (SCALES.includes(v.scale)) c.screen.scale = v.scale;
+    if (STAYS.includes(v.stay)) c.screen.stay = v.stay;
+    if (['monitor', 'pos', 'scale', 'stay'].some((k) => k in v) && JSON.stringify(c.screen) !== was) { banner.moved(); if (c.screen.on) banner.show(EXAMPLE()); if (c.screen.flash && 'monitor' in v) banner.flash(EXAMPLE().color); }
     store.saveConfig(); engine.schedule(); changed();
   },
-  screenTest() { showNow({ title: 'Ana mandou uma mensagem', text: 'Oi! Vi seu trabalho e adorei. Ainda tem vaga?', network: 'x', color: colorOf(store.config, 'x') }); },
+  screenTest() { showNow(EXAMPLE()); },
   async updateCheck() { await checkUpdate({ manual: true }); return { found: !!update.file }; },
   updateInstall() { return installUpdate(); },
   // Pessoas e cargos guardados pelo nome: o ID só é pedido uma vez.
@@ -319,7 +327,7 @@ const toasts = new Set(); // guardadas: soltas, o clique se perde
 const openAlert = (url) => (/^https?:\/\//.test(url || '') ? shell.openExternal(url) : showWindow());
 // Modo de jogo: com algo em tela cheia, nada aparece no PC. O que chegou espera e desce quando a tela cheia acaba. O Discord recebe na hora.
 const { fullscreen } = require('./fullscreen');
-const inGame = () => store.config.screen.game !== false && (process.env.AVISANTE_TEST ? !!global.__flareGame : fullscreen(log));
+const inGame = () => store.config.screen.game !== false && (process.env.AVISANTE_TEST ? !!global.__flareGame : fullscreen(log, screen.dipToScreenRect(null, banner.display().bounds)));
 const held = []; let heldTimer = null;
 function release() {
   if (inGame()) return;
@@ -347,6 +355,7 @@ function showNow(x) {
     n.show();
   }
 }
+const EXAMPLE = () => ({ example: true, title: 'Ana mandou uma mensagem', text: 'Oi! Vi seu trabalho e adorei. Ainda tem vaga?', network: 'x', color: colorOf(store.config, 'x') });
 const lastResult = () => { const a = store.state.activity[0]; return { status: a.status, error: a.error, channelName: a.channelName }; };
 const recheck = (network) => Promise.all(store.config.sources.filter((s) => s.network === network && s.enabled).map((s) => engine.checkSource(s)));
 const authStuck = (network) => store.config.sources.some((s) => s.network === network && engine.status[s.id]?.kind === 'auth' && engine.status[s.id].ok === false);
@@ -520,9 +529,10 @@ app.whenReady().then(() => {
       onChange: () => siteLogin(n.id) });
     sites[n.id].status();
   }
-  banner = createBanner({ icon: ICON, log, onOpen: openAlert, hidden: !!process.env.AVISANTE_TEST });
+  banner = createBanner({ icon: ICON, log, onOpen: openAlert, cfg: () => store.config.screen, hidden: !!process.env.AVISANTE_TEST });
   engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites, onShow: showOnPc, busy: inGame });
   applyAutoStart();
+  for (const k of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(k, changed);
   tray = new Tray(nativeImage.createFromPath(ICON.replace(/png$/, 'ico')));
   tray.on('click', showWindow);
   updateTray();

@@ -1,5 +1,5 @@
 // Tem jogo ou vídeo em tela cheia? Pergunta ao Windows só quando chega um aviso: parado, não gasta nada.
-// Vale o monitor principal (onde o aviso desce) e o monitor da janela em uso.
+// Vale o monitor onde o aviso aparece e o monitor da janela em uso.
 let api = null;
 const SHELL = /^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|XamlExplorerHostIslandWindow|Windows\.UI\.Core\.CoreWindow|ForegroundStaging|MultitaskingViewFrame)$/;
 const CAPTION = 0x00c00000, OVERLAY = 0x20 | 0x80 | 0x08000000; // atravessada pelo clique, ferramenta ou sem foco: é enfeite por cima, não é jogo
@@ -22,6 +22,7 @@ function load() {
     cls: u.func('int32 __stdcall GetClassNameW(intptr_t hwnd, _Out_ uint16 *name, int32 max)'),
     pid: u.func('uint32 __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32 *pid)'),
     monitor: u.func('intptr_t __stdcall MonitorFromWindow(intptr_t hwnd, uint32 flags)'),
+    at: u.func('intptr_t __stdcall MonitorFromRect(_In_ FlareRect *rect, uint32 flags)'),
     info: u.func('bool __stdcall GetMonitorInfoW(intptr_t monitor, _Inout_ FlareMonitor *info)'),
     cloaked: d.func('int32 __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32 attr, _Out_ int32 *value, uint32 size)'),
     size: koffi.sizeof('FlareMonitor'),
@@ -49,12 +50,12 @@ function windows(a) {
   }
   return out;
 }
-function fullscreen(log = () => {}) {
+function fullscreen(log = () => {}, b = null) {
   if (process.platform !== 'win32') return false;
   try {
     const a = load(), st = [0];
     if (a.state(st) === 0 && (st[0] === 3 || st[0] === 4)) return true; // jogo em tela cheia exclusiva, ou modo de apresentação
-    const list = windows(a), spots = new Set([a.monitor(0, 1), a.monitor(a.foreground(), 1)]);
+    const list = windows(a), spots = new Set([b ? a.at({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height }, 1) : a.monitor(0, 1), a.monitor(a.foreground(), 1)]);
     for (const m of spots) { const i = { cbSize: a.size, rcMonitor: {}, rcWork: {}, dwFlags: 0 }; if (a.info(m, i) && covers(list, i.rcMonitor)) return true; }
     return false;
   } catch (e) { log('Não consegui ver se há tela cheia:', e.message); return false; }

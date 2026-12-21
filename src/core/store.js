@@ -18,7 +18,7 @@ function writeJson(file, obj) {
 const DEFAULT_CONFIG = { version: 2, paused: false, intervalMinutes: 2, vgenMinutes: 5, autoStart: true, autoUpdate: true, channels: [], sources: [], colors: {},
   // Conta que caiu: canal vazio quer dizer "o mesmo canal dos avisos daquela rede".
   loginAlert: { on: true, channelId: '', mention: '' },
-  screen: { on: false, flash: false, windows: false, game: true }, // avisos no próprio PC, além do Discord
+  screen: { on: false, flash: false, windows: false, game: true, monitor: '', pos: 'top', scale: 100, stay: 6 }, // avisos no próprio PC, além do Discord
   marks: [], // pessoas e cargos já usados nas marcações: { key: 'u:<id>' ou '<id>', name }
   discord: { name: '', photo: '' }, // como os avisos aparecem no Discord; cada canal pode ter o seu (channel.discord)
 };
