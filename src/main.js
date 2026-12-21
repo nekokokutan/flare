@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const networks = require('./sources');
 const { createVgen } = require('./vgen-window');
 const { createSite } = require('./site-window');
+const updater = require('./core/updater');
 
 // Mesma pasta do VGen Notifier 1.x: o login e o histórico continuam valendo depois de atualizar.
 app.setPath('userData', process.env.VGEN_NOTIFIER_DATA || path.join(app.getPath('appData'), 'VGen Notifier'));
@@ -332,7 +333,7 @@ function trayText() {
 let trayKey = '';
 function updateTray() {
   if (!tray) return;
-  const key = trayText() + store.config.paused;
+  const key = trayText() + store.config.paused + (update.info ? update.info.version + update.busy : '');
   if (key === trayKey) return;
   trayKey = key;
   tray.setToolTip(`Vigia: ${trayText()}`);
@@ -342,10 +343,41 @@ function updateTray() {
     { label: 'Abrir o Vigia', click: showWindow },
     { label: 'Conferir agora', enabled: !store.config.paused, click: () => actions.checkNow() },
     { label: store.config.paused ? 'Retomar avisos' : 'Pausar avisos', click: () => actions.pause({ on: !store.config.paused }) },
+    ...(update.info ? [{ type: 'separator' }, { label: update.busy ? `Baixando a versão ${update.info.version}…` : `Atualizar para a versão ${update.info.version}`, enabled: !update.busy, click: installUpdate }] : []),
     { type: 'separator' },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
 }
+// ---------------------------------------------------------------- atualização (GitHub)
+const update = { info: null, busy: false, told: '' };
+async function checkUpdate() {
+  if (!app.isPackaged || process.env.VGEN_NOTIFIER_DATA) return; // rodando do código ou em teste: não atualiza
+  try {
+    update.info = await updater.check('vigia', app.getVersion());
+  } catch (e) { log('Não consegui conferir atualização:', e.message); return; }
+  trayKey = ''; updateTray();
+  if (update.info && update.told !== update.info.version) {
+    update.told = update.info.version;
+    const n = new Notification({ title: `Vigia ${update.info.version} disponível`, body: 'Clique para atualizar.', icon: ICON, silent: true });
+    n.on('click', installUpdate);
+    n.show();
+  }
+}
+async function installUpdate() {
+  if (!update.info || update.busy) return;
+  update.busy = true; trayKey = ''; updateTray();
+  try {
+    const file = await updater.download(update.info, (p) => tray && tray.setToolTip(p >= 0 ? `Vigia: baixando a atualização… ${p}%` : 'Vigia: baixando a atualização…'));
+    log('Atualização baixada e conferida:', update.info.version);
+    require('child_process').spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+    quitting = true; app.quit();
+  } catch (e) {
+    log('Atualização falhou:', e.message);
+    update.busy = false; trayKey = ''; updateTray();
+    dialog.showMessageBox({ type: 'warning', title: 'Vigia', message: 'Não deu pra atualizar agora.', detail: e.message });
+  }
+}
+
 function applyAutoStart() {
   // Pasta de teste nunca mexe na inicialização do Windows.
   if (app.isPackaged && !process.env.VGEN_NOTIFIER_DATA) app.setLoginItemSettings({ openAtLogin: store.config.autoStart, path: process.execPath, args: ['--hidden'] });
@@ -381,5 +413,7 @@ app.whenReady().then(() => {
  
   setTimeout(() => { engine.queue.drainAll(); engine.tick({ force: true }); }, startHidden ? 15000 : 1500); // no boot, espera a internet subir
   powerMonitor.on('resume', () => setTimeout(() => { engine.queue.drainAll(); engine.tick(); }, 10000));
+  setTimeout(checkUpdate, 60000);
+  setInterval(checkUpdate, 6 * 3600000);
   log('Vigia iniciado', app.getVersion(), store.migrated ? '(dados do VGen Notifier importados)' : '');
 });

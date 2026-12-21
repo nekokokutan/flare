@@ -19,6 +19,7 @@
 - **One webhook per alert.** Send commissions to one channel and lives to another. Custom webhook name and avatar, and you can ping someone.
 - **"See more" opens the exact place**, like the chat or the order the alert is about.
 - Your logins and webhooks stay on your PC, encrypted with Windows' own storage.
+- **Updates itself from this repo's Releases.** The installer is only run if its SHA-256 matches.
 
 > The interface is in Portuguese for now.
 
