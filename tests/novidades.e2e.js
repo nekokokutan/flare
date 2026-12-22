@@ -216,7 +216,7 @@ if (!lang) {
       await part('página Discord', async () => {
         await click('[data-page=canais]');
         ok(await until(`document.querySelectorAll('#page .row.chan').length===3`), 'lista os 3 canais');
-        const btns = await js(`['c1','c3'].map(id=>{const r=document.querySelector('[data-key='+id+']');return [r.querySelector('[data-act=testChannel]')?.textContent,r.querySelector('[data-act=channel]')?.textContent,r.querySelector('[data-act=chanDel]')?.title].join('|')})`);
+        const btns = await js(`['c1','c3'].map(id=>{const r=document.querySelector('[data-key='+id+']');return [r.querySelector('[data-act=testChannel]')?.textContent,r.querySelector('[data-act=channel]')?.textContent,r.querySelector('[data-act=chanDel]')?.dataset.dica].join('|')})`);
         ok(btns.every((b) => b === L('Testar|Editar|Excluir', 'Test|Edit|Delete')), 'cada canal com Testar, Editar e Excluir');
         ok(await js(`!!document.querySelector('[data-key=c2] .err')&&!document.querySelector('[data-key=c2] [data-act=testChannel]')&&document.querySelector('[data-key=c2] .btn.main[data-act=channel]')?.textContent===${JSON.stringify(L('Trocar link', 'Change link'))}`), 'canal com erro mostra Trocar link');
         await shot('canais');

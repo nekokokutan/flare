@@ -2,6 +2,13 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.18.1 (22/12/2026)
+
+- New installer, the same as our other apps: shows progress in %, offers the newest version and, if something fails, lets you try again.
+- In a small window, the channel Test button and the Do Not Disturb status are back. The menu uses the same tooltips as the rest of the app.
+- The first time you open Flare, only its own welcome shows up. The account is offered next time.
+- In the account, deleting, signing out and starting over ask for a safer confirmation, and the window follows the language you pick.
+
 ## 2.18.0 (22/12/2026)
 
 - Take it all to another PC: in Settings, export your alerts, channels and options to a file and import it anywhere. Network logins stay behind.

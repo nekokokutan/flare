@@ -100,7 +100,7 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = REAL, pc = os
 
   async function sendCode(email, lang) { const r = await http('POST', '/api/v1/code', { email, lang, app }, '', Math.max(timeout, 28e3)); if (r.error) return { error: ['email', 'wait', 'closed'].includes(r.error) ? r.error : 'net', ...(r.s > 0 ? { s: r.s } : {}) }; ask = r.id; return {}; }
   // Goes to the public suggestions channel, with or without an account. Only what the person sees in the box is sent.
-  async function feedback({ version, lang, kind, text }) { const r = await http('POST', '/api/v1/feedback', { app, version, lang, kind, text }, '', Math.max(timeout, 20e3)); return r.error ? { error: ['short', 'long', 'link', 'wait'].includes(r.error) ? r.error : 'net' } : {}; }
+  async function feedback({ as = app, version, lang, kind, text }) { const r = await http('POST', '/api/v1/feedback', { app: as, version, lang, kind, text }, '', Math.max(timeout, 20e3)); return r.error ? { error: ['short', 'long', 'link', 'wait'].includes(r.error) ? r.error : 'net' } : {}; }
   async function verify(code) {
     if (!ask) return { error: 'expired' };
     const old = S.read(), r = await http('POST', '/api/v1/verify', { id: ask, code, pc, system, ...(old && old.token ? { token: old.token } : {}) });
@@ -173,26 +173,28 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = REAL, pc = os
   // ---------- settings ----------
   const mark = (a, text) => crypto.createHmac('sha256', derive(Buffer.from(a.key, 'base64'), a.keyId, 'marca')).update(app + '|' + text).digest('hex');
   const known = (a) => { try { const j = JSON.parse(fs.readFileSync(syncFile, 'utf8')); if (j.keyId === a.keyId && Number.isInteger(j.rev)) return j; } catch { /* first time */ } return null; };
-  const note = (a, rev, m) => { const tmp = `${syncFile}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ keyId: a.keyId, rev, mark: m })); fs.renameSync(tmp, syncFile); };
+  const note = (a, rev, m, bare) => { const tmp = `${syncFile}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ keyId: a.keyId, rev, mark: m, ...(bare ? { bare: true } : {}) })); fs.renameSync(tmp, syncFile); };
   const aad = (a, rev) => ['ajustes', a.keyId, app, rev].join('|');
-  async function push(a, text, base) { const blob = seal(derive(Buffer.from(a.key, 'base64'), a.keyId, 'ajustes/' + app), aad(a, base + 1), Buffer.from(text)); const r = await api('PUT', '/api/v1/vault/' + app, { base, keyId: a.keyId, blob }); if (!r.error) note(a, r.rev, mark(a, text)); return r; }
+  async function push(a, text, base, bare) { const blob = seal(derive(Buffer.from(a.key, 'base64'), a.keyId, 'ajustes/' + app), aad(a, base + 1), Buffer.from(text)); const r = await api('PUT', '/api/v1/vault/' + app, { base, keyId: a.keyId, blob }); if (!r.error) note(a, r.rev, mark(a, text), bare); return r; }
   // same: nothing to do; pushed: sent; pulled: apply "data" and then call applied(); conflict: ask and call again with keep.
   // applied(settings as they ended up here): small differences in what the app stores do not count as a change, so PCs do not keep correcting each other.
   // "first" = this PC had not agreed on anything with the account yet. "careful" = the settings here are gone: asks before replacing the copy.
+  // "bare" = nothing set up here yet: kept with the mark, so an empty copy is not taken for lost settings later.
   // "fresh" = new installation with default settings: brings the copy without asking.
-  async function sync(settings, { fresh = false, keep = '', careful = false } = {}) {
+  async function sync(settings, { fresh = false, keep = '', careful = false, bare = false } = {}) {
     const a = S.read(); if (!a || a.unreadable || !a.token || !a.key) return { action: 'off', state: status().state };
     const text = stable(settings), mine = mark(a, text), k = known(a), r = await api('GET', '/api/v1/vault/' + app);
     if (r.error) return { action: 'later', error: r.error };
-    if (!r.rev) { const x = await push(a, text, 0); return x.error ? { action: 'later', error: x.error } : { action: 'pushed' }; }
+    if (!r.rev) { const x = await push(a, text, 0, bare); return x.error ? { action: 'later', error: x.error } : { action: 'pushed' }; }
     if (r.keyId !== a.keyId) { await refresh(); return { action: 'later', error: 'key-changed' }; }
     const changedHere = !k || k.mark !== mine, changedThere = !k || k.rev !== r.rev;
-    if (!changedThere && !changedHere) return { action: 'same' };
-    let theirs; if (changedThere) { try { theirs = unseal(derive(Buffer.from(a.key, 'base64'), a.keyId, 'ajustes/' + app), aad(a, r.rev), r.blob).toString('utf8'); } catch { return { action: 'later', error: 'damaged' }; } if (theirs === text) { note(a, r.rev, mine); return { action: 'same' }; } }
-    if ((!changedThere && !careful) || keep === 'here') { const x = await push(a, text, r.rev); return x.error ? { action: 'later', error: x.error } : { action: 'pushed' }; }
+    if (!changedThere && k.bare) careful = false; // the copy was already empty when both agreed: nothing there to protect
+    if (!changedThere && !changedHere) { if (bare && !k.bare) note(a, r.rev, mine, bare); return { action: 'same' }; }
+    let theirs; if (changedThere) { try { theirs = unseal(derive(Buffer.from(a.key, 'base64'), a.keyId, 'ajustes/' + app), aad(a, r.rev), r.blob).toString('utf8'); } catch { return { action: 'later', error: 'damaged' }; } if (theirs === text) { note(a, r.rev, mine, bare); return { action: 'same' }; } }
+    if ((!changedThere && !careful) || keep === 'here') { const x = await push(a, text, r.rev, bare); return x.error ? { action: 'later', error: x.error } : { action: 'pushed' }; }
     const older = k && r.rev < k.rev; // the server went back in time (backup restored): asks instead of applying
     if (!changedThere) theirs = unseal(derive(Buffer.from(a.key, 'base64'), a.keyId, 'ajustes/' + app), aad(a, r.rev), r.blob).toString('utf8');
-    if (keep === 'there' || (!older && !careful && ((!changedHere && k) || (fresh && !k)))) return { action: 'pulled', data: JSON.parse(theirs), at: r.at, first: !k, applied: (now) => note(a, r.rev, mark(a, now ? stable(now) : theirs)) };
+    if (keep === 'there' || (!older && !careful && ((!changedHere && k) || (fresh && !k)))) return { action: 'pulled', data: JSON.parse(theirs), at: r.at, first: !k, applied: (now, bare) => note(a, r.rev, mark(a, now ? stable(now) : theirs), bare) };
     return { action: 'conflict', data: JSON.parse(theirs), at: r.at, first: !k };
   }
   return { app, status, refresh, next, sendCode, feedback, verify, kept, open, reset, renewRecovery, signOut, signOutAll, deleteAccount, devices, setName, setPic, syncName, watch, welcome, offer, skip, docs, sync, removeCopy: () => api('DELETE', '/api/v1/vault/' + app), pendingRecovery: () => (pending ? pending.recovery : ''), store: S };

@@ -107,16 +107,18 @@ async function download(info, onProgress = () => {}, dir = path.join(os.tmpdir()
   const res = await get(info.exe, { timeout: 30000 });
   const total = +res.headers['content-length'] || 0;
   const hash = crypto.createHash('sha256');
-  const out = fs.createWriteStream(file);
+  const out = fs.createWriteStream(file); let broke = null;
+  out.on('error', (e) => { broke ??= e; }); // disk full, or a write still pending when the download stops: never an uncaught error
   let got = 0, last = -1;
   try {
     for await (const c of res) {
       hash.update(c); got += c.length;
-      if (!out.write(c)) await new Promise((r) => out.once('drain', r));
+      if (broke) throw broke;
+      if (!out.write(c)) await require('events').once(out, 'drain');
       const p = total ? Math.floor((got * 100) / total) : -1;
       if (p !== last) { last = p; onProgress(p); }
     }
-    await new Promise((r, j) => out.end((e) => (e ? j(e) : r())));
+    await new Promise((r, j) => (broke ? j(broke) : out.end((e) => (e ? j(e) : r()))));
   } catch (e) { out.destroy(); try { fs.unlinkSync(file); } catch {} throw e; }
   if (hash.digest('hex') !== info.sha256) { try { fs.unlinkSync(file); } catch {} throw new Error('o arquivo baixado não confere (SHA-256); nada foi aberto'); }
   return file;

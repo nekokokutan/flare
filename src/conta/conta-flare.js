@@ -18,7 +18,7 @@ function ligar({ app, store, engine, sites, win, lang, changed, applyPhotos, log
   const settings = createSettings({ client, empty, hurt: () => config.channels.some((c) => !c.webhookUrl), apply, log, read: () => toAccount(config), check: (d) => (newer(d?.version, app.getVersion()) || newer(d?.version, FORMAT) ? 'update' : ''), onChange: () => tell() });
   const save = store.saveConfig; store.saveConfig = () => { save(); settings.changed(); };
   const view = () => ({ ...settings.state(), here: config.discordHere !== false, several: 'discordHere' in config, lang: lang() });
-  const tell = () => { const w = win(); if (w && !w.isDestroyed()) w.webContents.send('conta-flare', view()); };
+  const tell = () => { const w = win(); if (w && !w.isDestroyed() && w.webContents && !w.webContents.isDestroyed()) w.webContents.send('conta-flare', view()); };
   const calls = {
     get: view, retry: () => { settings.run(); return view(); },
     async answer({ keep, second }) {
@@ -31,7 +31,7 @@ function ligar({ app, store, engine, sites, win, lang, changed, applyPhotos, log
   };
   ipcMain.handle('conta-flare', async (e, fn, arg) => { const w = win(); if (!w || e.sender !== w.webContents || !Object.hasOwn(calls, fn)) return null; return calls[fn](arg); });
   let state0 = '';
-  const conta = ligarConta({ client, win, lang, letras: require('./letras.json'), show, onChange: (s) => { if (s.state !== state0) { state0 = s.state; settings.run(); } } });
+  const conta = ligarConta({ client, win, lang, letras: require('./letras.json'), show, later: () => !config.started && !config.sources.length, onChange: (s) => { if (s.state !== state0) { state0 = s.state; settings.run(); } } });
   return { client, conta, settings, start() { state0 = client.status().state; conta.start(); settings.start(); } };
 }
 module.exports = { ligar };

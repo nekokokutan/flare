@@ -3,7 +3,7 @@
    Holding never triggers the element. Usage: <button data-dica="...">  +  Dica.iniciar()  (once). */
 (function (raiz) {
   'use strict';
-  var cfg = { atraso: 500, segurar: 500 };
+  var cfg = { atraso: 500, segurar: 500, margem: 8 };
   var balao = null, alvo = null, pendente = null, timer = 0, segurado = false, iniciado = false;
   var xy = null, obs = null;
   var SEM_SEGURAR = 'input[type=range], input[type=text], input[type=search], input:not([type]), textarea, select, [contenteditable]';
@@ -35,7 +35,7 @@
   }
 
   function posicionar() {
-    var a = alvo.getBoundingClientRect(), M = 8, G = 6, b = balao;
+    var a = alvo.getBoundingClientRect(), M = cfg.margem, G = 6, b = balao;
     var W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
     var w = b.offsetWidth, h = b.offsetHeight;
     var cx = xy ? xy.x : a.left + a.width / 2;
@@ -77,6 +77,7 @@
     op = op || {};
     if (op.atraso != null) cfg.atraso = op.atraso;
     if (op.segurar != null) cfg.segurar = op.segurar;
+    if (op.margem != null) cfg.margem = op.margem;
     if (iniciado) return; iniciado = true;
     var d = document;
     d.querySelectorAll('[data-dica][title]').forEach(semTitle);

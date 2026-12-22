@@ -245,7 +245,7 @@ ol.how li::before { content: counter(n); position: absolute; left: 0; top: 3px; 
   .last { width: auto; padding: 2px; background: none; } .last .grow { display: none; }
   select { max-width: 160px; }
 }
-@container win (max-width: 719px) { #bar p { display: none; } input.size { width: 130px; } }
+@container win (max-width: 719px) { #bar p:not(.why) { display: none; } input.size { width: 130px; } }
 @container win (max-height: 579px) { nav button { height: 30px; } nav button.gap { margin-top: 4px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, *::backdrop { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
@@ -474,7 +474,6 @@ input[type=time]::-webkit-calendar-picker-indicator { display: none; }
 .row.chan .btn { flex: none; }
 .tool.del { color: var(--text-2); } .tool.del:hover { color: #ff6961; background: rgba(255,105,97,.12); }
 .tool.del svg { width: 16px; height: 16px; }
-@container win (max-width: 719px) { .row.chan [data-act=testChannel] { display: none; } }
 .btn.main.red { background: var(--red); color: #fff; }
 
 /* Beta badge */

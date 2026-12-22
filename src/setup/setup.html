@@ -1,79 +1,19 @@
 <!doctype html>
-<html lang="pt-BR">
+<html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src file: data:">
-<title>Flare</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <link rel="stylesheet" href="setup.css">
+<style>
+  /* the window is transparent and 24px larger on each side (608 x 508), so the shadow fits */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  #setup { position: absolute; left: 24px; top: 24px; }
+</style>
 </head>
 <body>
-<div id="light"></div>
-<div id="edge"></div>
-<div id="bar">
-  <button class="wb" id="wMin"><svg viewBox="0 0 12 12"><path d="M1.5 6h9"/></svg></button>
-  <button class="wb x" id="wClose"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
-</div>
-
-<section id="idioma" class="mid">
-  <img class="logo" alt="">
-  <p class="langs-t">Idioma · Language</p>
-  <div class="langs">
-    <button class="lang-opt" id="lPt" lang="pt-BR"><b>Português</b><svg class="ok" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></button>
-    <button class="lang-opt" id="lEn" lang="en"><b>English</b><svg class="ok" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></button>
-  </div>
-</section>
-
-<section id="instalar" class="mid">
-  <img class="logo" alt="">
-  <h1 class="prod" style="margin-top:24px"></h1>
-  <p data-t="what" style="margin-top:8px"></p>
-  <button class="btn main big" id="iGo" data-t="install" style="margin-top:36px"></button>
-</section>
-
-<section id="gerenciar">
-  <div class="head"><img class="logo" alt=""><h1 class="s" id="mT"></h1></div>
-  <button class="opt first" id="mRepair"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L20 9.5M20 4.5v5h-5M19.5 12a7.5 7.5 0 0 1-13 5.1L4 14.5M4 19.5v-5h5"/></svg><span><b id="mRepairT"></b><span data-t="keepD"></span></span><svg class="go" viewBox="0 0 12 12"><path d="M4.5 2l4 4-4 4"/></svg></button>
-  <button class="opt" id="mClean"><svg viewBox="0 0 24 24"><path d="M12 3.5l1.7 4.8 4.8 1.7-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7L12 3.5ZM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></svg><span><b data-t="clean"></b><span data-t="cleanD"></span></span><svg class="go" viewBox="0 0 12 12"><path d="M4.5 2l4 4-4 4"/></svg></button>
-  <button class="opt danger" id="mUn"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 10.5v5.5M13.5 10.5v5.5"/></svg><span><b data-t="un"></b><span data-t="unD"></span></span><svg class="go" viewBox="0 0 12 12"><path d="M4.5 2l4 4-4 4"/></svg></button>
-  <div class="foot"><button class="link" id="mLang"></button></div>
-</section>
-
-<section id="confirmar">
-  <h1 class="s" id="cT"></h1>
-  <div class="lists">
-    <div><b><i></i><span data-t="goes"></span></b><ul id="cGoes"></ul></div>
-    <div class="stay"><b><i></i><span data-t="stays"></span></b><ul id="cStays"></ul></div>
-  </div>
-  <label class="row" id="cRow"><span data-t="alsoData"></span><input type="checkbox" role="switch" class="switch" id="cData"></label>
-  <div class="foot"><button class="btn" id="cNo" data-t="cancel"></button><button class="btn red" id="cYes"></button></div>
-</section>
-
-<section id="aberto">
-  <h1 class="s" id="oT"></h1>
-  <p data-t="openD"></p>
-  <div class="foot"><button class="btn" id="oNo" data-t="cancel"></button><button class="btn main" id="oGo" data-t="openGo"></button></div>
-</section>
-
-<section id="trabalho" class="mid" role="status" aria-live="polite">
-  <div class="spin"></div>
-  <h1 class="s" id="wT"></h1>
-  <p id="wD"></p>
-</section>
-
-<section id="feito" class="mid">
-  <img class="logo" alt="">
-  <h1 id="dT" style="margin-top:24px"></h1>
-  <p id="dD"></p>
-  <button class="btn main big" id="dGo" data-t="close"></button>
-</section>
-
-<section id="falhou" class="mid" role="alert">
-  <div class="bad"><svg viewBox="0 0 24 24"><path d="M12 7v6M12 16.5v.5"/></svg></div>
-  <h1 class="s" id="xT"></h1>
-  <p id="xD"></p>
-  <button class="btn big" id="xGo" data-t="close"></button>
-</section>
-
+<div id="setup"></div>
+<script src="apps.js"></script>
 <script src="setup.js"></script>
+<script src="bridge.js"></script>
 </body>
 </html>

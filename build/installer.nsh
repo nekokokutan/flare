@@ -18,7 +18,7 @@ ManifestDPIAware true
 !define /ifndef FLARE_DATA_DIRNAME "VGen Notifier"     ; %APPDATA%\VGen Notifier (app.setPath('userData') em src/main.js)
 !define /ifndef FLARE_TEMP_DIRNAME "Flare-update"      ; %TEMP%\Flare-update (src/core/updater.js)
 !define /ifndef FLARE_PUBLISHER "7ZONE"
-!define /ifndef FLARE_SENTENCE "Avisos das suas redes, cada um no seu canal do Discord."
+!define /ifndef FLARE_SENTENCE "Avisa no PC ou no Discord quando algo acontece nas suas redes."
 !define FL_MARK ".flare-anterior"                       ; marca a cópia guardada da versão anterior
 
 Var fl_mode      ; install | repair | clean | uninstall
@@ -53,6 +53,28 @@ Var fl_extra
   Var fl_hadDesktop
   Var fl_wasInstalled
 !endif
+
+# "--after=<pid>": opened by another installer that is closing. Waits for it, because two can't be open at the same time.
+!macro FL_AFTER
+  Push $R0
+  Push $R1
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "--after=" $R1
+  ${IfNot} ${Errors}
+    System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i R1)p.R0'
+    ${If} $R0 P<> 0
+      System::Call 'kernel32::WaitForSingleObject(p R0, i 60000)'
+      System::Call 'kernel32::CloseHandle(p R0)'
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  Pop $R1
+  Pop $R0
+!macroend
+!macro preInit
+  !insertmacro FL_AFTER
+!macroend
 
 # ---------------------------------------------------------------- helpers
 
@@ -122,6 +144,8 @@ Function ${PFX}flUiWrite
   FileWriteUTF16LE $R3 "botao=$fl_uiKind$\r$\n"
   FileWriteUTF16LE $R3 "pasta=$INSTDIR$\r$\n"
   FileWriteUTF16LE $R3 "exe=${APP_EXECUTABLE_FILENAME}$\r$\n"
+  FileWriteUTF16LE $R3 "instalador=$EXEPATH$\r$\n"
+  FileWriteUTF16LE $R3 "desinstalador=${UNINSTALL_FILENAME}$\r$\n"
   FileWriteUTF16LE $R3 "dadosPasta=$APPDATA\${FLARE_DATA_DIRNAME}$\r$\n"
   FileWriteUTF16LE $R3 "modo=$fl_mode$\r$\n"
   FileWriteUTF16LE $R3 "dados=$fl_delData$\r$\n"
@@ -271,11 +295,12 @@ Function ${PFX}flIsRunning
 FunctionEnd
 
 # Ends the processes that run from inside the program folder (except this installer).
+# One stuck while closing has no ExecutablePath and still holds the .exe: it is found by its command line.
 Function ${PFX}flKill
   System::Call 'kernel32::GetCurrentProcessId()i.r9'
   System::Call 'kernel32::SetEnvironmentVariable(t "FLARE_DIR", t "$INSTDIR\")'
   System::Call 'kernel32::SetEnvironmentVariable(t "FLARE_SELF", t "$9")'
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "if ($$env:FLARE_DIR.Length -lt 8 -or -not $$env:FLARE_DIR.EndsWith('\')) { exit 2 }; Get-CimInstance Win32_Process | ? { $$_.ProcessId -ne [int]$$env:FLARE_SELF -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase') } | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "if ($$env:FLARE_DIR.Length -lt 8 -or -not $$env:FLARE_DIR.EndsWith('\')) { exit 2 }; Get-CimInstance Win32_Process | ? { $$_.ProcessId -ne [int]$$env:FLARE_SELF -and (($$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase')) -or (-not $$_.ExecutablePath -and $$_.CommandLine -and $$_.CommandLine.TrimStart([char]34).StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase'))) } | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
   Pop $R0                     ; sem PowerShell não encerra nada pelo nome (poderia ser outra cópia): pede para fechar
 FunctionEnd
 
@@ -1267,6 +1292,7 @@ SectionEnd
 !ifdef BUILD_UNINSTALLER
 
 !macro customUnInit
+  !insertmacro FL_AFTER
   StrCpy $fl_mode "uninstall"
   StrCpy $fl_delData 0
   StrCpy $fl_error ""

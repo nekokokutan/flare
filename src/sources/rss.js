@@ -24,7 +24,8 @@ function parseFeed(xml, base) {
     return { event: 'post', id: txt(e.guid) || txt(e.id) || url || txt(e.title), title: stripHtml(txt(e.title)) || text.split('\n')[0].slice(0, 120) || 'Nova publicação', text: text.slice(0, 400), url, image: img && abs(img, base), when: txt(e.pubDate) || txt(e.published) || txt(e.updated) || txt(e['dc:date']) || undefined };
   });
   const c = rss || atom;
-  return { title: stripHtml(txt(c.title)), link: href(c.link), image: abs(txt(c.image?.url) || txt(c.logo) || txt(c.icon) || '', base), items };
+  const pic = txt(c.image?.url) || txt(c.logo) || txt(c.icon);
+  return { title: stripHtml(txt(c.title)), link: href(c.link), image: pic ? abs(pic, base) : '', items };
 }
 
 module.exports = {

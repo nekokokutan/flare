@@ -2,6 +2,13 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.18.1 (22/12/2026)
+
+- Instalador novo, igual ao dos nossos outros apps: mostra o andamento em %, oferece a versão mais nova e, se algo falhar, deixa tentar de novo.
+- Na janela pequena, voltaram o botão Testar dos canais e o aviso de Não perturbe ligado. O menu usa as mesmas explicações do resto do app.
+- Na primeira abertura aparece só a boas-vindas do Flare. A conta se oferece na próxima vez.
+- Na conta, apagar, sair e começar do zero pedem uma confirmação mais segura, e a janela acompanha a troca de idioma.
+
 ## 2.18.0 (22/12/2026)
 
 - Leve tudo para outro PC: em Ajustes, exporte seus avisos, canais e opções para um arquivo e importe onde quiser. Os logins das redes não vão.

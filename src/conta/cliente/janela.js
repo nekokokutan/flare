@@ -1,4 +1,5 @@
 // Sign-in window for Electron apps. Use: abrirConta({ client, lang, parent }) returns a promise with the final state.
+// session: optional, for apps where file:// can't read inside app.asar (fuse grantFileProtocolExtraPrivileges off).
 const { BrowserWindow, ipcMain, clipboard, dialog } = require('electron');
 const path = require('path'), fs = require('fs');
 const GAP = 24;
@@ -9,10 +10,11 @@ function when(ms, lang) {
   return new Date(ms).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 }
 
-function abrirConta({ client, lang = 'pt', parent, apps = ['flare', 'nowbar', 'tikko', 'whisk', 'rittomi', 'rittomistudio'], names = { flare: 'Flare', nowbar: 'Nowbar', tikko: 'Tikko', whisk: 'Whisk', nexus: 'Nexus', rittomi: 'Rittomi', rittomistudio: 'Rittomi Studio' }, show = true }) {
+function abrirConta({ client, lang = 'pt', parent, apps = ['flare', 'nowbar', 'tikko', 'whisk', 'rittomi', 'rittomistudio'], names = { flare: 'Flare', nowbar: 'Nowbar', tikko: 'Tikko', whisk: 'Whisk', nexus: 'Nexus', rittomi: 'Rittomi', rittomistudio: 'Rittomi Studio' }, show = true, session }) {
   if (win) { win.focus(); return done; }
   const w = win = new BrowserWindow({ width: 420 + 2 * GAP, height: 510 + 2 * GAP, title: '7ZONE', parent, show: false, center: true, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
-    webPreferences: { preload: path.join(__dirname, 'janela-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
+    webPreferences: { preload: path.join(__dirname, 'janela-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, ...(session ? { session } : {}) } });
+  w.setLang = (l) => { lang = l === 'en' ? 'en' : 'pt'; };
   // Signed in from another app while this window waited: it closes by itself.
   let mine = ['in', 'locked'].includes(client.status().state); const unwatch = client.watch((s) => { if (s.state === 'in' && !mine && !w.isDestroyed()) w.close(); });
   const left = async (p) => { const r = await p; mine = client.status().state === 'in'; return r; };
@@ -43,4 +45,6 @@ function abrirConta({ client, lang = 'pt', parent, apps = ['flare', 'nowbar', 't
   done = new Promise((ok) => w.once('closed', () => { ipcMain.removeHandler('conta'); unwatch(); win = null; client.skip(); client.welcome(); ok(client.status()); })); // already greeted in this window
   return done;
 }
-module.exports = { abrirConta, janela: () => win };
+// The app's language changed with the window open.
+function idioma(l) { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) { win.setLang(l); win.webContents.executeJavaScript(`setLang(${JSON.stringify(l === 'en' ? 'en' : 'pt')})`).catch(() => {}); } }
+module.exports = { abrirConta, idioma, janela: () => win };
