@@ -4,6 +4,16 @@
 // (errors, alert titles), matching the {x} templates. {x|-} drops the leading article ("da Twitch" -> "Twitch").
 (function (root) {
   const EN = {
+    // ---- primeiro uso: passo a passo dentro do app
+    'Escolha um perfil do YouTube, da Twitch ou de outra rede. Quando ele publicar, o Flare avisa na tela ou no Discord.': 'Pick a YouTube, Twitch or other profile. When it posts, Flare lets you know on screen or in Discord.',
+    'No Discord, abra Configurações de usuário › Avançado e ligue o Modo desenvolvedor.': 'In Discord, open User Settings › Advanced and turn on Developer Mode.',
+    'Clique com o botão direito na pessoa ou no cargo e escolha Copiar ID.': 'Right-click the person or role and choose Copy ID.',
+    'Cole o número no campo ID, ao lado do nome.': 'Paste the number in the ID box, next to the name.',
+    'Ver com imagens no site do Discord': 'See it with pictures on the Discord site',
+    'No Discord, passe o mouse no canal onde os avisos vão aparecer e clique na engrenagem.': 'In Discord, hover the channel where alerts should go and click the gear.',
+    'Vá em Integrações › Webhooks › Novo webhook.': 'Go to Integrations › Webhooks › New Webhook.',
+    'Clique em Copiar URL do webhook e cole aqui em cima.': 'Click Copy Webhook URL and paste it above.',
+    'Ver com imagens': 'See it with pictures',
     // ---- pages and bar
     'Avisos': 'Alerts', 'Na tela': 'On Screen', 'Não perturbe': 'Do Not Disturb', 'Histórico': 'History', 'Contas': 'Accounts', 'Ajustes': 'Settings', 'Seções': 'Sections',
     'Minimizar': 'Minimize', 'Restaurar': 'Restore', 'Maximizar': 'Maximize', 'Fechar': 'Close', 'Voltar': 'Back', 'Cancelar': 'Cancel',

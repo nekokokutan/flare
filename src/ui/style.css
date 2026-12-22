@@ -504,3 +504,9 @@ select > button { all: unset; min-width: 0; overflow: hidden; } selectedcontent 
 .dc-sign { margin-top: 8px; font-size: 13px; } .dc-link { color: #00a8fc; }
 /* Test copy: red banner at the top, impossible to mistake for the real Flare. */
 :root.teste body::after { content: 'TESTE'; position: fixed; z-index: 999; top: 0; left: 50%; transform: translateX(-50%); padding: 2px 14px; border-radius: 0 0 8px 8px; background: #ff3b30; color: #fff; font: 700 11px/16px system-ui; letter-spacing: .12em; pointer-events: none; }
+
+/* primeiro uso: frase embaixo do "Nenhum aviso ainda" e passo a passo curto (webhook, ID) */
+.empty .empty-sub { max-width: 320px; margin: 4px auto 14px; color: var(--text-2); font-size: 12px; line-height: 16px; text-align: center; }
+.sb ol.steps { margin: 10px 2px 6px; padding-left: 20px; color: var(--text-2); font-size: 12px; line-height: 16px; }
+.sb ol.steps li { margin: 0 0 4px; padding-left: 2px; }
+.sb ol.steps li::marker { color: var(--text); font-weight: 600; }
