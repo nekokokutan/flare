@@ -34,7 +34,7 @@
 <details>
 <summary><b>More clips</b>: the app's pages, your name on Discord, and search</summary>
 
-<p align="center"><img src="media/pages-215.gif" alt="Alerts, on screen, Discord, do not disturb and history" width="100%"></p>
+<p align="center"><img src="media/pages-2183.gif" alt="Alerts, on screen, Discord, do not disturb, history and accounts" width="100%"></p>
 <p align="center"><img src="media/look-2183.gif" alt="Your name on Discord" width="100%"></p>
 <p align="center"><img src="media/history-215.gif" alt="Find any alert: search your history and filter by network" width="100%"></p>
 
