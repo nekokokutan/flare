@@ -2,6 +2,11 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.18.3 (22/12/2026)
+
+- Configurar ficou mais fácil: o passo a passo para pegar o link do canal do Discord e o ID de uma pessoa ou cargo aparece dentro do app, sem precisar abrir o site.
+- A tela de avisos vazia explica em uma frase o que o Flare faz.
+
 ## 2.18.2 (22/12/2026)
 
 - Mensagens mais claras quando falta o link do site ou do canal do Discord.

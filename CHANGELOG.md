@@ -2,6 +2,11 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.18.3 (22/12/2026)
+
+- Easier setup: the steps to get a Discord channel link and the ID of a person or role now show inside the app, no need to open the website.
+- The empty alerts screen explains in one line what Flare does.
+
 ## 2.18.2 (22/12/2026)
 
 - Clearer messages when the site link or the Discord channel link is missing.
