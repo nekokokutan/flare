@@ -7,32 +7,29 @@
 <p align="center">
   For artists and streamers. Flare watches VGen, Twitch, YouTube, X, Instagram and more,<br>
   and lets you know the way you like:<br>
-  <b>right on your screen, on Discord, or both.</b> And when you're playing, it waits.
+  <b>right on your screen, on Discord, or both.</b> When you're playing, it waits or stays out of your way.
 </p>
 
 <p align="center">
   <a href="../../releases/latest"><img src="media/download.png" alt="Download Flare" width="320"></a>
 </p>
 
-<p align="center"><b>Free · Windows · open source</b> · the app is in Portuguese for now</p>
+<p align="center"><b>Free · Windows · open source</b> · in English and Portuguese</p>
 <p align="center"><sub>Windows showed a warning? <a href="#-is-it-safe">It's not a virus, here's why</a>.</sub></p>
 
 <br>
 
-## ✦ What's new
+## ✦ What's new in 2.15
 
-<p align="center"><img src="media/new.png" alt="New in Flare 2.13. Game mode: nothing pops up over your fullscreen game, alerts wait until you're done, and one switch turns that off. Put alerts anywhere: any monitor, nine spots, 70% to 200% in size. A color for each network. A glow on the edges of your screen. Your screen, Discord or both." width="100%"></p>
+- **Game mode, your way.** Playing fullscreen? By default, alerts wait and show up when you're done. Rather see them right there? Pick **Show on top, without getting in the way**: your mouse and clicks go straight through the alert, and the game keeps the focus. (Some games take over the whole screen and may still hide it. Borderless window is the safe bet.) Discord gets everything right away, either way.
+- **Do Not Disturb.** Turn it on now, or let it turn on by itself: in games, while you're live or recording in OBS, with certain apps open, or on a schedule. You choose what still gets through.
+- **Your Discord channels in one place.** Test, edit or delete them on the new **Discord** page, and set one name and photo for all of them.
+- **Find any alert.** Search your history and filter it by network or date.
+- **Colors and effects.** The alert, its border and the glow each follow the network's color, until you pick another. Glow, aura, lightning, snow or fire.
+- **English and Portuguese.** The installer asks which one first. Not sure what an option does? Rest the mouse on it.
 
-- **Game mode.** Playing fullscreen? Nothing pops up over your game. Alerts wait and show up when you're done (more than 3 become a single one), and Discord still gets them right away. Want them during the game too? Turn off **Modo de jogo** and they come through.
-- **Put it anywhere.** Pick the monitor, one of nine spots, the size (70% to 200%) and how long it stays, from 4 seconds to "until I close it". The preview shows where it lands. It can also follow the monitor you're using.
-- **A color for each network.** The alert, the glow and the Discord message match. Every network comes with its own color, and you can change any of them.
-- **Discord is optional.** Each alert picks where it shows up, so you can start with just your PC.
-- **Easier logins.** Log in on the real site, and the window closes by itself when you're in.
+What changed in every version is in the [changelog](CHANGELOG.md).
 
-All of it lives in one page of the app, **Na tela** (On screen). Every version is on the [Releases page](../../releases).
-
-<p align="center"><img src="media/alert.gif" alt="Alerts drop down right on your screen, with a glow in the network's color" width="100%"></p>
-<p align="center"><img src="media/game.gif" alt="Game mode: nothing pops up over a fullscreen game, your alerts drop down when you're done" width="100%"></p>
 <p align="center"><img src="media/screen.gif" alt="Put it anywhere: pick the monitor, the spot, the size and the colors" width="100%"></p>
 
 ## ✦ What it does
@@ -49,7 +46,7 @@ All of it lives in one page of the app, **Na tela** (On screen). Every version i
 
 </details>
 
-<p align="center"><sub>Recorded with the app's real interface and sample data. The desktop and the game are just props.</sub></p>
+<p align="center"><sub>Recorded with the app's real interface and sample data. These clips are from an earlier version, in Portuguese. New ones are on the way.</sub></p>
 
 ## ✦ What it watches
 
@@ -68,20 +65,20 @@ All of it lives in one page of the app, **Na tela** (On screen). Every version i
 
 ## ✦ Get started
 
-1. Download the `.exe` from **[Releases](../../releases/latest)** and install it.
-2. In **Avisos** (Alerts), click **Novo aviso** (New alert), then paste a profile link or pick a network. If it needs your login, Flare opens the real site in a window for you.
-3. Pick where to alert (**Na tela do PC**, on your screen, or **No Discord**) and what to alert about. **Testar** shows you one before you save.
+1. Download the `.exe` from **[Releases](../../releases/latest)** and open it. Pick your language, then install. Run it again later to repair, do a clean install or uninstall.
+2. The first time, Flare walks you through it. Later, go to **Alerts**, click **New alert**, then paste a profile link or pick a network. If it needs your login, Flare opens the real site in a window for you.
+3. Pick where to alert (on screen, on Discord, or both) and what to alert about. **Test** shows you one before you save.
 
 **Want it on Discord too?** You need a server where you can edit channels. Open the channel, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. Paste it in Flare when it asks. A webhook is just a link that lets Flare post in that channel. DM alerts post the message there too, so use a channel only you can see for those.
 
-That's it. Flare starts with Windows (there's a switch for that in **Ajustes**, Settings) and checks in the background (every 2 minutes by default, VGen every 5, both adjustable).
+That's it. Flare starts with Windows (there's a switch for that in **Settings**) and checks in the background (every 2 minutes by default, VGen every 5, both adjustable).
 
 ## ✦ Is it safe?
 
 - **You can read all of it.** The [source code](src) is right here, under the [MIT license](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan), part of [7ZONE](https://7zone.com.br).
 - **It only reads,** and only what you can already see: public pages, and your own accounts through your own login, the same way your browser does. You log in on the real site, never on a form of ours.
 - **Your logins and webhooks stay on your PC,** encrypted with Windows' own storage. Flare talks to the networks you add, to Discord if you use it, and to GitHub to look for updates. There's no server of ours in between.
-- **Updates are checked.** Flare updates itself from this page's Releases, and only opens the installer if its SHA-256 (the file's fingerprint) matches. You can turn that off.
+- **Updates are checked.** Flare updates itself from this page's Releases, and only opens an installer that has our signature and the right SHA-256 (the file's fingerprint). You can turn automatic updates off. It keeps a copy of your settings and logins before each update.
 - **One thing to know:** sites change, so a network can stop working until an update. And reading some sites this way may go against their terms, so use it with your own accounts and at your own risk.
 
 > [!CAUTION]
