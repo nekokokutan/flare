@@ -169,7 +169,7 @@ const actions = {
   snapshot,
   async resolve({ network, input }) {
     const net = networks[network] || fail('Rede desconhecida.');
-    if (!net.ownOnly && !str(input)) fail('Preencha o perfil.');
+    if (!net.ownOnly && !str(input)) fail(network === 'rss' ? 'Cole o link do site.' : 'Preencha o perfil.');
     const target = await net.resolve(str(input), engine.ctx);
     if (network === 'twitch') target.own = !!sites.twitch?.user && target.handle === sites.twitch.user;
     const dup = store.config.sources.find((s) => s.network === network && s.target.id === target.id);
@@ -227,6 +227,7 @@ const actions = {
     if (ch && url === maskHook(ch.webhookUrl)) url = ''; // link unchanged
     if (url.includes('•')) fail('Para trocar o link, apague tudo e cole o novo.');
     if (!ch || url) {
+      if (!url) fail('Cole o link do webhook.');
       if (!WEBHOOK_RE.test(url) && !isTestHook(url)) fail('Esse link não é de um webhook do Discord.');
       if (store.config.channels.some((c) => c !== ch && c.webhookUrl === url)) fail('Esse webhook já está em outro canal da lista.');
       const r = await inspect(fetch, url);

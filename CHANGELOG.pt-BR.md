@@ -2,6 +2,11 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.18.2 (22/12/2026)
+
+- Mensagens mais claras quando falta o link do site ou do canal do Discord.
+- Com o aviso na tela desligado, os controles dele ficam apagados.
+
 ## 2.18.1 (22/12/2026)
 
 - Instalador novo, igual ao dos nossos outros apps: mostra o andamento em %, oferece a versão mais nova e, se algo falhar, deixa tentar de novo.

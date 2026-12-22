@@ -56,6 +56,8 @@
   h2 { width: 100%; text-align: left; font-size: 13px; line-height: 17px; font-weight: 600; margin: 16px 0 8px 4px; } h1 { overflow-wrap: anywhere; }
   #list { width: 100%; flex: 0 1 auto; overflow-y: auto; scrollbar-width: none; min-height: 0; display: grid; gap: 8px; align-content: start; } .pc { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--card); text-align: left; } .pc div { flex: 1; min-width: 0; } .pc b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pc small { display: block; font-size: 12px; line-height: 16px; color: var(--text-2); } .pc em { font-style: normal; color: var(--tint); font-size: 12px; } .pc .btn { height: 28px; padding: 0 13px; }
   .btn.arm { background: #c42b1c; color: #fff; }
+  .conta-dica{position:fixed;inset:auto;margin:0;border:0;box-sizing:border-box;width:max-content;max-width:270px;padding:8px 12px;border-radius:12px;corner-shape:superellipse(1.3);background:#38363a;color:rgba(255,255,255,.93);box-shadow:0 0 0 .5px rgba(255,255,255,.1),0 8px 24px rgba(0,0,0,.45);font:400 12px/16px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-wrap:break-word;pointer-events:none}
+  .tell { width: 100%; padding: 12px 16px 10px; text-align: left; } .tell b { display: block; font-weight: 600; } .tell span { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--text-2); }
   #zero.arm { box-shadow: inset 0 0 0 1px var(--red); }
   #zero.arm b { color: var(--red); }
 </style>
@@ -81,7 +83,7 @@
   <button class="link" id="toLost" data-t="lost"></button></section>
 
 <section id="lost"><h1 style="margin-top:0" data-t="lostT"></h1><p data-t="lostD"></p><div style="height:14px"></div>
-  <div class="opt"><b data-t="lostA"></b><span data-t="lostAD"></span></div><button class="opt" id="zero"><b data-t="lostB"></b><span data-t="lostBD"></span></button><div class="err" role="alert" style="margin-top:10px"></div></section>
+  <div class="tell"><b data-t="lostA"></b><span data-t="lostAD"></span></div><button class="opt" id="zero"><b data-t="lostB"></b><span data-t="lostBD"></span></button><div class="err" role="alert" style="margin-top:10px"></div></section>
 
 <section id="name"><img class="logo app" alt=""><h1 data-t="nameT"></h1><p data-t="nameD"></p>
   <form id="fName" novalidate><input class="in" id="who" autocomplete="nickname" maxlength="120" spellcheck="false" data-p="nameP"><button class="btn main" data-t="next"></button><div class="err" role="alert"></div></form>
@@ -123,6 +125,18 @@ function go(s) {
   here = s; disarm(); $$('section').forEach((e) => e.classList.toggle('on', e.id === s)); $('#back').classList.toggle('on', ['otp', 'lost'].includes(s)); err();
   if (s === 'otp') { bad = false; $('#boxes').classList.remove('bad'); $('#code').value = ''; boxes(); } live(); if (s === 'name') $('#who').value = name; if (s === 'pcs') pcs();
   const f = (s !== 'pcs' && $('#' + s + ' input:not([type=checkbox])')) || $('#' + s + ' .btn'); if (f && s !== 'pcs') f.focus();
+}
+// Own balloon, never the Windows one: rest the mouse for 0.5 s or reach the button with the keyboard. text() returning '' shows nothing.
+let tip = null, tipAt = null, tipTimer = 0;
+function noTip() { clearTimeout(tipTimer); tipAt = null; if (tip) { tip.remove(); tip = null; } }
+function balloon(b, text) {
+  const show = () => {
+    const v = b.isConnected && text(); noTip(); if (!v) return; tipAt = b; tip = el('div', { className: 'conta-dica', textContent: v }); tip.popover = 'manual'; tip.setAttribute('role', 'tooltip'); document.body.append(tip); tip.showPopover();
+    const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect(), up = r.top - t.height - 8; tip.style.left = Math.round(Math.max(32, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 32))) + 'px'; tip.style.top = Math.round(up >= 32 ? up : r.bottom + 8) + 'px';
+  };
+  const soon = (ms) => { clearTimeout(tipTimer); tipTimer = setTimeout(show, ms); };
+  b.addEventListener('pointermove', (e) => { if (tipAt !== b && !e.buttons && e.pointerType !== 'touch') soon(500); }); b.addEventListener('focus', () => { if (b.matches(':focus-visible')) soon(700); });
+  for (const n of ['pointerleave', 'pointerdown', 'blur', 'keydown']) b.addEventListener(n, noTip);
 }
 // Texts that carry the email or the name.
 function live() { if (here === 'otp') put($('#otpD'), 'otpD'); if (here === 'done') { put($('#doneD'), 'doneD'); const k = fresh ? 'done' : 'back'; $('#doneT').textContent = name ? T(k + 'N').replace('{n}', () => name) : T(k + 'T'); } }
@@ -183,13 +197,14 @@ $('#x').onclick = $('#noLogin').onclick = $('#finish').onclick = () => window.co
 function texts() {
   document.documentElement.lang = I.lang === 'en' ? 'en' : 'pt-BR';
   $$('[data-t]').forEach((e) => (e.textContent = T(e.dataset.t))); $$('[data-p]').forEach((e) => { e.placeholder = T(e.dataset.p); e.setAttribute('aria-label', e.placeholder); }); $$('[data-a]').forEach((e) => e.setAttribute('aria-label', T(e.dataset.a)));
+  $('#x').setAttribute('aria-label', T('close')); $('#back').setAttribute('aria-label', T('back'));
 }
 // Called by the app when its language changes with this window open.
 function setLang(l) { l = l === 'en' ? 'en' : 'pt'; if (l === I.lang) return; disarm(); I.lang = l; texts(); live(); err(); tick(); if (here === 'pcs') { const typing = nick.value; pcs(); nick.value = typing; } }
 (async () => {
   I = { ...I, ...(await window.conta.info()) }; document.documentElement.dataset.app = I.app; texts();
   $$('.app').forEach((e) => (e.src = `icones/${I.app}.png`)); $('.apps').append(...I.apps.map((a) => { const d = el('div', {}); d.append(el('img', { src: `icones/${a}.png`, alt: NAMES[a] })); return d; }));
-  for (const [b, k] of [['#x', 'close'], ['#back', 'back']]) { $(b).title = T(k); $(b).setAttribute('aria-label', T(k)); }
+  balloon($('#x'), () => T('close')); balloon($('#back'), () => T('back'));
   email = I.email || ''; name = I.name || ''; $('#email').value = email; setInterval(tick, 500); if (I.recovery) showKey(I.recovery); else go(I.screen || 'mail');
 })();
 </script>

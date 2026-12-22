@@ -2,6 +2,11 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.18.2 (22/12/2026)
+
+- Clearer messages when the site link or the Discord channel link is missing.
+- When the on-screen alert is off, its controls are dimmed.
+
 ## 2.18.1 (22/12/2026)
 
 - New installer, the same as our other apps: shows progress in %, offers the newest version and, if something fails, lets you try again.

@@ -437,6 +437,9 @@ input[type=time]::-webkit-calendar-picker-indicator { display: none; }
 .news ul { margin: 0; padding-left: 16px; }
 .news li { line-height: 19px; padding: 3px 0; }
 .news li::marker { color: var(--accent); }
+/* On-screen alert is off: its controls rest, but picking a place still turns it on */
+.card.off > :is([data-key=mapa], [data-key=segue], [data-key=tamanho], [data-key=duracao]) { opacity: .45; }
+select > button { all: unset; min-width: 0; overflow: hidden; } selectedcontent { display: block; overflow: hidden; text-overflow: ellipsis; }
 .ub { display: flex; align-items: center; gap: 8px; margin-top: 20px; }
 .inner { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 28px; border-radius: 8px; }
 
