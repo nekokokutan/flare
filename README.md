@@ -7,7 +7,7 @@
 <p align="center">
   For artists and streamers. Flare watches VGen, Twitch, YouTube, X, Instagram and more,<br>
   and lets you know the way you like:<br>
-  <b>right on your screen, on Discord, or both.</b> When you're playing, it waits or stays out of your way.
+  <b>right on your screen, on Discord, or both.</b> In a fullscreen game? Alerts wait and show up when you leave it.
 </p>
 
 <p align="center">
@@ -22,10 +22,9 @@
 <br>
 
 <p align="center"><img src="media/alert-215.gif" alt="Alerts drop down right on your screen, each in its network's color" width="100%"></p>
-<p align="center"><img src="media/game-215.gif" alt="Game mode: alerts show up on top of a fullscreen game without taking the mouse, while Discord gets them too" width="100%"></p>
-<p align="center"><sub>Alerts are Flare's own, with sample data. Game clip: <a href="https://www.youtube.com/watch?v=jq0Mp5ZscS4">CS2 with RTX On</a>, by stanley murasakie.</sub></p>
-<p align="center"><img src="media/add-215.gif" alt="Add an alert in seconds" width="100%"></p>
+<p align="center"><sub>Sample data. The window behind the alerts is just an example, it could be anything you have open.</sub></p>
 <p align="center"><img src="media/screen-215.gif" alt="Put it anywhere: pick the monitor, the spot, the size and the colors" width="100%"></p>
+<p align="center"><img src="media/add-215.gif" alt="Add an alert in seconds" width="100%"></p>
 
 ## ✦ What it does
 
@@ -76,7 +75,7 @@ That's it. Flare starts with Windows (there's a switch for that in **Settings**)
 - **Two PCs? One alert.** With the account, choose which PC sends to Discord, so nothing shows up twice.
 - **Tidier windows.** Small dialogs now open centered, and you'll find our other apps in **Settings**.
 - **Safer on your PC.** Your Discord webhooks are stored encrypted, and uninstalling with **Also delete my settings and login** clears the safety copies too.
-- **Game mode, your way.** Playing fullscreen? By default, alerts wait and show up when you're done. Rather see them right there? Pick **Show on top, without getting in the way**: your mouse and clicks go straight through the alert, and the game keeps the focus. (Some games take over the whole screen and may still hide it. Borderless window is the safe bet.) Discord gets everything right away, either way.
+- **Game mode.** Playing fullscreen? Nothing pops up over your game. Alerts wait and show up when you leave it. Rather see them while you play? Pick **Show on top, without getting in the way**: your mouse and clicks go straight through the alert, and the game keeps the focus. (Some games take over the whole screen and may still hide it. Borderless window is the safe bet.) Discord gets everything right away, either way.
 - **Do Not Disturb.** Turn it on now, or let it turn on by itself: in games, while you're live or recording in OBS, with certain apps open, or on a schedule. You choose what still gets through.
 - **Your Discord channels in one place.** Test, edit or delete them on the new **Discord** page, and set one name and photo for all of them.
 - **Find any alert.** Search your history and filter it by network or date.
