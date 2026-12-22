@@ -2,14 +2,20 @@
 const WEBHOOK_RE = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+\/?$/;
 const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
 const isHttp = (u) => /^https?:\/\/\S+$/.test(u || '');
+const { T } = require('../ui/i18n');
 
 const parseMention = (m) => [...new Set(String(m || '').split(',').map((x) => x.trim()).filter((x) => x === 'everyone' || x === 'here' || /^(u:)?\d{15,22}$/.test(x)))].slice(0, 20);
+// Assinatura no fim da mensagem (o rodapé do embed não aceita link). Quem chama decide o texto; vazio = sem assinatura.
+let credit = () => '';
+const setCredit = (fn) => { credit = fn; };
+const CREDIT_URL = 'https://github.com/nekokokutan/flare';
 function buildPayload(net, item, mention) {
+  const sign = credit();
   const embed = {
     color: item.color ?? net.color,
-    title: clip(item.title, 256) || 'Novidade',
+    title: clip(item.title, 256) || T('Novidade'),
     url: isHttp(item.url) ? item.url : undefined,
-    description: clip(item.text, 1500) || undefined,
+    description: (clip(item.text, 1500) + (sign ? `${item.text ? '\n\n' : ''}[${sign}](${CREDIT_URL})` : '')) || undefined,
     author: item.author ? { name: clip(item.author, 256), icon_url: isHttp(item.avatar) ? item.avatar : undefined, url: isHttp(item.authorUrl) ? item.authorUrl : undefined } : undefined,
     image: isHttp(item.image) ? { url: item.image } : undefined,
     fields: (item.fields || []).filter((f) => f && f.value).slice(0, 10).map((f) => ({ name: clip(f.name, 256), value: clip(f.value, 1024), inline: true })),
@@ -18,7 +24,7 @@ function buildPayload(net, item, mention) {
   };
   const payload = { username: net.name, embeds: [embed], allowed_mentions: { parse: [] } };
   // "Ver mais": abre o lugar exato (o comentário, a DM, a live). Botão de link, que webhook comum pode mandar.
-  if (isHttp(item.url) && item.url.length <= 512) payload.components = [{ type: 1, components: [{ type: 2, style: 5, label: item.more || 'Ver mais', url: item.url }] }];
+  if (isHttp(item.url) && item.url.length <= 512) payload.components = [{ type: 1, components: [{ type: 2, style: 5, label: item.more || T('Ver mais'), url: item.url }] }];
   // Uma ou várias, separadas por vírgula: everyone, here, "u:<id>" (pessoa) e "<id>" (cargo).
   const marks = parseMention(mention);
   if (marks.length) {
@@ -53,7 +59,7 @@ function createQueue({ store, fetch: fetchFn, onChange, log }) {
 
   function activity(entry) {
     state.activity.unshift(entry);
-    state.activity.length = Math.min(state.activity.length, 150);
+    state.activity.length = Math.min(state.activity.length, 1000); // a busca do Histórico olha tudo
   }
   function setStatus(id, status, error) {
     const a = state.activity.find((x) => x.id === id);
@@ -141,4 +147,4 @@ async function inspect(fetchFn, url) {
   const b = await res.json().catch(() => ({}));
   return { ok: true, name: b.name || '' };
 }
-module.exports = { parseMention, createQueue, buildPayload, inspect, WEBHOOK_RE, clip, nameFor, checkName, setAvatar };
+module.exports = { setCredit, CREDIT_URL, parseMention, createQueue, buildPayload, inspect, WEBHOOK_RE, clip, nameFor, checkName, setAvatar };

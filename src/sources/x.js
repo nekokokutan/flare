@@ -32,18 +32,25 @@ module.exports = {
     const out = [];
     const rest = ['mention', 'follow', 'like', 'other'].filter((k) => ctx.events.includes(k));
     const dm = ctx.events.includes('dm'), count = (r) => unread({ badges: r?.badges || [], title: 0 }).message;
-    let box = null, boxError = null;
+    let box = null, boxError = null, page = null, pageError = null;
     // Uma visita às notificações (que também mostra o número de mensagens) e uma às mensagens. Abrir a caixa pode zerar o número, por isso ela vem depois.
-    const page = await ctx.sites.x.read(undefined, { list: rest.length > 0 });
+    // Uma parte que falha não cala a outra.
+    try { page = await ctx.sites.x.read(undefined, { list: rest.length > 0 }); } catch (e) { if (e.kind === 'auth' || !dm) throw e; pageError = e; }
     if (dm) {
       try { box = await ctx.sites.x.read(INBOX, { list: true }); } catch (e) { if (e.kind === 'auth') throw e; boxError = e; }
     }
-    if (rest.length) out.push(...pickNew(page.items, (k) => ctx.seen('x:' + k)).map(toItem));
+    if (pageError && !box) throw pageError;
+    if (rest.length && pageError) ctx.fail?.(rest, pageError);
+    if (rest.length && page) out.push(...pickNew(page.items, (k) => ctx.seen('x:' + k)).map(toItem));
     if (dm) {
-      const unreadNow = count(page), last = ctx.data.dms;
-      // Com a lista do chat na tela, quem manda é a bolinha de cada conversa. O número só serve quando ela não aparece.
-      const more = typeof last === 'number' && !box?.items[0]?.dm ? Math.max(0, unreadNow - last) : 0;
+      const last = ctx.data.dms, unreadNow = page ? count(page) : last;
+      // Com a lista do chat na tela, quem manda é a bolinha de cada conversa. O número serve quando nenhuma tem bolinha (ou o X mudou a marca).
+      const dots = !!box?.items.some((i) => i.dm && i.unread);
+      const more = typeof last === 'number' && !dots ? Math.max(0, unreadNow - last) : 0;
       ctx.data.dms = unreadNow;
+      // As marcas do chat sumiram e a leitura passou para a genérica: o que já era conhecido não vira novo.
+      const one = (s) => (s || '').replace(/\s+/g, ' ').trim();
+      if (box?.items.length && !box.items[0].dm && !Object.keys(ctx.data.talks ??= {}).length) for (const i of box.items) if (one(ctx.data.chats?.[i.url]?.t) && one(i.text).includes(one(ctx.data.chats[i.url].t))) ctx.data.talks[i.url] = i.key;
       const names = (b) => (b?.items[0]?.dm ? chats(b.items, (ctx.data.chats ??= {})) : b ? directs(b.items, ctx.seen, 'xdm:', (ctx.data.talks ??= {})) : []).map((d) => ({ ...d, url: d.url || INBOX }));
       const named = names(box);
       out.push(...named);
@@ -56,7 +63,7 @@ module.exports = {
       } else if (box?.items.length) delete ctx.data.pinAt;
       const trace = JSON.stringify({ trancado: !!box?.locked, conversas: box?.items.length ?? -1, naoLidas: unreadNow, ...box?.shape });
       if (trace !== lastTrace) { lastTrace = trace; ctx.log?.('X mensagens:', trace); }
-      if (boxError && !rest.length) throw boxError;
+      if (boxError) { if (ctx.fail) ctx.fail(['dm'], boxError); else throw boxError; }
     }
     return out;
   },

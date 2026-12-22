@@ -1,20 +1,30 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="win">
 <head>
 <meta charset="UTF-8">
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:">
 <title>Flare</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="dica.css">
 </head>
 <body>
-<nav id="nav" aria-label="Seções"></nav>
+<div id="light" aria-hidden="true"></div><div id="edge" aria-hidden="true"></div><div class="rz r" data-rz="r"></div><div class="rz b" data-rz="b"></div><div class="rz c" data-rz="c"></div>
+<aside id="side"><div id="brand"><img src="../../build/icon-ui.png" alt="" width="26" height="26" draggable="false"><span>Flare</span></div><nav id="nav" aria-label="Seções"></nav><div id="low"></div></aside>
 <header id="bar"></header>
+<div id="win"></div>
+<div id="top"></div>
 <main id="main" tabindex="-1"><div id="page"></div></main>
 <dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
 <dialog id="alert" role="alertdialog" aria-labelledby="alert-title"><div id="alert-body"></div></dialog>
+<dialog id="up" aria-labelledby="up-title"><div id="up-body"></div></dialog>
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+<script src="i18n.js"></script>
 <script src="logos.js"></script>
+<script src="fx.js"></script>
+<script src="sound.js"></script>
+<script src="picker.js"></script>
+<script src="dica.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

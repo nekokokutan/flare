@@ -1,20 +1,20 @@
 /* Aviso que desce do topo do monitor */
 html, body { background: transparent; }
 body { display: block; overflow: hidden; }
-#stack { padding: 28px 20px 0; } /* folga para barras e widgets que moram no topo */
-.down #stack { position: absolute; inset: auto 0 0; display: flex; flex-direction: column-reverse; padding: 0 20px 20px; }
-.down .ban { margin: 0 0 10px; transform: translateY(150px); }
+#stack { padding: 28px 32px 0; } /* folga para barras e widgets que moram no topo */
+.down #stack { position: absolute; inset: auto 0 0; display: flex; flex-direction: column-reverse; padding: 0 32px 20px; }
+.down .ban { margin: 0 0 14px; transform: translateY(150px); }
 /* No meio da tela: cresce no lugar, em vez de vir da borda */
-.mid #stack { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 20px; }
-.mid .ban { margin: 5px 0; transform: scale(.9); }
+.mid #stack { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 32px; }
+.mid .ban { margin: 7px 0; transform: scale(.9); }
 .slot { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .42s var(--spring); }
 .slot.in { grid-template-rows: 1fr; }
 .slot > div { min-height: 0; }
-.ban { position: relative; display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px 40px 12px 14px; min-height: 68px; border-radius: 20px; background: #2c2c2c; border: 1.5px solid color-mix(in srgb, var(--c, #f7941d) 80%, transparent); box-shadow: 0 6px 16px rgba(0,0,0,.4), 0 0 18px color-mix(in srgb, var(--c, #f7941d) 28%, transparent); cursor: default; transform: translateY(-150px); opacity: 0; transition: transform .46s var(--spring), opacity .2s ease-out, background .15s; touch-action: none; }
+.ban { position: relative; display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 40px 12px 14px; isolation: isolate; min-height: 68px; border-radius: 20px; cursor: default; transform: translateY(-150px); opacity: 0; transition: transform .46s var(--spring), opacity .2s ease-out, background .15s; touch-action: none; }
 .slot.in .ban { transform: none; opacity: 1; }
 .slot.out { transition-duration: .26s; transition-timing-function: ease-in-out; }
 .slot.out .ban { transition: transform .24s ease-in, opacity .24s ease-in; }
-.ban.go:hover { background: #343434; }
+.ban.go:hover::after { background: #343434; }
 .ban .who img { width: 40px; height: 40px; }
 .ban .who.plain .logo { width: 40px; height: 40px; border-radius: 11px; }
 .ban .who.plain .logo svg { width: 22px; height: 22px; }
@@ -22,6 +22,9 @@ body { display: block; overflow: hidden; }
 .ban p { font-size: 13px; line-height: 17px; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .ban .x { position: absolute; top: 10px; right: 10px; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; color: var(--text-2); opacity: 0; transition: opacity .15s; }
 .ban:hover .x { opacity: 1; }
+.ban .later { right: 36px; }
+.ban b { transition: padding .15s; } .ban:hover b { padding-right: 24px; }
 .ban .x:hover { background: var(--fill-2); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .ban, .slot.out .ban { transform: none; transition: opacity .2s; } .slot { transition: none; } }
 .who .logo.pic img { border-radius: inherit; background: none; }
+/* Jogo na frente: sem botões e sem reagir ao mouse. */ body.game .ban { pointer-events: none; cursor: default; } body.game .ban .x { display: none; }

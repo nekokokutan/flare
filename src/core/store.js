@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { DEFAULT_TIMES } = require('./hush');
 const newId = () => crypto.randomBytes(6).toString('hex');
 
 function readJson(file) {
@@ -18,7 +19,11 @@ function writeJson(file, obj) {
 const DEFAULT_CONFIG = { version: 2, paused: false, intervalMinutes: 2, vgenMinutes: 5, autoStart: true, autoUpdate: true, channels: [], sources: [], colors: {},
   // Conta que caiu: canal vazio quer dizer "o mesmo canal dos avisos daquela rede".
   loginAlert: { on: true, channelId: '', mention: '' },
-  screen: { on: false, flash: false, windows: false, game: true, monitor: '', pos: 'top', scale: 100, stay: 6 }, // avisos no próprio PC, além do Discord
+  screen: { on: false, flash: false, windows: false, monitor: '', pos: 'top', scale: 100, stay: 6, // avisos no próprio PC, além do Discord
+    border: { fx: 'simples', color: '', level: 100, size: 100, opacity: 100 }, glow: { fx: 'simples', color: '', level: 100, size: 100, opacity: 100 }, // cor vazia: a da rede
+    sound: 'sino', volume: 50, soundName: '' },
+  // Não perturbe: só cala o PC, nunca o Discord. obs: 'hide' (não avisa), 'me' (a pessoa vê, a live não) ou 'show'.
+  quiet: { now: false, game: true, obs: 'hide', hours: false, times: DEFAULT_TIMES, apps: [] },
   marks: [], // pessoas e cargos já usados nas marcações: { key: 'u:<id>' ou '<id>', name }
   discord: { name: '', photo: '' }, // como os avisos aparecem no Discord; cada canal pode ter o seu (channel.discord)
 };
@@ -29,15 +34,17 @@ function createStore(dir, crypt) {
   const files = { config: path.join(dir, 'avisante.json'), state: path.join(dir, 'avisante-estado.json'), secrets: path.join(dir, 'avisante-chaves.json') };
   let config = readJson(files.config);
   let state = readJson(files.state);
-  let migrated = false;
+  let migrated = false; const old = !!config;
   if (!config) {
     if (fs.existsSync(files.config)) fs.copyFileSync(files.config, files.config + '.corrompido');
-    const old = migrateV1(readJson(path.join(dir, 'config.json')), readJson(path.join(dir, 'state.json')));
-    config = old ? old.config : {};
-    if (old && !state) state = old.state;
-    migrated = !!old;
+    const v1 = migrateV1(readJson(path.join(dir, 'config.json')), readJson(path.join(dir, 'state.json')));
+    config = v1 ? v1.config : {};
+    if (v1 && !state) state = v1.state;
+    migrated = !!v1;
   }
-  config = { ...structuredClone(DEFAULT_CONFIG), ...config, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) }, screen: { ...DEFAULT_CONFIG.screen, ...(config.screen || {}) } };
+  if (old && config.screen && !('sound' in config.screen)) config.screen.sound = ''; // quem já usava continua sem som até escolher um
+  if (old && !config.quiet) config.quiet = { game: config.screen?.game !== false }; // 2.14: o modo de jogo virou parte do Não perturbe
+  config = { ...structuredClone(DEFAULT_CONFIG), ...config, quiet: { ...structuredClone(DEFAULT_CONFIG.quiet), ...(config.quiet || {}) }, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) }, screen: { ...DEFAULT_CONFIG.screen, ...(config.screen || {}), border: { ...DEFAULT_CONFIG.screen.border, ...(config.screen?.border || {}) }, glow: { ...DEFAULT_CONFIG.screen.glow, ...(config.screen?.glow || {}) } } };
   state = { ...DEFAULT_STATE, ...structuredClone(DEFAULT_STATE), ...(state || {}) };
 
   let secrets = {};
@@ -56,6 +63,8 @@ function createStore(dir, crypt) {
   }
   // 2.12: cada aviso passou a dizer se aparece na tela do PC. Quem já usava continua como estava.
   for (const s of config.sources) s.pc ??= !!(config.screen.on || config.screen.flash || config.screen.windows);
+  // 2.14: comissão nova do VGen passa mesmo com o Não perturbe ligado. A pessoa pode desligar.
+  for (const s of config.sources) if (s.network === 'vgen' && s.events?.commission) s.events.commission.through ??= true;
   // IDs marcados antes de existir a lista de nomes entram nela sem nome.
   for (const m of [config.loginAlert.mention, ...config.sources.flatMap((s) => Object.values(s.events || {}).map((e) => e.mention))].flatMap((x) => String(x || '').split(','))) {
     if (/^(u:)?\d{15,22}$/.test(m) && !config.marks.some((k) => k.key === m)) config.marks.push({ key: m, name: '' });

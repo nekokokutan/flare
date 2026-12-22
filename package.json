@@ -1,7 +1,7 @@
 {
   "name": "vgen-notifier",
   "productName": "Flare",
-  "version": "2.13.0",
+  "version": "2.15.0",
   "description": "Alerts from VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick and RSS, each one in its own Discord channel",
   "main": "src/main.js",
   "scripts": {
@@ -24,6 +24,9 @@
       "!**/*.bak*",
       "build/icon.png",
       "build/icon.ico",
+      "build/icon-ui.png",
+      "CHANGELOG.md",
+      "CHANGELOG.pt-BR.md",
       "package.json"
     ],
     "directories": {
@@ -40,7 +43,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Flare",
@@ -51,6 +54,7 @@
         "pt_BR"
       ],
       "language": "1046",
+      "include": "build/installer.nsh",
       "artifactName": "Flare-Setup-${version}.exe"
     }
   },

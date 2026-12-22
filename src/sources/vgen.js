@@ -35,6 +35,9 @@ function describe(n) {
   return { event, title, text: [ready, service && `Serviço: **${service}**`].filter(Boolean).join('\n'), url, author: w || undefined, avatar: user?.avatarURL };
 }
 
+// A lista de notificações, mesmo que um dia venha dentro de outro campo.
+const listOf = (b) => (Array.isArray(b) ? b : ['notifications', 'data', 'items', 'results', 'latest'].map((k) => b?.[k]).find(Array.isArray) || null);
+
 // Um quadro do chat -> aviso (ou null). st guarda o que já foi visto.
 function readChatFrame(ev, st) {
   if (!ev || typeof ev.type !== 'string') return null;
@@ -93,10 +96,10 @@ function readChannels(body, st, now = Date.now()) {
 }
 
 module.exports = {
-  id: 'vgen', name: 'VGen', color: 0xb8ff26, icon: 'vgen', describe, readChatFrame, readChannels,
+  id: 'vgen', name: 'VGen', color: 0xb8ff26, icon: 'vgen', describe, readChatFrame, readChannels, listOf,
   requiresAccount: 'vgen', ownOnly: true,
   events: [
-    { key: 'commission', label: 'Comissões e pedidos', sample: 'Exemplo de comissão', def: true },
+    { key: 'commission', label: 'Comissões e pedidos', sample: 'Exemplo de comissão', def: true, through: true },
     { key: 'message', label: 'Mensagens do chat', sample: 'Exemplo de mensagem', def: true },
     { key: 'shop', label: 'Loja e compras', sample: 'Exemplo de pedido na loja', def: true },
     { key: 'other', label: 'Outras notificações', sample: 'Exemplo de notificação' },

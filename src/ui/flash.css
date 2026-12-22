@@ -1,5 +1,8 @@
-/* Brilho nas bordas do monitor quando chega um aviso */
+/* Brilho nas bordas do monitor quando chega um aviso: entra, fica e sai devagar */
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
-body { box-shadow: inset 0 0 130px 24px color-mix(in srgb, var(--c) 75%, transparent), inset 0 0 0 4px color-mix(in srgb, var(--c) 95%, transparent); opacity: 0; animation: pulse 1s ease-in-out .1s 2; }
+body { opacity: 0; animation: glow 3.900s ease-in-out .1s; }
+body.simples { animation: pulse 1.150s ease-in-out .1s 2; }
+.fx { position: absolute; inset: 0; width: 100%; height: 100%; }
 @keyframes pulse { 45% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { body { animation-iteration-count: 1; animation-duration: 1.8s; } }
+@keyframes glow { 14%, 78% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { body, body.simples { animation: pulse 2.400s ease-in-out .1s 1; } }

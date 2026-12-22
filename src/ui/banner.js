@@ -21,18 +21,20 @@ function leave(slot) {
   if (slot.classList.contains('out')) return;
   clearTimeout(slot._t);
   slot.classList.add('out'); slot.classList.remove('in');
-  setTimeout(() => { slot.remove(); if (waiting.length) add(waiting.shift()); else if (!stack.children.length) { hover(false); window.banner.empty(); } }, 270);
+  setTimeout(() => { slot._fx?.(); slot.remove(); if (waiting.length) add(waiting.shift()); else if (!stack.children.length) { hover(false); window.banner.empty(); } }, 270);
 }
 const arm = (slot, ms = stay) => { clearTimeout(slot._t); if (ms) slot._t = setTimeout(() => leave(slot), ms); };
 function add(x) {
-  const slot = el('div', 'slot'), clip = el('div'), card = el('div', 'ban' + (x.link ? ' go' : '')), body = el('div', 'grow'), close = el('button', 'x');
-  close.setAttribute('aria-label', 'Dispensar');
+  const slot = el('div', 'slot'), clip = el('div'), card = el('div', 'ban' + (x.link ? ' go' : '')), body = el('div', 'grow'), close = el('button', 'x'), later = el('button', 'x later');
+  close.setAttribute('aria-label', T('Dispensar'));
   close.innerHTML = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m1.500 1.500 7 7m0-7-7 7"/></svg>';
-  card.style.setProperty('--c', x.color);
+  later.setAttribute('aria-label', T('Lembrar em 10 minutos')); later.title = T('Lembrar em 10 min');
+  later.innerHTML = '<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7.500" r="5"/><path d="M7 4.800v2.900l1.800 1.100M1.600 3.200 3.300 1.700M12.400 3.200l-1.700-1.500"/></svg>';
+  const b = x.border; card.style.setProperty('--c', b.color || x.color); if (b.fx === 'nenhuma') card.classList.add('bare');
   body.append(el('b', '', x.title));
   if (x.text || x.label) body.append(el('p', '', x.text || x.label));
-  card.append(face(x), body, close); clip.append(card); slot.append(clip);
-  slot._x = x;
+  card.append(face(x), body, later, close); clip.append(card); slot.append(clip);
+  slot._x = x; slot._fx = flareFx(card, { ...b, color: b.color || x.color, rest: 30 });
   stack.prepend(slot);
   slot.getBoundingClientRect(); // garante que a entrada parta de fora da tela
   slot.classList.add('in');
@@ -46,6 +48,7 @@ function add(x) {
     if (Math.abs(dy) > 24) leave(slot); else if (Math.abs(dy) < 4) { window.banner.open(x.id); leave(slot); }
   });
   close.addEventListener('click', () => leave(slot));
+  later.addEventListener('click', () => { window.banner.later(x.id); leave(slot); });
 }
 function hover(on) {
   if (over === on) return;
@@ -54,6 +57,9 @@ function hover(on) {
 }
 document.addEventListener('mousemove', (e) => hover(!!e.target.closest?.('.ban')));
 document.documentElement.addEventListener('mouseleave', () => hover(false));
+window.banner.sound(alertSound);
+// Jogo na frente: some com os botões e não pausa ao passar o mouse.
+window.banner.game((on) => { document.body.classList.toggle('game', on); if (on && over) hover(false); });
 window.banner.on((x) => {
   if (x.example) live().filter((s) => s._x.example).forEach(leave); // um exemplo por vez
   zoom = x.scale / 100; stack.style.zoom = zoom; const ms = x.stay * 1000 && x.stay * 1000 + 500, other = ms !== stay; stay = ms; down = x.pos.startsWith('bottom'); document.body.classList.toggle('down', down); document.body.classList.toggle('mid', !/^(top|bottom)/.test(x.pos));

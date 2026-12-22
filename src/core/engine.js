@@ -4,6 +4,7 @@ const { colorOf, toNumber } = require('./colors');
 const { createQueue, buildPayload } = require('./discord');
 const { newId } = require('./store');
 const networks = require('../sources');
+const { T, TR } = require('../ui/i18n');
 
 const SEEN_MAX = 600;
 const BURST_MAX = 10; // depois de muito tempo desligado, não inunda o canal
@@ -15,7 +16,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
   const queue = createQueue({ store, fetch: fetchFn, onChange, log });
   const ctx = { fetch: fetchFn, secrets: store.secrets, saveSecrets: store.saveSecrets, vgen, sites, log, busy };
   let running = null;
-  let lastVgen = 0;
+  let lastVgen = 0, lastNet = 0;
   let timer = null;
 
   // Cada aviso diz onde quer aparecer: na tela do PC (source.pc), num canal do Discord (event.channelId) ou nos dois.
@@ -31,11 +32,13 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     if (!def || !ev || !(ev.channelId || pc) || (!test && (!ev.on || !source.enabled || config.paused))) return null;
     const full = { label: def.label, author: source.target.name, avatar: source.target.avatar, authorUrl: source.target.url, ...item };
     if (/^(dm|message|group|other)$/.test(item.event)) { full.text = hideCodes(full.text, full.title); full.title = hideCodes(full.title, full.text); }
-    if (pc) onShow({ title: full.title, text: full.text, label: `${net.name} · ${def.label}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url }, test);
+    // Na tela e no Discord, na língua escolhida; o histórico guarda o original e traduz ao mostrar.
+    const said = { ...full, title: TR(full.title), text: TR(full.text), label: TR(full.label), fields: full.fields && full.fields.map((f) => f && { ...f, name: T(f.name) }) };
+    if (pc) onShow({ title: said.title, text: said.text, label: `${T(net.name)} · ${T(def.label)}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url, through: !!ev.through, sound: source.sound }, test);
     if (!ev.channelId) return queue.note({ id: newId(), at: Date.now(), network: source.network, title: full.title, label: def.label, url: full.url, test });
     return queue.push({
       id: newId(), at: Date.now(), channelId: ev.channelId, network: source.network, title: full.title, label: def.label, url: full.url, test,
-      payload: buildPayload({ ...net, color: toNumber(colorOf(config, source.network)) }, full, test ? '' : ev.mention),
+      payload: buildPayload({ ...net, name: T(net.name), color: toNumber(colorOf(config, source.network)) }, said, test ? '' : ev.mention),
     });
   }
 
@@ -48,10 +51,11 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     if (!channelId && !pc) return null;
     const title = test ? 'Teste do aviso de login' : `${net.name}: conta desconectada`;
     const text = test ? 'É aqui que o Flare vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Flare.`;
-    if (pc) onShow({ title, text: text.split('\n')[0], network: test ? '' : network, color: colorOf(config, test ? '' : network) }, test);
+    const said = { title: TR(title), text: TR(text) };
+    if (pc) onShow({ title: said.title, text: said.text.split('\n')[0], network: test ? '' : network, color: colorOf(config, test ? '' : network) }, test);
     if (!channelId) return queue.note({ id: newId(), at: Date.now(), network: test ? null : network, title, label: 'Login', test });
     return queue.push({ id: newId(), at: Date.now(), channelId, network: test ? null : network, title, label: 'Login', test,
-      payload: buildPayload(test ? { name: 'Flare', color: 0xf7941d } : { ...net, color: toNumber(colorOf(config, network)) }, { title, text, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
+      payload: buildPayload(test ? { name: 'Flare', color: 0xf7941d } : { ...net, name: T(net.name), color: toNumber(colorOf(config, network)) }, { ...said, label: 'Login', when: Date.now() }, test ? '' : config.loginAlert.mention) });
   }
   function loginLost(network, key, reason) {
     const id = `${network}:${key}`, known = Object.keys(state.login);
@@ -142,9 +146,10 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     if (running) return running;
     if (config.paused && !force) return;
     running = (async () => {
-      const vgenDue = force || Date.now() - lastVgen >= config.vgenMinutes * 60000 - 5000;
-      const list = config.sources.filter((s) => s.enabled && (s.network !== 'vgen' || vgenDue));
+      const due = (t, m) => force || Date.now() - t >= m * 60000 - 5000, vgenDue = due(lastVgen, config.vgenMinutes), netDue = due(lastNet, config.intervalMinutes);
+      const list = config.sources.filter((s) => s.enabled && (s.network === 'vgen' ? vgenDue : netDue));
       if (list.some((s) => s.network === 'vgen')) lastVgen = Date.now();
+      if (list.some((s) => s.network !== 'vgen')) lastNet = Date.now();
       // Três por vez: rápido sem martelar nenhum site.
       const pending = [...list];
       await Promise.all([0, 1, 2].map(async () => { while (pending.length) await checkSource(pending.shift()); }));

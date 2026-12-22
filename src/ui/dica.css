@@ -1,0 +1,18 @@
+/* Dica — balão de explicação. Mesmo visual do #tip do Nowbar.
+   Cada app pode trocar as cores pelas variáveis abaixo (padrão = tema escuro do Nowbar). */
+.dica {
+  position: fixed; inset: auto; left: 0; top: 0; z-index: 2147483647;
+  box-sizing: border-box; margin: 0; border: 0; overflow: visible;
+  width: max-content; height: auto; max-width: 270px;
+  padding: 8px 12px; border-radius: 12px; corner-shape: superellipse(1.3);
+  background: var(--dica-fundo, #38363a);
+  color: var(--dica-texto, rgba(255, 255, 255, .93));
+  box-shadow: 0 0 0 .5px var(--dica-borda, rgba(255, 255, 255, .1)), 0 8px 24px rgba(0, 0, 0, .45);
+  font: 400 12px/16px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: normal; text-align: left; white-space: normal; text-wrap: pretty; overflow-wrap: break-word;
+  pointer-events: none; user-select: none;
+  opacity: 1; transition: opacity .15s;
+}
+@starting-style { .dica { opacity: 0; } }
+@media (prefers-contrast: more) { .dica { color: #fff; box-shadow: 0 0 0 .5px rgba(255, 255, 255, .5), 0 8px 24px rgba(0, 0, 0, .45); } }
+@media (prefers-reduced-motion: reduce) { .dica { transition: none; } }

@@ -1,15 +1,16 @@
 // Testa a leitura genérica e o vigia das guias, com páginas de mentira e com uma página real que muda sozinha.
 // Uso: electron tests/sites.e2e.js
 const { app, session, BrowserWindow, webContents } = require('electron');
+process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // erro no teste: só no console, nunca janela na tela
 const fs = require('fs'), os = require('os'), path = require('path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'avisante-sites-')));
 app.commandLine.appendSwitch('mute-audio');
 app.on('window-all-closed', () => {}); // a janela de teste fecha; o app segue
 const nets = require('../src/sources');
 const { createSite } = require('../src/site-window');
-const { scanPage, unread, classify } = require('../src/sources/scan');
+const { scanPage, unread, classify, pickNew, ageOf } = require('../src/sources/scan');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-setTimeout(() => { console.log('FALHOU: demorou demais'); app.exit(1); }, 170000);
+setTimeout(() => { console.log('FALHOU: demorou demais'); app.exit(1); }, 235000);
 const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
 
 // Três sites com visuais bem diferentes, nenhum com seletor conhecido pelo app.
@@ -35,6 +36,25 @@ app.whenReady().then(async () => {
   ok(unread(ri).message === 3 && unread(ri).other === 1, 'Instagram: separa mensagens do resto');
   ok((await scan('<form><input type=password></form>')).loggedOut, 'tela de senha = saiu da conta');
 
+  // Hora por extenso, de relógio ou data não muda a identidade; hora dita na conversa continua nela.
+  {
+    const names = ['Ana seguiu você', 'Bia seguiu você', 'Caio seguiu você'], list = (f) => scan(`<div>${names.map((x) => `<div class="r">${f(x)}</div>`).join('')}</div>`);
+    const keys = async (f) => (await list(f)).items.map((i) => i.key).join('|'), want = names.join('|');
+    for (const t of ['há 5 minutos', '6 minutes ago', 'há uma hora', 'an hour ago', '14:05', '2:06 PM', '3 horas', 'ontem às 14:05', '20 de dez.', 'Dec 3', '21/12/2026']) ok(await keys((x) => `<p>${x}</p><span>${t}</span>`) === want && await keys((x) => `<span>${x}</span> <span>${t}</span>`) === want, `"${t}" fica fora da identidade, em linha própria ou na mesma`);
+    ok(await keys((x) => `<p>${x} há 5 minutos</p>`) === want, 'hora no meio do texto também sai');
+    const say = async (h) => (await list((x) => `<p>${x}: vamos às ${h}?</p><span>há 2 min</span>`)).items[0].key;
+    ok(await say('20:00') !== await say('21:00') && /20:00/.test(await say('20:00')), 'hora dita na mensagem continua valendo');
+    const it = (await list((x) => `<p>${x}</p><span>14:05</span>`)).items, had = new Set(it.map((i) => i.old));
+    ok(pickNew(it, (k) => had.has(k)).every((i) => i.quiet), 'quem já usava: a chave antiga é trocada sem avisar de novo');
+    ok(pickNew([{ key: 'a' }, { key: 'b' }, { key: 'c' }], () => false).every((i) => !i.quiet), 'três novidades reais numa lista curta continuam avisando');
+    ok(ageOf('5 minutes') === 5 && ageOf('há 2 horas') === 120 && ageOf('2m') === 2 && ageOf('ontem') === 1440 && ageOf('Dec 3') === null, 'idade da conversa: curta e por extenso');
+    const one = await scan('<main><div role="feed"><div><b>Ana</b><p>adorei o vídeo</p></div></div></main>');
+    ok(one.items.length === 1 && /adorei/.test(one.items[0].key), 'feed com um item só também é lido');
+    ok(unread(await scan('<nav><a href="/i/chat" aria-label="Direktnachrichten (2 ungelesene)">x</a></nav>')).message === 2, 'número do menu vale em outro idioma');
+    const c = (t) => classify(t, nets.twitch.RULES);
+    ok(['Ana é sua nova seguidora', 'Ana começou a seguir você', 'Bia: Tier 1', 'Meta de seguidores: 100', 'Hype Train nível 2', 'Ana é a primeira aqui'].map(c).join() === 'follow,follow,sub,other,other,other', 'Twitch: textos novos reconhecidos, sem confundir meta e hype train');
+  }
+
   // Caixa de mensagens do X: servida no endereço de verdade, por um protocolo local.
   {
     const s2 = session.fromPartition('caixa'); let html = '';
@@ -53,7 +73,23 @@ app.whenReady().then(async () => {
     ok(unread(r).message === 1, 'bolinha sem número no chat conta como uma');
     r = await at('https://x.com/notifications', menu + side + '<main><div><div><article><a href="/nina">Nina</a> curtiu seu post<div>meu post</div></article></div></div></main>');
     ok(r.items.length === 1 && nets.x.toItem(r.items[0]).event === 'like', 'uma curtida só já é vista');
+    const over = (id, a, m) => `<div class="k"><a href="/i/chat/${id}" style="position:absolute"></a><div>${a[0]}</div><div><div>${a}</div><div>3h</div></div><div>${m}</div></div>`;
+    r = await at('https://x.com/i/chat', menu + '<main><div>' + over('11-22', 'Nina', 'oi') + over('11-33', 'Ana', 'tudo bem') + '</div></main>');
+    ok(r.items.map((i) => `${i.title}|${i.text.split('\n').pop()}|${i.url.split('/').pop()}`).join() === 'Nina|oi|11-22,Ana|tudo bem|11-33', 'DM sem nenhuma marca conhecida e com o link vazio por cima: ainda lê nome e texto');
     v.destroy();
+  }
+  // X sem depender de uma marca só, e uma parte que falha não cala a outra.
+  {
+    const data = {}, fails = [], row = (o) => ({ dm: true, title: 'Nina', text: 'oi', url: 'https://x.com/i/chat/1-2', key: 'k', unread: false, ...o });
+    const p = (n, items, bad) => nets.x.poll({}, { sites: { x: { read: async (u) => { if (bad === (u ? 'dm' : 'sino')) throw Object.assign(new Error('x'), { kind: 'api' }); return u ? { items } : { items: [], badges: n ? [{ n, label: 'chat' }] : [] }; } } }, events: ['dm', 'like'], data, seen: () => false, fail: (k, e) => fails.push(k.join() + e.kind) });
+    await p(0, [row()]);
+    ok((await p(1, [row()])).map((i) => i.title).join() === 'Nova mensagem no X', 'X: a bolinha da conversa sumiu do HTML, o número do menu avisa');
+    ok((await p(2, [row({ unread: true, text: 'e aí' })])).map((i) => i.title).join() === 'Nina mandou uma mensagem', 'X: com a bolinha na tela, avisa uma vez só e com o nome');
+    const d = await p(0, [row({ unread: true, text: 'chegou?' })], 'sino');
+    ok(d.length === 1 && fails.join() === 'likeapi' && data.dms === 2, 'X: a página do sino falhou, a DM avisa mesmo assim e o erro aparece');
+    ok((await p(3, [], 'dm')).length === 1 && fails[1] === 'dmapi', 'X: a caixa falhou, o número avisa e o erro aparece');
+    const g = (t) => ({ title: 'Nina', text: '3h\n' + t, url: 'https://x.com/i/chat/1-2', key: 'Nina ' + t });
+    ok((await p(3, [g('chegou?')])).length === 0 && (await p(3, [g('outra')])).length === 1, 'X: troca para a leitura genérica não repete a mensagem conhecida');
   }
 
   // Chat novo do X, com a mesma estrutura do código publicado por eles: tudo dentro de shadow roots, um dentro do outro.
@@ -97,9 +133,10 @@ app.whenReady().then(async () => {
 
   // Telegram: mesma estrutura do site oficial (código aberto). O login não usa cookie.
   {
-    const pt = session.fromPartition('persist:telegram'); let inside = false, rows = [];
+    const pt = session.fromPartition('persist:telegram'); let inside = false, fresh = false, broken = false, rows = [];
+    const bare = ({ id, name, text, time, n }) => `<li><a href="#${id}"><div>${name}</div><div>${text}</div></a><i>${time}</i>${n ? `<b>${n}</b>` : ''}</li>`;
     const row = ({ id, name, text, time, n, mine, muted }) => `<div class="ListItem Chat ${id < 0 ? 'group' : 'private'}" data-testid="chat-item-${id}"><div class="status"><div class="Avatar">${name[0]}</div></div><div class="info"><div class="info-row"><div class="title"><h3>${name}</h3></div>${muted ? '<i class="icon icon-muted">m</i>' : ''}<div class="LastMessageMeta">${mine ? '<div class="MessageOutgoingStatus">v</div>' : ''}<span class="time">${time}</span></div></div><div class="subtitle"><p class="last-message">${text}</p>${n ? `<div data-testid="chat-unread">${n}</div>` : ''}</div></div></div>`;
-    pt.protocol.handle('https', () => new Response('<meta charset=utf-8>' + (inside ? `<div id="LeftColumn">${rows.map(row).join('')}</div>` : '<div id="auth-qr-form">QR</div>'), { headers: { 'content-type': 'text/html' } }));
+    pt.protocol.handle('https', () => new Response('<meta charset=utf-8>' + (broken ? '<p>outra coisa</p>' : fresh ? `<ul>${rows.map(bare).join('')}</ul>` : inside ? `<div id="LeftColumn">${rows.map(row).join('')}</div>` : '<div id="auth-qr-form">QR</div>'), { headers: { 'content-type': 'text/html' } }));
     const s = createSite({ id: 'telegram', name: 'Telegram', site: nets.telegram.site, icon: path.join(__dirname, '../build/icon.png'), onChange() {}, onHint() {}, log: () => {}, ghost: true });
     const data = {}; const poll = () => nets.telegram.poll({}, { sites: { telegram: s }, events: ['dm', 'group'], data, seen: () => false });
     ok((await poll().catch((e) => e)).kind === 'auth', 'Telegram: sem login, pede para entrar');
@@ -115,6 +152,17 @@ app.whenReady().then(async () => {
     ok(d.map((x) => `${x.event}|${x.title}|${x.text}`).join() === 'dm|Nova mandou uma mensagem|primeiro contato,dm|Caio mandou uma mensagem|velha,group|Grupo|Bia: chegou', 'Telegram: privada, texto repetido e grupo avisam; silenciada e código de login não');
     ok((await poll()).length === 0, 'Telegram: não repete');
     rows[1] = { ...rows[1], text: 'respondi', n: 0, mine: true }; await draw(); ok((await poll()).length === 0, 'Telegram: mensagem própria não avisa');
+    const old = rows, none = (dados, pane) => nets.telegram.poll({}, { sites: { telegram: { read: async () => ({ items: [], pane }) } }, events: ['dm'], data: dados, seen: () => false }).then((r) => r.length, (e) => e.kind);
+    ok(await none({}, true) === 0, 'Telegram: conta nova, sem conversa nenhuma, não é erro');
+    ok(await none(data, true) === 'api', 'Telegram: as conversas conhecidas sumiram todas: erro visível');
+    // Visual novo: nenhuma marca antiga, só o link #número de cada conversa.
+    fresh = true; rows = old.map((r) => (r.id === 11 ? { ...r, text: 'mudou tudo', n: 4, mine: false } : r)); await draw();
+    const f = await poll();
+    ok(f.map((x) => `${x.title}|${x.text}`).join() === 'Caio mandou uma mensagem|mudou tudo', 'Telegram: visual novo continua lendo nome e texto, e a silenciada segue quieta: ' + JSON.stringify(f.map((x) => x.title)));
+    ok(!JSON.stringify([f, data, (await s.read()).items]).includes('12345'), 'Telegram: o código de login segue de fora no visual novo');
+    fresh = false; broken = true; await draw();
+    ok((await nets.telegram.poll({}, { sites: { telegram: s }, events: ['dm'], data: {}, seen: () => false }).catch((e) => e)).kind === 'api', 'Telegram: tela irreconhecível é erro, não silêncio');
+    broken = false;
     inside = false; await draw(); ok((await poll().catch((e) => e)).kind === 'auth' && !(await s.status()), 'Telegram: saiu da conta, pede para entrar de novo');
     s.quit(); s.close(); pt.protocol.unhandle('https'); await pt.clearStorageData();
   }

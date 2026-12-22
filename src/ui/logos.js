@@ -16,4 +16,4 @@ const COLORS = { youtube: '#f00', twitch: '#9146ff', instagram: 'linear-gradient
 const FG = { kick: '#53fc19', vgen: '#ffc300' };
 // Logos que são imagem (o oficial não é um desenho simples de traço).
 const PICS = { vgen: 'vgen.png' };
-const logo = (id, cls = '') => !id ? `<span class="logo pic ${cls}" aria-hidden="true"><img src="../../build/icon.png" alt=""></span>` : PICS[id] ? `<span class="logo pic ${cls}" aria-hidden="true"><img src="${PICS[id]}" alt=""></span>` : `<span class="logo ${cls}" style="background:${COLORS[id] || 'var(--accent)'};color:${FG[id] || '#fff'}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${LOGOS[id] || ''}"/></svg></span>`;
+const logo = (id, cls = '') => !id ? `<span class="logo pic ${cls}" aria-hidden="true"><img src="../../build/icon-ui.png" alt=""></span>` : PICS[id] ? `<span class="logo pic ${cls}" aria-hidden="true"><img src="${PICS[id]}" alt=""></span>` : `<span class="logo ${cls}" style="background:${COLORS[id] || 'var(--accent)'};color:${FG[id] || '#fff'}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${LOGOS[id] || ''}"/></svg></span>`;

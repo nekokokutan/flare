@@ -5,6 +5,7 @@
 const { app, BrowserWindow, session } = require('electron');
 const { SourceError } = require('./core/http');
 const { scanPage } = require('./sources/scan');
+const { T } = require('./ui/i18n');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIN = 60000;
 
@@ -14,9 +15,14 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   const fem = id === 'twitch', dname = (fem ? 'da ' : 'do ') + name, oname = (fem ? 'a ' : 'o ') + name; // "da Twitch", "do X"
   let win = null, quitting = false, hooked = false, timer = null, ticks = 0;
   let loadedAt = 0, loadedReal = 0, loadStarted = 0, lastNet = 0, lastLife = 0, lastSig = null, frozenSince = 0, nextReload = 0, lastHint = 0, fails = 0, wanted = null, pin = null;
+  let domAt = 0;
+  const lists = {}; // endereço -> { miss, probes }: a última lista lida ali, só na memória
   const self = { loggedIn: null, user: null, health: { ok: true } };
   const ses = () => session.fromPartition('persist:' + id);
   const alive = () => !!(win && !win.isDestroyed());
+  // Roda na página sem esperar os pedaços lentos dela, e desiste em 15 s: página travada não pode segurar a fila das outras.
+  const run = (code) => { let t; return Promise.race([(async () => win.webContents.mainFrame.executeJavaScript(code, true))().catch(() => null), new Promise((r) => { t = setTimeout(r, 15000, null); })]).finally(() => clearTimeout(t)); };
+  const scan = () => run(`(${scanPage})()`);
   const setLogin = (v) => { if (self.loggedIn !== v) { self.loggedIn = v; onChange(); } };
   const out = async () => { if (site.probe) await ses().cookies.remove(`https://${site.domain}/`, site.cookie).catch(() => {}); setLogin(false); };
   const cookie = async (n) => (await ses().cookies.get({ domain: site.domain, name: n }))[0];
@@ -24,7 +30,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   // Site que não usa cookie de login (Telegram): olha a página e deixa uma marca nossa no lugar do cookie.
   async function probe() {
     if (!site.probe || !alive() || !loadedAt) return;
-    const inside = await win.webContents.executeJavaScript(site.probe, true).catch(() => null);
+    const inside = await run(site.probe);
     if (inside && !(await cookie(site.cookie))) await ses().cookies.set({ url: `https://${site.domain}/`, name: site.cookie, value: '1', secure: true, expirationDate: Date.now() / 1000 + 390 * 86400 }).catch(() => {});
   }
   // Está logado? Basta o cookie de login existir; o valor não é lido. Na Twitch, o cookie "login" é só o nome de usuário.
@@ -55,17 +61,13 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     win = new BrowserWindow({ width: 1000, height: 820, show: false, title: name, icon, autoHideMenuBar: true, webPreferences: { partition: 'persist:' + id, backgroundThrottling: false, contextIsolation: true, sandbox: true } });
     const wc = win.webContents;
     wc.on('before-input-event', () => { if (pin) pin.at = now(); });
-    wc.on('dom-ready', () => { if (pin) tip(); });
+    wc.on('dom-ready', () => { domAt = Date.now(); if (pin) tip(); });
     wc.setAudioMuted(true);
     win.on('close', (e) => { if (quitting) return; e.preventDefault(); pin = null; win.hide(); self.status().then(() => { self.rest(); onClosed(); }); });
     win.on('page-title-updated', (e) => e.preventDefault());
     wc.on('will-prevent-unload', (e) => e.preventDefault());
     wc.on('did-start-loading', () => { loadStarted = now(); });
-    wc.on('did-finish-load', () => {
-      loadedAt = lastLife = now(); loadedReal = Date.now();
-      // Marca a hora de cada mudança na página: é o "sinal de vida" que o vigia confere.
-      wc.executeJavaScript('window.__avm||(window.__avm=Date.now(),new MutationObserver(()=>{window.__avm=Date.now()}).observe(document,{subtree:true,childList:true,characterData:true}))', true).catch(() => {});
-    });
+    wc.on('did-finish-load', landed);
     wc.on('unresponsive', () => { frozenSince = frozenSince || now(); });
     wc.on('responsive', () => { frozenSince = 0; });
     wc.on('render-process-gone', (_e, d) => { log(`A página ${dname} caiu (${d.reason}). Abre de novo na próxima leitura.`); drop(); });
@@ -78,12 +80,29 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     timer = setInterval(watch, 2000);
     return win;
   }
+  function landed() {
+    loadedAt = lastLife = now(); loadedReal = Date.now();
+    // Marca a hora de cada mudança na página: é o "sinal de vida" que o vigia confere.
+    run('window.__avm||(window.__avm=Date.now(),new MutationObserver(()=>{window.__avm=Date.now()}).observe(document,{subtree:true,childList:true,characterData:true}))');
+  }
+  // A lista que já apareceu aqui sumiu. Está vazia de verdade ou o site mudou? Só reclama com prova, 3 leituras seguidas:
+  // os itens de antes continuam escritos na tela (não sei mais lê-los) ou a página abriu em branco.
+  async function lost(url, r) {
+    const k = url.split(/[?#]/)[0], was = lists[k];
+    if (r.items.length) { lists[k] = { miss: 0, probes: r.items.slice(0, 8).map((i) => `${i.title}\n${i.text}`.split('\n').map((s) => s.trim()).sort((a, b) => b.length - a.length)[0].slice(0, 80)).filter((s) => s.length >= 8) }; return; }
+    if (!was || r.locked || r.inbox) return;
+    const why = await run(`((probes)=>{const all=[document.body];for(let i=0;i<all.length&&all.length<200;i++)for(const e of all[i].querySelectorAll('*'))if(e.shadowRoot)all.push(e.shadowRoot);
+      const t=all.map((r)=>r.innerText??[...r.children].map((c)=>c.innerText||'').join(' ')).join(' ').replace(/\\s+/g,' ').trim(),n=probes.filter((p)=>t.includes(p.replace(/\\s+/g,' '))).length;
+      return !t?'branco':n&&n>=Math.min(2,probes.length)?'mudou':''})(${JSON.stringify(was.probes)})`);
+    if (!why) { was.miss = 0; return; }
+    if (++was.miss >= 3) throw new SourceError('api', why === 'branco' ? `A página ${dname} está abrindo em branco.` : `Não achei a lista ${dname}. O site pode ter mudado.`);
+  }
   function drop() {
     clearInterval(timer); timer = null;
     if (alive()) win.destroy();
-    win = null; loadedAt = 0; lastSig = null; frozenSince = 0; pin = null;
+    win = null; loadedAt = domAt = 0; lastSig = null; frozenSince = 0; pin = null;
   }
-  function load(url = wanted || home()) { if (alive() && url) { loadedAt = 0; lastSig = null; wanted = url; win.loadURL(url).catch(() => {}); } }
+  function load(url = wanted || home()) { if (alive() && url) { loadedAt = domAt = 0; lastSig = null; wanted = url; win.loadURL(url).catch(() => {}); } }
 
   // Recarrega com calma: espera 1, 2, 4, 8… até 60 min entre tentativas. Depois de 3 sem melhora, mostra o problema.
   function heal(why) {
@@ -105,7 +124,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     const t = now();
     if (frozenSince && t - frozenSince > 20000) return heal('a página travou');
     if (!loadedAt) { if (loadStarted && t - loadStarted > 90000) heal('a página não terminou de abrir'); return; }
-    const r = await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null);
+    const r = await scan();
     if (!alive()) return;
     if (!r) return heal('a página não respondeu');
     lastLife = Math.max(lastLife, r.life || 0, lastNet);
@@ -125,7 +144,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   }
 
   // Faixa no topo da página, feita só com CSS: não mexe em nada do site.
-  const tip = () => win.webContents.insertCSS(`html::before{content:"${PIN_TIP}";position:fixed;z-index:2147483647;top:0;left:0;right:0;padding:12px 16px;text-align:center;font:600 14px/20px "Segoe UI",sans-serif;color:#231300;background:#f7a02b}`).catch(() => {});
+  const tip = () => win.webContents.insertCSS(`html::before{content:"${T(PIN_TIP)}";position:fixed;z-index:2147483647;top:0;left:0;right:0;padding:12px 16px;text-align:center;font:600 14px/20px "Segoe UI",sans-serif;color:#231300;background:#f7a02b}`).catch(() => {});
   // Tela do código do chat: abre, espera a pessoa digitar e se fecha sozinha. Esquecida, some depois de 5 min para os outros avisos voltarem.
   self.askPin = async (page) => {
     if (self.visible()) return;
@@ -136,7 +155,7 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     onPin(false);
   };
   async function pinWatch() {
-    const p = pin, r = loadedAt ? await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null) : null;
+    const p = pin, r = loadedAt ? await scan() : null;
     if (!alive() || pin !== p) return;
     const done = !!(r && !r.locked && !r.loggedOut && r.inbox);
     if (!done && now() - p.at < 5 * MIN) return;
@@ -156,9 +175,10 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     let last = '', steady = Date.now();
     const end = Date.now() + (list ? 45000 : 30000); // espera em tempo real (o relógio do vigia pode ser outro nos testes)
     while (Date.now() < end) {
+      if (!loadedAt && domAt && Date.now() - domAt > 12000) landed(); // o conteúdo já está aí; um pedaço lento (anúncio, contador) não segura a leitura
       const since = loadedAt ? Date.now() - loadedReal : 0;
       if (loadedAt && since > 2500) {
-        const r = await win.webContents.executeJavaScript(`(${scanPage})()`, true).catch(() => null);
+        const r = await scan();
         if (r && r.loggedOut) { await out(); throw new SourceError('auth', `${fem ? "A" : "O"} ${name} pediu para entrar de novo. Abra em Contas.`); }
         // Conversas: espera a lista parar de mudar, porque ela chega aos poucos.
         const keys = r && r.items[0]?.dm ? r.items.map((i) => i.key).join('|') : '', same = !keys || keys === last;
@@ -166,7 +186,11 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
         last = keys;
         // O chat mostra primeiro a lista guardada e só depois busca o que chegou: dá tempo para isso.
         const calm = !keys || (same && since > 7000 && Date.now() - steady > 1500);
-        if (r && calm && (r.items.length || r.locked || (!list && r.badges.length) || since > (!list || r.inbox ? 12000 : r.shape ? 35000 : 20000))) { if (r.items.length || r.badges.length) healthy(); return r; }
+        if (r && calm && (r.items.length || r.locked || (!list && r.badges.length) || since > (!list || r.inbox ? 12000 : r.shape ? 35000 : 20000))) {
+          if (r.items.length || r.badges.length) healthy();
+          if (list) await lost(url, r);
+          return r;
+        }
       }
       await sleep(600);
       if (!alive()) break;

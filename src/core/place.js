@@ -1,7 +1,7 @@
 // Onde o aviso aparece: contas puras, sem Electron, para dar para testar.
 const POS = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'], STAYS = [4, 6, 10, 20, 0]; // 0 = fica até dispensar
 const isScale = (n) => Number.isInteger(n) && n >= 70 && n <= 200; // tamanho, em %
-const W = 440, H = 340;
+const W = 464, H = 350; // com folga para o brilho em volta do aviso
 // Monitor escolhido; se foi desligado, vale o principal.
 function pickDisplay(screenCfg, { all, primary, cursor }) {
   if (screenCfg.monitor === 'cursor') return cursor || primary;

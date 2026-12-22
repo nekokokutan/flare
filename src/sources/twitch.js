@@ -7,8 +7,8 @@ const { pickNew, classify } = require('./scan');
 const RULES = [
   ['raid', /(raid|reide|invadiu|incursão)/i],
   ['bits', /(bits|cheer|torcid)/i],
-  ['sub', /(inscre|inscri|assin|\bsub|presente|gift)/i],
-  ['follow', /(seguiu|seguindo|follow)/i],
+  ['sub', /(inscre|inscri|assin|\bsub|presente|gift|\bprime\b|^(?!.*hype).*\b(tier|nível)\s?\d)/is],
+  ['follow', /(seguiu|seguindo|começou a seguir|siguió|te sigue|seguidora?\b|follow)/i],
 ];
 const meta = (html, k) => decode((html.match(new RegExp(`property="og:${k}" content="([^"]*)"`)) || [])[1] || '');
 function parseLive(html) {
@@ -47,7 +47,7 @@ module.exports = {
       if (!r.ok) throw new SourceError('api', `A Twitch respondeu com erro ${r.status}.`);
       name = meta(r.text, 'title').replace(/\s+-\s+[^-]*Twitch$/i, '').trim();
     }
-    if (!name) throw new SourceError('input', 'Não achei esse canal na Twitch.');
+    if (!name) throw new SourceError('input', 'Não achei esse canal na Twitch. Confira o nome ou tente de novo.');
     const handle = login.toLowerCase();
     return { id: handle, handle, name, avatar: meta(r.text, 'image') || undefined, url: `https://www.twitch.tv/${handle}` };
   },
@@ -66,10 +66,13 @@ module.exports = {
       if (!site || !(await site.status())) throw new SourceError('auth', 'Entre na Twitch em Contas para ver seguidores, inscrições, bits e raids.');
       if (site.user && site.user !== handle) throw new SourceError('input', `Você entrou na Twitch como ${site.user}; estes avisos só valem para o seu canal.`);
       const r = await site.read(undefined, { list: true });
+      let odd = 0;
       for (const n of pickNew(r.items, (k) => ctx.seen('tw:' + k))) {
         const event = classify(`${n.title} ${n.text}`, RULES);
+        if (event === 'other') odd++;
         out.push({ event, id: n.key, key: 'tw:' + n.key, title: n.title, text: n.text, avatar: n.avatar, url: n.url || source.target.url, quiet: n.quiet });
       }
+      if (odd) ctx.log?.(`Twitch: ${odd} atividade(s) com texto que não reconheci.`); // só a conta, sem nomes nem textos
     } catch (e) { ctx.fail(own, e); }
     return out;
   },
