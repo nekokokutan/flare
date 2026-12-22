@@ -103,6 +103,10 @@ npm test         # unit tests
 npm run dist     # build the Windows installer into dist/
 ```
 
+## ✦ Come say hi
+
+Found a bug? Got an idea for Flare? Need a hand? Tell us on the **[7ZONE Discord](https://dc.7zone.com.br)**. English and Portuguese are both fine.
+
 ## ✦ Our other apps
 
 <p align="center">
