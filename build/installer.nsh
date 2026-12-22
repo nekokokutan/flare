@@ -300,7 +300,7 @@ Function ${PFX}flKill
   System::Call 'kernel32::GetCurrentProcessId()i.r9'
   System::Call 'kernel32::SetEnvironmentVariable(t "FLARE_DIR", t "$INSTDIR\")'
   System::Call 'kernel32::SetEnvironmentVariable(t "FLARE_SELF", t "$9")'
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "if ($$env:FLARE_DIR.Length -lt 8 -or -not $$env:FLARE_DIR.EndsWith('\')) { exit 2 }; Get-CimInstance Win32_Process | ? { $$_.ProcessId -ne [int]$$env:FLARE_SELF -and (($$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase')) -or (-not $$_.ExecutablePath -and $$_.CommandLine -and $$_.CommandLine.TrimStart([char]34).StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase'))) } | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "if ($$env:FLARE_DIR.Length -lt 8 -or -not $$env:FLARE_DIR.EndsWith('\')) { exit 2 }; 1..2 | % { Get-CimInstance Win32_Process | ? { $$_.ProcessId -ne [int]$$env:FLARE_SELF -and (($$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase')) -or (-not $$_.ExecutablePath -and $$_.CommandLine -and $$_.CommandLine.TrimStart([char]34).StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase'))) } | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 500 }"`
   Pop $R0                     ; sem PowerShell não encerra nada pelo nome (poderia ser outra cópia): pede para fechar
 FunctionEnd
 
