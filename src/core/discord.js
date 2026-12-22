@@ -1,11 +1,11 @@
-// Fila de envio pro Discord. Cada aviso vai pro webhook do canal escolhido.
+// Discord delivery queue. Each alert goes to the webhook of its chosen channel.
 const WEBHOOK_RE = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+\/?$/;
 const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
 const isHttp = (u) => /^https?:\/\/\S+$/.test(u || '');
 const { T } = require('../ui/i18n');
 
 const parseMention = (m) => [...new Set(String(m || '').split(',').map((x) => x.trim()).filter((x) => x === 'everyone' || x === 'here' || /^(u:)?\d{15,22}$/.test(x)))].slice(0, 20);
-// Assinatura no fim da mensagem (o rodapé do embed não aceita link). Quem chama decide o texto; vazio = sem assinatura.
+// Signature at the end of the message (the embed footer doesn't accept links). The caller sets the text; empty = no signature.
 let credit = () => '';
 const setCredit = (fn) => { credit = fn; };
 const CREDIT_URL = 'https://github.com/nekokokutan/flare';
@@ -23,9 +23,9 @@ function buildPayload(net, item, mention) {
     timestamp: new Date(Number.isFinite(+new Date(item.when)) && item.when ? item.when : Date.now()).toISOString(),
   };
   const payload = { username: net.name, embeds: [embed], allowed_mentions: { parse: [] } };
-  // "Ver mais": abre o lugar exato (o comentário, a DM, a live). Botão de link, que webhook comum pode mandar.
+  // "See more": opens the exact place (comment, DM, live). A link button, which regular webhooks can send.
   if (isHttp(item.url) && item.url.length <= 512) payload.components = [{ type: 1, components: [{ type: 2, style: 5, label: item.more || T('Ver mais'), url: item.url }] }];
-  // Uma ou várias, separadas por vírgula: everyone, here, "u:<id>" (pessoa) e "<id>" (cargo).
+  // One or more, comma separated: everyone, here, "u:<id>" (user) and "<id>" (role).
   const marks = parseMention(mention);
   if (marks.length) {
     const users = marks.filter((m) => m.startsWith('u:')).map((m) => m.slice(2)), roles = marks.filter((m) => /^\d/.test(m));
@@ -35,7 +35,7 @@ function buildPayload(net, item, mention) {
   return payload;
 }
 
-// Resultado: 'ok' | 'retry' | 'gone' | 'bad'
+// Result: 'ok' | 'retry' | 'gone' | 'bad'
 async function post(fetchFn, url, payload) {
   let res;
   try {
@@ -44,7 +44,7 @@ async function post(fetchFn, url, payload) {
   } catch { return { r: 'retry', wait: 30000, error: 'Sem conexão com o Discord.' }; }
   if (res.ok) return { r: 'ok' };
   const body = await res.json().catch(() => ({}));
-  // Se um dia o Discord recusar o botão, manda sem ele: o título do aviso continua sendo o link.
+  // If Discord ever rejects the button, send without it: the alert title is still the link.
   if (res.status === 400 && payload.components) { const { components, ...rest } = payload; return post(fetchFn, url, rest); }
   if (res.status === 429) return { r: 'retry', wait: Math.ceil((Number(body.retry_after) || 2) * 1000), error: 'O Discord pediu para esperar.' };
   if (res.status === 404 || res.status === 401) return { r: 'gone', error: 'Este webhook foi apagado no Discord.' };
@@ -54,12 +54,12 @@ async function post(fetchFn, url, payload) {
 
 function createQueue({ store, fetch: fetchFn, onChange, log }) {
   const { state } = store;
-  const busy = new Map(); // um envio por canal de cada vez; canal parado não trava os outros
+  const busy = new Map(); // one delivery at a time per channel; a stalled channel doesn't block the others
   const timers = new Map();
 
   function activity(entry) {
     state.activity.unshift(entry);
-    state.activity.length = Math.min(state.activity.length, 1000); // a busca do Histórico olha tudo
+    state.activity.length = Math.min(state.activity.length, 1000); // History search covers everything
   }
   function setStatus(id, status, error) {
     const a = state.activity.find((x) => x.id === id);
@@ -74,7 +74,7 @@ function createQueue({ store, fetch: fetchFn, onChange, log }) {
     onChange();
     return drain(job.channelId);
   }
-  // Aviso só na tela do PC: não passa pela fila, mas fica no histórico.
+  // On-screen only alert: skips the queue but is kept in the history.
   async function note(x) { activity({ ...x, channelId: '', channelName: '', status: 'entregue' }); store.saveState(); onChange(); }
   function drain(channelId) {
     if (busy.has(channelId)) return busy.get(channelId);
@@ -83,7 +83,7 @@ function createQueue({ store, fetch: fetchFn, onChange, log }) {
     return p;
   }
   async function send(channelId) {
-    await null; // deixa o drain registrar esta promessa antes de começar
+    await null; // let drain register this promise before it starts
     clearTimeout(timers.get(channelId));
     try {
       for (;;) {
@@ -119,16 +119,16 @@ function createQueue({ store, fetch: fetchFn, onChange, log }) {
   return { push, note, drain, drainAll };
 }
 
-// Nome que aparece no Discord: o do canal, senão o geral, senão o da rede (vem no aviso).
+// Name shown on Discord: the channel's, else the general one, else the network's (comes with the alert).
 const nameFor = (config, ch) => (ch && ch.discord && ch.discord.name) || (config.discord && config.discord.name) || '';
-// O Discord não aceita nomes com "discord" ou "clyde", nem acima de 80 letras.
+// Discord rejects names containing "discord" or "clyde", or longer than 80 characters.
 function checkName(n) {
   n = String(n || '').trim();
   if (n.length > 80) throw new Error('O nome pode ter até 80 letras.');
   if (/discord|clyde/i.test(n)) throw new Error('O Discord não aceita nomes com “Discord” ou “Clyde”.');
   return n;
 }
-// Foto: o Discord só aceita link de imagem em cada mensagem, então a foto escolhida vira a foto do próprio webhook.
+// Avatar: Discord only accepts image links per message, so the chosen picture becomes the webhook's own avatar.
 async function setAvatar(fetchFn, url, dataUri) {
   let res;
   try { res = await fetchFn(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ avatar: dataUri || null }), signal: AbortSignal.timeout(20000) }); } catch { return { ok: false, error: 'Sem conexão com o Discord.' }; }
@@ -138,7 +138,7 @@ async function setAvatar(fetchFn, url, dataUri) {
   return { ok: false, error: `O Discord não aceitou a foto (erro ${res.status}).` };
 }
 
-// Lê o webhook sem postar nada: confirma que existe e devolve o nome.
+// Reads the webhook without posting: confirms it exists and returns its name.
 async function inspect(fetchFn, url) {
   let res;
   try { res = await fetchFn(url, { signal: AbortSignal.timeout(15000) }); } catch { return { ok: false, error: 'Sem conexão com o Discord.' }; }

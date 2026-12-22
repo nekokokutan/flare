@@ -1,10 +1,10 @@
-// Novidades da 2.15, de ponta a ponta: primeiro uso guiado, página Discord, rodapé e histórico,
-// Resetar login e selo beta. Abre o app de verdade, escondido e mudo, em PT e em EN.
-// Uso: electron tests/novidades.e2e.js [pasta-de-saida] [pt|en] [inicio|reinicio|canais]
-// Sem idioma: roda tudo, um Flare por vez (pt e en; o "reinicio" abre de novo a mesma pasta do "inicio").
-// O Discord é um servidor local. Nunca mexe em %APPDATA%\VGen Notifier: cada etapa usa uma pasta temporária.
+// What's new in 2.15, end to end: guided first use, Discord page, footer and history,
+// login reset and beta badge. Opens the real app, hidden and muted, in PT and EN.
+// Usage: electron tests/novidades.e2e.js [output-folder] [pt|en] [inicio|reinicio|canais]
+// Without a language: runs everything, one Flare at a time (pt and en; "reinicio" reopens the same folder as "inicio").
+// Discord is a local server. Never touches %APPDATA%\VGen Notifier: each step uses a temporary folder.
 const { app, BrowserWindow } = require('electron');
-process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || e); process.exit(1); }); // erro no teste: só no console, nunca janela na tela
+process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || e); process.exit(1); }); // test error: console only, never a window on screen
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'flare-novidades-'));
 fs.mkdirSync(out, { recursive: true });
@@ -13,7 +13,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const safeDir = (d) => { const bad = path.join(process.env.APPDATA || '', 'VGen Notifier').toLowerCase(); if (!d || path.resolve(d).toLowerCase().startsWith(bad)) { console.log('ERRO pasta de dados proibida:', d); process.exit(1); } return d; };
 
 if (!lang) {
-  // ---------------------------------------------------------------- maestro: uma etapa por vez, cada uma num Flare novo
+  // ---------------------------------------------------------------- runner: one step at a time, each in a new Flare
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'flare-novidades-maestro-')));
   app.disableHardwareAcceleration();
   const { spawn } = require('child_process');
@@ -36,13 +36,13 @@ if (!lang) {
         console.log(`${good ? 'ETAPA ok' : 'ETAPA FALHOU'} ${lg}/${ph} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
         all = all && good;
       }
-      for (const x of [d, d2]) try { fs.rmSync(x, { recursive: true, force: true }); } catch {} // só as pastas temporárias deste teste
+      for (const x of [d, d2]) try { fs.rmSync(x, { recursive: true, force: true }); } catch {} // only this test's temporary folders
     }
     console.log(all ? 'TUDO ok' : 'ALGO FALHOU', '| fotos em', out);
     app.exit(all ? 0 : 1);
   })().catch((e) => { console.log('ERRO', e.stack || e); app.exit(1); });
 } else {
-  // ---------------------------------------------------------------- uma etapa, num Flare de verdade
+  // ---------------------------------------------------------------- one step, in a real Flare
   const dir = safeDir(process.env.FLARE_E2E_DIR || fs.mkdtempSync(path.join(os.tmpdir(), `flare-novidades-${lang}-${phase}-`)));
   process.env.AVISANTE_TEST = '1';
   process.env.VGEN_NOTIFIER_DATA = dir;
@@ -55,7 +55,7 @@ if (!lang) {
   const cfgFile = path.join(dir, 'avisante.json'), stateFile = path.join(dir, 'avisante-estado.json');
   const disk = () => JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
 
-  // Discord de mentira: GET devolve o nome do webhook, POST conta o que chegou.
+  // Fake Discord: GET returns the webhook name, POST counts what arrived.
   const got = [];
   const srv = http.createServer((q, s) => {
     let b = '';
@@ -75,7 +75,7 @@ if (!lang) {
       global.__flareStart = true;
       fs.writeFileSync(cfgFile, JSON.stringify({ version: 2, lang }));
     } else if (phase === 'reinicio') {
-      global.__flareStart = true; // mesmo pedindo o primeiro uso, ele não volta: a pasta já diz started
+      global.__flareStart = true; // even when asked for, the first use doesn't return: the folder already says started
     } else if (phase === 'canais') {
       const ev = (ch, ...k) => Object.fromEntries(k.map((x) => [x, { on: true, channelId: ch, mention: '' }]));
       fs.writeFileSync(cfgFile, JSON.stringify({ version: 2, lang, paused: true, started: true,
@@ -108,7 +108,7 @@ if (!lang) {
     let n = 0;
     const cap = async () => { for (let i = 0; ; i++) try { return await win.webContents.capturePage(undefined, { stayHidden: true }); } catch (e) { if (i > 8) throw e; await sleep(120); } };
     const shot = async (name) => { await sleep(120); for (let i = 0; i < 5; i++) { await cap(); await sleep(110); } fs.writeFileSync(path.join(out, `${lang}-${phase}-${String(++n).padStart(2, '0')}-${name}.png`), (await cap()).toPNG()); };
-    // Cada parte roda sozinha: se uma quebra, as outras ainda contam.
+    // Each part runs alone: if one breaks, the others still count.
     const part = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name}: ${e.message}`); } try { await js(`document.querySelector('#alert').open&&document.querySelector('#alert').close();document.querySelector('#sheet').open&&close()`); } catch {} await sleep(250); };
     await until(`S&&S.networks&&S.settings`, 10000);
 
@@ -123,7 +123,7 @@ if (!lang) {
         await sleep(1200); ok(await js(`!document.querySelector('#sheet').open`), 'depois de "Agora não", não reabre sozinho');
       });
       const toWhere = async () => { await js(`open({kind:'start'})`); await until(`document.querySelector('[data-act=startGo]')`); await click('[data-act=startGo]'); return until(`document.querySelectorAll('.pickwhere').length===3`); };
-      // Rede escolhida e perfil achado: é o que findTarget abre (sem ir à internet).
+      // Chosen network and found profile: what findTarget opens (without the internet).
       const newAlert = `open({kind:'events',net:'youtube',target:{id:'UC_teste',name:'Canal Teste'},q:'',...blank(net('youtube'))})`;
       const where = async () => js(`[document.querySelector('[data-act=wherePc]')?.getAttribute('aria-checked'),document.querySelector('[data-act=whereDc]')?.getAttribute('aria-checked')].join()`);
       await part('Na tela do PC', async () => {
@@ -159,7 +159,7 @@ if (!lang) {
     if (phase === 'reinicio') {
       await part('reinício', async () => {
         ok(disk().started === true && !(disk().sources || []).length, 'a pasta reaberta tem started e nenhum aviso (só o started segura o primeiro uso)');
-        await sleep(3000); // o primeiro uso abre no primeiro retrato que o app manda
+        await sleep(3000); // the first use opens on the first snapshot the app sends
         ok(await js(`!document.querySelector('#sheet').open&&!document.querySelector('[data-act=startGo]')`), 'depois de reiniciar, o primeiro uso não aparece de novo');
         ok((await js(`call('snapshot').then(s=>s.start)`)) === false, 'o app diz que o primeiro uso já foi feito');
         await shot('reaberto');
@@ -168,14 +168,14 @@ if (!lang) {
 
     if (phase === 'canais') {
       await until(`S.channels.length===3&&S.sources.length===3`, 8000);
-      // 5. Selo beta
+      // 5. Beta badge
       await part('beta', async () => {
-        ok(await until(`document.querySelector('#brand .beta')?.offsetWidth>0`, 15000), 'selo beta visível na barra lateral'); // só entra no primeiro retrato que o app empurra (onState), não no snapshot inicial
+        ok(await until(`document.querySelector('#brand .beta')?.offsetWidth>0`, 15000), 'selo beta visível na barra lateral'); // only arrives in the first snapshot the app pushes (onState), not in the initial one
         await click('[data-page=ajustes]');
         ok(await until(`document.querySelector('.about .beta')?.offsetWidth>0&&document.querySelector('.about .beta').textContent.trim()==='beta'`), 'selo beta visível em Sobre');
         await js(`document.querySelector('.about').scrollIntoView({block:'center'})`); await shot('beta');
       });
-      // 3. Rodapé e histórico: conta caída e reconectada (o motor daria esse status; aqui é simulado)
+      // 3. Footer and history: disconnected and reconnected account (the engine would set this status; simulated here)
       await part('rodapé', async () => {
         await js(`(()=>{window.__r0=render;window.__mode='lost';render=()=>{if(window.__mode){S.accounts.vgen={label:'Minha conta'};const s=S.sources.find(x=>x.network==='vgen');s.status=window.__mode==='lost'?{ok:false,kind:'auth',error:'O acesso venceu.'}:null}window.__r0()};render()})()`);
         ok(await until(`document.querySelector('#low .last.bad[data-id=vgen]')`), 'conta caída: rodapé mostra o cartão');
@@ -188,14 +188,14 @@ if (!lang) {
         ok(await until(`!document.querySelector('#low .last.bad')&&document.querySelector('#low .last[data-key=ultimo]')`), 'conta de volta: o cartão some (fica o último aviso)');
         ok(await until(`document.querySelector('[data-key=h1] .state')?.textContent.includes(${JSON.stringify(L('Reconectada', 'Reconnected'))})`), 'histórico: Login marcado como Reconectada');
         await shot('historico-reconectada');
-        await js(`window.__mode='';render()`); await sleep(300); // a conta continua simulada (caída) para o Resetar login
+        await js(`window.__mode='';render()`); await sleep(300); // the account stays simulated (disconnected) for the login reset
       });
-      // 4. Resetar login do VGen: pergunta, chama accountReset e não mexe em avisos, canais e ajustes
+      // 4. VGen login reset: asks, calls accountReset and leaves alerts, channels and settings alone
       await part('resetar login', async () => {
         const keep = (c) => JSON.stringify({ lang: c.lang, paused: c.paused, channels: c.channels, sources: c.sources.map((s) => ({ id: s.id, network: s.network, enabled: s.enabled, pc: s.pc, target: s.target, events: s.events })), screen: c.screen, quiet: c.quiet, loginAlert: c.loginAlert, colors: c.colors });
         const before = keep(disk());
         await js(`(()=>{window.__calls=[];const c0=call;window.__c0=c0;call=async(n,a)=>{try{const r=await c0(n,a);__calls.push({n,ok:true});return r}catch(e){__calls.push({n,ok:false,e:e.message});throw e}}})()`);
-        await js(`window.__mode='lost';render()`); // o Resetar aparece com a conta conectada ou caída; aqui, caída (o caso de uso)
+        await js(`window.__mode='lost';render()`); // Reset appears with the account connected or not; here, disconnected (the real use case)
         await click('[data-page=contas]'); await until(`document.querySelector('[data-act=account][data-id=vgen]')`);
         await click('[data-act=account][data-id=vgen]');
         ok(await until(`document.querySelector('#sheet [data-act=resetLogin]')`) && (await text('#sheet [data-act=resetLogin]')) === L('Resetar login…', 'Reset login…'), 'conta do VGen tem "Resetar login…"');
@@ -212,7 +212,7 @@ if (!lang) {
         ok(keep(disk()) === before, 'avisos, canais e ajustes iguais no avisante.json');
         await js(`call=window.__c0;window.__mode='';render=window.__r0;call('snapshot').then(s=>{S=s;render()})`); await sleep(300);
       });
-      // 2. Página Discord
+      // 2. Discord page
       await part('página Discord', async () => {
         await click('[data-page=canais]');
         ok(await until(`document.querySelectorAll('#page .row.chan').length===3`), 'lista os 3 canais');

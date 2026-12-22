@@ -1,5 +1,5 @@
-/* Dica — balão de explicação. Mesmo visual do #tip do Nowbar.
-   Cada app pode trocar as cores pelas variáveis abaixo (padrão = tema escuro do Nowbar). */
+/* Tooltip. Same look as Nowbar's #tip.
+   Each app can change the colors through the variables below (default = Nowbar's dark theme). */
 .dica {
   position: fixed; inset: auto; left: 0; top: 0; z-index: 2147483647;
   box-sizing: border-box; margin: 0; border: 0; overflow: visible;

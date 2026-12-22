@@ -1,11 +1,11 @@
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-let S = null; // retrato do app enviado pelo processo principal
+let S = null; // app snapshot sent by the main process
 let page = 'avisos';
-let sheet = null; // folha aberta: { kind, net, ... }
+let sheet = null; // open sheet: { kind, net, ... }
 
-// Mola de verdade: calcula a curva (rigidez e amortecimento) e entrega pro CSS.
+// Real spring: computes the curve (stiffness and damping) and hands it to CSS.
 (() => {
   const k = 420, c = 34, w0 = Math.sqrt(k), z = c / (2 * w0), wd = w0 * Math.sqrt(1 - z * z), T = 0.36, pts = [];
   for (let i = 0; i <= 40; i++) {
@@ -25,7 +25,7 @@ async function call(name, args) {
 let toastGone, toastTimer;
 function toast(t) {
   const e = $('#toast');
-  // Camada de cima (popover): fica por cima de qualquer folha aberta, sem morar dentro dela.
+  // Top layer (popover): stays above any open sheet without living inside it.
   if (e.matches(':popover-open')) e.hidePopover();
   e.showPopover();
   e.textContent = t;
@@ -35,7 +35,7 @@ function toast(t) {
   toastTimer = setTimeout(() => e.classList.remove('on'), 2800);
   clearTimeout(toastGone); toastGone = setTimeout(() => e.hidePopover(), 3400);
 }
-// Idioma: troca na hora, sem reiniciar. A língua vem no retrato; tudo é redesenhado nela.
+// Language: switches at once, without restarting. It comes in the snapshot and everything is redrawn in it.
 function setLang() {
   if (!S || S.lang === i18n.lang) return;
   i18n.set(S.lang);
@@ -45,10 +45,10 @@ function setLang() {
   if (sheet) drawSheet();
 }
 
-// ---------------------------------------------------------------- desenho
+// ---------------------------------------------------------------- drawing
 const I = (d) => `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const G = (d) => `<svg class="g" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-// Selo de versão em teste: para tirar, deixe vazio.
+// Test version badge: leave empty to remove it.
 const BETA = 'beta';
 const beta = () => (BETA ? `<span class="beta">${BETA}</span>` : '');
 const ICONS = {
@@ -69,28 +69,28 @@ const ICONS = {
   certo: G('<circle cx="8" cy="8" r="6"/><path d="m5.400 8.200 1.800 1.800 3.400-3.800"/>'),
   espera: G('<circle cx="8" cy="8" r="6"/><path d="M8 4.700V8l2.100 1.300"/>'),
 };
-const broken = new Set(); // imagens que não carregaram: mostra só o logo da rede
+const broken = new Set(); // images that failed to load: show only the network logo
 const who = (n, t) => (/^https:/.test(t.avatar || '') && !broken.has(t.avatar)
   ? `<span class="who" data-key="foto"><img src="${esc(t.avatar)}" alt="" referrerpolicy="no-referrer">${logo(n)}</span>`
   : `<span class="who plain" data-key="logo">${logo(n)}</span>`);
 const sw = (on, act, data, label, dis, main) => `<button type="button" class="switch${main ? ' main' : ''}" role="switch" aria-checked="${!!on}" data-act="${act}" ${data} aria-label="${esc(label)}" ${dis ? 'disabled' : ''}></button>`;
 const errLine = (t) => (t ? `<span class="err" role="alert">${ICONS.erro}<span>${esc(t)}</span></span>` : '<span class="err" role="alert"></span>');
-// Marcação guardada: 'everyone', 'here', '<id>' (cargo) e 'u:<id>' (pessoa), separados por vírgula.
+// Saved mention: 'everyone', 'here', '<id>' (role) and 'u:<id>' (user), comma separated.
 const ID_OK = /^\d{15,22}$/;
 const ID_HELP = 'https://support.discord.com/hc/pt-br/articles/206346498';
 const marksOf = (v) => (v ? v.split(',') : []);
 const markName = (k) => { const m = S.marks.find((x) => x.key === k); return '@' + (m ? m.name || k.replace('u:', '') : k.replace('u:', '')); };
 const markBtn = (v, attrs, label) => { const t = marksOf(v).map(markName).join(', '); return `<button type="button" class="btn mark ${t ? 'on' : ''}" data-act="marks" ${attrs} aria-label="${T('Marcar em {a}', { a: esc(label) })}${t ? ': ' + esc(t) : ''}" ${t ? `title="${esc(t)}"` : ''}>${t ? esc(t) : T('Ninguém')}</button>`; };
 const short = (n) => n.name.split(' ')[0];
-// "na Twitch", "no X"; em inglês, só o nome.
+// "na Twitch", "no X"; in English, only the name.
 const no = (n) => (i18n.lang === 'en' ? '' : n.id === 'twitch' ? 'na ' : 'no ') + short(n), doo = (n) => (i18n.lang === 'en' ? '' : n.id === 'twitch' ? 'da ' : 'do ') + short(n);
 const net = (id) => S.networks.find((n) => n.id === id);
 const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`).join('');
 const chOpts = (cur) => opts([...(cur ? [] : [['', T('Escolher…')]]), ...S.channels.map((c) => [c.id, c.name]), ['+', T('Novo canal…')]], cur);
-const titleOf = (n, t) => (t.name === 'Minha conta' ? n.name : t.name); // conta própria: o nome da rede diz mais
+const titleOf = (n, t) => (t.name === 'Minha conta' ? n.name : t.name); // own account: the network name says more
 const anyStyle = () => { const c = S.settings.screen; return c.on || c.flash || c.windows; };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-// Hora como cada língua escreve: 14:05 ou 2:05 PM.
+// Time as each language writes it: 14:05 or 2:05 PM.
 const clock = (d) => d.toLocaleTimeString(i18n.locale, { hour: i18n.lang === 'en' ? 'numeric' : '2-digit', minute: '2-digit' });
 function ago(t) {
   const m = Math.floor((Date.now() - t) / 60000);
@@ -100,7 +100,7 @@ function ago(t) {
   return d.toDateString() === new Date().toDateString() ? T('hoje às {h}', { h }) : T('{d} às {h}', { d: d.toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short' }), h });
 }
 
-// Atualiza só o que mudou, para não cortar animações nem perder o foco.
+// Updates only what changed, so animations and focus aren't interrupted.
 function morph(a, b) {
   const x = [...a.childNodes].filter((n) => !n.classList?.contains('fx')), y = [...b.childNodes];
   y.forEach((n, i) => {
@@ -147,7 +147,7 @@ function dicas(root) {
     if (v) { const t = T(v); if (el.dataset.dica !== t) el.dataset.dica = t; }
   }
 }
-// Marcador da guia: desliza até a guia escolhida.
+// Tab marker: slides to the chosen tab.
 function markNav() {
   const n = $('#nav'), b = n.querySelector('[aria-current]');
   if (!b) return;
@@ -165,7 +165,7 @@ function paint(el, html) {
   fxSync(el);
   dicas(el);
 }
-// Liga cada efeito no seu lugar, e só recomeça o que mudou.
+// Starts each effect in its place, and restarts only what changed.
 function fxSync(root) {
   for (const e of root.querySelectorAll('.stage, .demo')) {
     const want = e.dataset.fx || '';
@@ -174,21 +174,21 @@ function fxSync(root) {
   }
 }
 
-// ---------------------------------------------------------------- páginas
+// ---------------------------------------------------------------- pages
 const badSources = () => S.sources.filter((s) => s.enabled && s.status && s.status.ok === false);
-// Conta que existia e parou: precisa entrar de novo.
+// Account that existed and stopped: needs to sign in again.
 const lost = (st, id) => st.sources.some((s) => s.network === id && s.enabled && s.status?.ok === false && s.status.kind === 'auth');
 const linked = (st, id) => !!st.accounts[id] && !lost(st, id);
 const badChannels = () => S.channels.filter((c) => c.error);
-// Quem manda aviso para o canal: nome do perfil (e o aviso de conta desconectada).
+// Who sends alerts to the channel: profile name (and the disconnected account alert).
 const usesOf = (id) => [...S.sources.filter((s) => Object.values(s.events).some((e) => e.on && e.channelId === id)).map((s) => titleOf(net(s.network), s.target)), ...(S.settings.loginAlert.on && S.settings.loginAlert.channelId === id ? [T('Conta desconectada')] : [])];
 const PAGES = { avisos: 'Avisos', naTela: 'Na tela', canais: 'Discord', quieto: 'Não perturbe', atividade: 'Histórico', contas: 'Contas', ajustes: 'Ajustes' };
-// Só o Kick pede chave: o link leva direto à página onde ela é criada.
+// Only Kick asks for a key: the link goes straight to the page where it is created.
 const KICK_KEYS = 'https://kick.com/settings/developer';
 const WEBHOOK_HELP = 'https://support.discord.com/hc/pt-br/articles/228383668';
 
-// Nome e foto com que os avisos aparecem no Discord. channelId vazio = geral.
-// Os monitores como estão na mesa; cada um dividido em 9 lugares. Um clique escolhe o monitor e a posição.
+// Name and picture shown on Discord. Empty channelId = general.
+// The monitors as placed on the desk; each one split into 9 spots. One click picks the monitor and the position.
 const SPOTS = { 'top-left': 'em cima à esquerda', top: 'em cima', 'top-right': 'em cima à direita', left: 'no meio à esquerda', center: 'no meio', right: 'no meio à direita', 'bottom-left': 'embaixo à esquerda', bottom: 'embaixo', 'bottom-right': 'embaixo à direita' };
 const spotMap = () => {
   const s = S.settings, c = s.screen, many = s.displays.length > 1, follow = many && c.monitor === 'cursor';
@@ -196,7 +196,7 @@ const spotMap = () => {
   const cur = (list.find((d) => d.id === c.monitor) || main).id;
   const x0 = Math.min(...list.map((d) => d.x)), y0 = Math.min(...list.map((d) => d.y)), w = Math.max(...list.map((d) => d.x + d.width)) - x0, h = Math.max(...list.map((d) => d.y + d.height)) - y0;
   const k = Math.min(672 / w, 300 / h, 430 / main.width), pc = (n, t) => `${(n / t * 100).toFixed(2)}%`;
-  // O aviso desenhado no lugar escolhido; o tamanho acompanha o controle.
+  // The alert drawn in the chosen spot; its size follows the control.
   const mini = () => `<span class="mini ${c.pos}" data-full="24" style="--w:${(.24 * c.scale).toFixed(2)}%"></span>`;
   return `<div class="map ${c.on ? '' : 'dim'}" role="radiogroup" aria-label="${T('Lugar do aviso')}" style="width:${Math.round(w * k)}px;aspect-ratio:${w}/${h}">${list.map((d, i) => `<div class="mon ${d.id === cur ? 'sel' : ''} ${d.main ? 'main' : ''}" style="left:${pc(d.x - x0, w)};top:${pc(d.y - y0, h)};width:${pc(d.width, w)};height:${pc(d.height, h)}">${Object.keys(SPOTS).map((p) => `<button type="button" role="radio" class="spot ${p}" aria-checked="${d.id === cur && p === c.pos}" data-act="spot" data-pos="${p}" data-mon="${follow ? 'cursor' : d.main ? '' : d.id}" aria-label="${list.length > 1 ? T('Monitor {n}, ', { n: i + 1 }) : ''}${T(SPOTS[p])}"></button>`).join('')}${d.id === cur ? mini() : ''}</div>`).join('')}</div>`;
 };
@@ -204,16 +204,16 @@ const row = (key, label, end) => `<div class="row" data-key="${key}"><div class=
 const line = (key, label, end) => `<div class="line" data-key="${key}"><span class="grow">${label}</span>${end}</div>`;
 const range = (label, v, min, max, step, attrs) => `<span class="s num">${v}%</span><input type="range" class="size" min="${min}" max="${max}" step="${step}" value="${v}" style="--p:${((v - min) / (max - min) * 100).toFixed(1)}%" ${attrs} aria-label="${label}">`;
 const well = (c, attrs, label) => `<button type="button" class="well" data-act="color" ${attrs} style="--c:${c}" aria-label="${esc(label)}"></button>`;
-// Tudo do aviso na tela, sempre à vista: na página "Na tela" e dentro do aviso, em "Ajustar…".
+// Everything about the on-screen alert, always visible: on the "On screen" page and inside the alert, under "Adjust…".
 const placeCard = () => {
   const s = S.settings, c = s.screen, many = s.displays.length > 1;
   return `<div class="card" data-key="aviso">${row('on', T('Aviso na tela'), sw(c.on, 'screenSet', 'data-k="on"', T('Aviso na tela'), false, true))}<div class="row maprow" data-key="mapa">${spotMap()}</div>
     ${many ? row('segue', T('Seguir o monitor em uso'), sw(c.monitor === 'cursor', 'follow', '', T('Seguir o monitor em uso'))) : ''}${row('tamanho', T('Tamanho'), range(T('Tamanho do aviso'), c.scale, 70, 200, 5, 'data-chg="scale"'))}${row('duracao', T('Duração'), `<select data-chg="stay" aria-label="${T('Duração do aviso')}">${opts([[4, '4 s'], [6, '6 s'], [10, '10 s'], [20, '20 s'], [0, T('Até eu fechar')]], c.stay)}</select>`)}${row('windows', T('Notificação do Windows'), sw(c.windows, 'screenSet', 'data-k="windows"', T('Notificação do Windows')))}</div>`;
 };
-// O exemplo é o aviso como ele é: borda, brilho e cor mudam nele na hora.
+// The sample is the alert as it is: border, glow and color change on it right away.
 let demoNet = '';
 const demoOf = () => demoNet || S.sources[0]?.network || 'x';
-// Cor que sai na borda ou no brilho de uma rede: a própria dela, a geral, ou a da rede.
+// Color used for a network's border or glow: its own, the general one, or the network default.
 const fxColorOf = (k, id) => S.settings.screen.nets?.[id]?.[k] || S.settings.screen[k].color || net(id).color;
 const fxOf = (k) => ({ ...S.settings.screen[k], color: fxColorOf(k, demoOf()) });
 const stage = (test) => {
@@ -225,7 +225,7 @@ const fxRows = (k, label, none, on) => {
   return `<div class="ev" data-key="${k}"><div class="row"><div class="grow t">${label}</div><select data-chg="fxKind" data-k="${k}" aria-label="${label}">${opts([['', none], ...Object.entries(FX).map(([v, t]) => [v, T(t)])], on ? c.fx : '')}</select></div>${on ? `<div class="sub">${line('rede', T('Usar cor da rede'), sw(!c.color, 'fxNetColor', `data-k="${k}"`, T('Usar cor da rede')))}${c.color ? line('cor', T('Cor'), well(c.color, `data-k="${k}"`, T('Cor: {a}', { a: label }))) : ''}${num('level', T('Intensidade'), 25, 200)}${num('size', T('Tamanho'), 50, 200)}${num('opacity', T('Opacidade'), 10, 100)}</div>` : ''}</div>`;
 };
 const soundOpts = (cur, first, pickFile = true) => opts([...first, ...Object.entries(SOUNDS).map(([v, t]) => [v, T(t)]), ...(S.settings.screen.soundName ? [['own', S.settings.screen.soundName]] : []), ...(pickFile ? [['+', T('Do PC…')]] : [])], cur);
-// Uma cor por rede: vale no Discord, no aviso da tela e no brilho.
+// One color per network: used on Discord, the on-screen alert and the glow.
 const looks = () => {
   const c = S.settings.screen;
   return `<div class="looks" data-key="visual"><h2>${T('Aparência')}</h2><div class="card" data-key="efeitos">${fxRows('border', T('Borda do aviso'), T('Nenhuma'), c.border.fx !== 'nenhuma')}${fxRows('glow', T('Brilho no monitor'), T('Desligado'), c.flash)}</div>
@@ -233,7 +233,7 @@ const looks = () => {
   <h2 data-key="t-som">${T('Som')}</h2><div class="card" data-key="som">${row('som', T('Som'), `${c.sound ? `<button class="btn" data-act="soundPlay">${T('Ouvir')}</button>` : ''}<select data-chg="sound" aria-label="${T('Som do aviso')}">${soundOpts(c.sound, [['', T('Nenhum')]])}</select>`)}${c.sound ? row('volume', T('Volume'), range(T('Volume'), c.volume, 5, 100, 5, 'data-chg="volume"')) : ''}</div>`;
 };
 const screenCards = () => placeCard() + looks();
-// ---------------------------------------------------------------- não perturbe
+// ---------------------------------------------------------------- do not disturb
 const WHY = { now: 'Ligado', obs: 'Ligado agora: OBS ao vivo ou gravando', hours: 'Ligado agora: horário', game: 'Ligado agora: jogo ou vídeo em tela cheia', apps: 'Ligado agora: app da lista aberto', me: 'OBS ao vivo ou gravando: só você vê os avisos' };
 let why = '';
 const DAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -248,17 +248,17 @@ const quietPage = () => {
   <h2 data-key="t-so">${T('Ligar sozinho')}</h2><div class="card" data-key="quando">${row('jogo', T('Em jogo ou vídeo em tela cheia'), `<select data-chg="quietGame" aria-label="${T('Em jogo ou vídeo em tela cheia')}">${opts([['wait', T('Guardar para depois')], ['over', T('Mostrar por cima, sem atrapalhar')]], q.game ? 'wait' : 'over')}</select>`)}${row('obs', T('Em live ou gravando no OBS'), `<select data-chg="obs" aria-label="${T('Em live ou gravando no OBS')}">${opts([['hide', T('Não avisar')], ['me', T('Só eu vejo')], ['show', T('Avisar normal')]], q.obs)}</select>`)}<div class="ev" data-key="apps"><div class="row"><div class="grow t">${T('Com certos apps abertos')}</div><button class="btn" data-act="apps">${T('Escolher…')}</button></div>${apps ? `<div class="sub">${apps}</div>` : ''}</div><div class="ev" data-key="horario"><div class="row"><div class="grow t">${T('Em certos horários')}</div>${sw(q.hours, 'quiet', 'data-k="hours"', T('Em certos horários'))}</div>${q.hours ? `<div class="sub">${times}<button type="button" class="link addtime" data-act="timeAdd">${T('Adicionar horário')}</button></div>` : ''}</div></div>
   ${on.length ? `<h2 data-key="t-furam">${T('Avisar mesmo assim')}</h2><div class="card" data-key="furam">${on.map((s) => `<div class="row wrap" data-key="f-${s.id}">${logo(s.network)}<span class="t one name">${esc(titleOf(net(s.network), s.target))}</span><div class="chips">${chips(s, 'through')}</div></div>`).join('')}</div>` : ''}`;
 };
-// Conta conectada que ainda não avisa nada: oferece o que falta.
+// Connected account without any alerts yet: offers what is missing.
 const idle = () => S.networks.filter((n) => linked(S, n.id) && !S.sources.some((s) => s.network === n.id));
 const make = (n) => `<button class="btn main" data-act="pick" data-id="${n.id}">${T('Criar aviso')}</button>`;
-// Nome e foto no Discord. Num canal: segue o padrão (geral) até a pessoa personalizar; "Usar o padrão" volta com um clique.
+// Name and picture on Discord. In a channel: follows the default (general) until customized; "Use the default" goes back in one click.
 const lookEdit = new Set();
 const lookCard = (look, channelId, fallback = T('Nome da rede'), inherit = '') => {
   const custom = !!(look.name || look.photo), edit = lookEdit.has(channelId), follow = channelId && !custom && !edit;
   const name = look.name || (channelId && S.look.name) || 'YouTube', photo = look.photo || inherit;
   return `<div class="card" data-key="look-${channelId}">${channelId ? `<div class="row" data-key="seguir"><div class="grow t">${T('Usar o padrão')}</div>${sw(follow, 'lookFollow', `data-ch="${channelId}"`, T('Usar o padrão'))}</div>` : ''}${follow ? '' : `<label class="row"><span class="grow t">${T('Nome')}</span><input class="inline wide" data-chg="lookName" data-ch="${channelId}" maxlength="80" placeholder="${esc(fallback)}" value="${esc(look.name)}" autocomplete="off" spellcheck="false"></label><div class="row"><div class="grow t">${T('Foto')}</div>${photo ? `<img class="face ${look.photo ? '' : 'inherit'}" src="${photo}" alt="${T('Foto atual')}">` : ''}${look.photo ? `<button type="button" class="btn" data-act="photoClear" data-ch="${channelId}">${T('Remover')}</button>` : ''}<button type="button" class="btn" data-act="photo" data-ch="${channelId}">${T('Escolher…')}</button></div>`}<div class="row dcrow">${dcPreview(name, photo)}</div></div>`;
 };
-// Prévia de como o aviso aparece no Discord (cores do próprio Discord, tema escuro).
+// Preview of the alert on Discord (Discord's own colors, dark theme).
 const DC_AVATAR = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#5865f2"/><path fill="#fff" d="M27.6 13.6a17 17 0 0 0-4.2-1.3l-.5 1a16 16 0 0 0-4.8 0l-.5-1a17 17 0 0 0-4.2 1.3c-2.7 4-3.4 7.8-3 11.6a17 17 0 0 0 5.1 2.6l1.1-1.8a11 11 0 0 1-1.7-.8l.4-.3a12 12 0 0 0 10.4 0l.4.3-1.7.8 1.1 1.8a17 17 0 0 0 5.1-2.6c.5-4.4-.8-8.2-3-11.6ZM16.7 22.9c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>');
 const hhmm = () => clock(new Date());
 const dcPreview = (name, photo, avatar = '') => `<div class="dc" aria-label="${T('Prévia no Discord')}">${avatar || `<img class="dc-av" src="${photo || DC_AVATAR}" alt="">`}<div class="dc-body"><div class="dc-head"><b class="dc-name">${esc(name)}</b><span class="dc-app">APP</span><span class="dc-time">${T('Hoje às {h}', { h: hhmm() })}</span></div><div class="dc-embed" style="border-color:${net('youtube').color}"><div class="dc-title">${T('Novo vídeo no canal')}</div><div class="dc-text">${T('Assista agora.')}</div>${S.look.credit ? `<div class="dc-text dc-sign"><span class="dc-link">${T('Enviado com Flare {v}', { v: esc(S.version) })}</span></div>` : ''}<div class="dc-foot">YouTube · ${T('Novo vídeo')}</div></div><span class="dc-btn">${T('Ver mais')} <svg viewBox="0 0 12 12"><path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span></div></div>`;
@@ -320,10 +320,10 @@ const view = {
     return `<div class="card"><div class="row"><div class="grow t">${T('Pausar avisos')}</div>${sw(S.paused, 'pause', '', T('Pausar avisos'))}</div>
     <div class="row"><div class="grow t">${T('Iniciar com o Windows')}</div>${sw(s.autoStart, 'autostart', '', T('Iniciar com o Windows'), !s.canAutoStart)}</div>
     <div class="row" data-key="idioma"><div class="grow t">${T('Idioma')}</div><select data-chg="lang" aria-label="${T('Idioma')}">${opts([['pt', 'Português'], ['en', 'English']], S.lang)}</select></div></div>
-    <h2>${T('Conferir a cada')}</h2><div class="card"><div class="row"><div class="grow t">${T('Redes e sites')}</div><select data-chg="interval" aria-label="${T('Frequência das redes')}">${opts(mins, s.intervalMinutes)}</select></div>
+    ${window.contaAjustes ? contaAjustes() : ''}<h2>${T('Conferir a cada')}</h2><div class="card"><div class="row"><div class="grow t">${T('Redes e sites')}</div><select data-chg="interval" aria-label="${T('Frequência das redes')}">${opts(mins, s.intervalMinutes)}</select></div>
     <div class="row"><div class="grow t">VGen</div><select data-chg="vgenInterval" aria-label="${T('Frequência do VGen')}">${opts(mins, s.vgenMinutes)}</select></div></div>
     <h2>${T('Atualização')}</h2><div class="card">${row('auto', T('Atualizar sozinho'), sw(s.autoUpdate, 'autoupdate', '', T('Atualizar sozinho')))}<div class="row" data-key="versao"><div class="grow"><div class="t">${T('Versão')}</div><div class="s"><b>${esc(S.version)}</b>${S.update ? T(', a {v} já saiu', { v: esc(S.update.version) }) : ''}</div></div>${S.update ? `<button class="btn main" data-act="updateShow" ${S.update.busy ? 'disabled' : ''}>${S.update.busy ? T('Atualizando…') : T('Ver…')}</button>` : `<button class="btn" data-act="updateCheck">${T('Buscar atualizações')}</button>`}</div></div>
-    <h2>${T('Sobre')}</h2><div class="card about"><img src="../../build/icon-ui.png" alt="" width="56" height="56"><div class="grow"><b>Flare ${esc(S.version)}${beta()}</b><p>${T('Criado por nekokokutan')}</p><p class="s">${T('Grátis e de código aberto')}</p><button class="link" data-act="open" data-url="https://github.com/nekokokutan/flare">github.com/nekokokutan/flare</button></div><div class="col"><button class="btn" data-act="whatsNew">${T('O que mudou')}</button><button class="btn" data-act="data">${T('Pasta de dados')}</button></div></div><div class="card" data-key="sair"><button class="row" data-act="quit"><span class="grow t">${T('Sair do Flare')}</span></button></div>`;
+    <h2>${T('Sobre')}</h2><div class="card about"><img src="../../build/icon-ui.png" alt="" width="56" height="56"><div class="grow"><b>Flare ${esc(S.version)}${beta()}</b><p>${T('Criado por nekokokutan')}</p><p class="s">${T('Grátis e de código aberto')}</p><button class="link" data-act="open" data-url="https://github.com/nekokokutan/flare">github.com/nekokokutan/flare</button></div><div class="col"><button class="btn" data-act="whatsNew">${T('O que mudou')}</button><button class="btn" data-act="data">${T('Pasta de dados')}</button></div></div>${window.outrosApps ? outrosApps(i18n.lang) : ''}<div class="card" data-key="sair"><button class="row" data-act="quit"><span class="grow t">${T('Sair do Flare')}</span></button></div>`;
   },
 };
 function render() {
@@ -338,7 +338,7 @@ function render() {
   paint($('#win'), wb('min', T('Minimizar'), '<path d="M1.500 6h9"/>') + (S.max ? wb('max', T('Restaurar'), '<rect x="1.500" y="3.500" width="7" height="7" rx="1.600"/><path d="M4 1.500h5a1.500 1.500 0 0 1 1.500 1.500v5"/>') : wb('max', T('Maximizar'), '<rect x="2" y="2" width="8" height="8" rx="1.800"/>')) + wb('close', T('Fechar'), '<path d="M2 2l8 8M10 2l-8 8"/>'));
   const off = S.networks.find((n) => lost(S, n.id)), last = S.activity.find((a) => !a.test && !a.login), nova = S.update && !S.update.skipped;
   const pct = S.update?.busy ? S.update.pct : null, upText = pct == null ? (S.update?.busy ? T('Atualizando…') : T('Atualizar para a {v}', { v: esc(S.update?.version) })) : pct < 100 ? T('Baixando {p}%', { p: pct }) : T('Instalando…');
-  // Baixando: o próprio botão vira a barra de andamento (na barra só de ícones, um anel).
+  // Downloading: the button itself becomes the progress bar (a ring on the icon-only bar).
   paint($('#low'), `${nova ? `<button class="btn main pill ${pct == null ? '' : 'going'}" style="--p:${pct || 0}%" data-act="updateShow" data-key="nova" ${S.update.busy && pct == null ? 'disabled' : ''} aria-label="${upText}" title="${upText}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.500v8M4.500 7L8 10.500 11.500 7M3 13.500h10"/></svg><span>${upText}</span></button>` : ''}${off ? `<button class="last bad" data-act="account" data-id="${off.id}" data-key="conta" title="${T('Reconectar')}">${logo(off.id)}<span class="grow"><b class="one">${T('{a} desconectou', { a: esc(off.name) })}</b><small class="one">${T('Reconectar')}</small></span></button>` : last ? `<button class="last" data-act="go" data-page="atividade" data-key="ultimo" title="${T('Último aviso')}" aria-label="${T('Último aviso: {a}', { a: esc(last.title) })}">${logo(last.network || 'discord')}<span class="grow"><b class="one">${esc(last.title)}</b><small class="one">${esc(net(last.network)?.name || 'Flare')} · ${ago(last.at)}</small></span></button>` : ''}`);
   document.body.classList.toggle('staged', page === 'naTela');
   paint($('#top'), page === 'naTela' ? stage(true) : '');
@@ -348,7 +348,7 @@ function render() {
   paint($('#page'), view[page]());
 }
 setInterval(render, 30000);
-// Mudar o tamanho pelas bordas da direita e de baixo (a janela não tem borda do Windows).
+// Resizing by the right and bottom edges (the window has no Windows frame).
 document.addEventListener('pointerdown', async (e) => {
   const g = e.target.closest('[data-rz]'); if (!g || e.button) return;
   e.preventDefault(); g.setPointerCapture(e.pointerId);
@@ -358,28 +358,28 @@ document.addEventListener('pointerdown', async (e) => {
   g.addEventListener('pointermove', move); g.addEventListener('pointerup', () => g.removeEventListener('pointermove', move), { once: true });
 });
 $('#bar').addEventListener('dblclick', (e) => { if (!e.target.closest('button, a, input, select')) call('win', { v: 'max' }); });
-// Clique com a página "escondida" só acontece se o desenho parou: pede uma janela nova.
+// A click with a "hidden" page only happens if drawing stopped: ask for a new window.
 document.addEventListener('click', () => { if (document.hidden) setTimeout(() => { if (document.hidden) call('stuck', { page }).catch(() => {}); }, 400); }, true);
-// Na página do Não perturbe, mostra na hora se ele está ligado e por quê.
+// On the Do not disturb page, shows live whether it is on and why.
 async function askWhy() {
   if (!S || page !== 'quieto' || document.hidden) return;
   const w = (await call('quietWhy').catch(() => ({}))).why || '';
   if (w !== why) { why = w; render(); }
 }
 setInterval(askWhy, 3000);
-// Link já salvo: um clique seleciona tudo, e colar troca.
+// Link already saved: one click selects it all, and pasting replaces it.
 document.addEventListener('focusin', (e) => { if (e.target.name === 'url' && e.target.value.includes('•')) setTimeout(() => e.target.select()); });
 
-// ---------------------------------------------------------------- folhas
+// ---------------------------------------------------------------- sheets
 const head = (title, canBack) => `<div class="sh">${canBack ? `<button type="button" class="tool" data-act="back" aria-label="${T('Voltar')}" title="${T('Voltar')}">${ICONS.voltar}</button>` : ''}<h3 id="sheet-title">${esc(title)}</h3></div>`;
-// Rodapé: ação que remove à esquerda; Cancelar e a ação principal à direita. Com o botão Voltar no topo, não há Cancelar.
+// Footer: the removing action on the left; Cancel and the main action on the right. With a Back button at the top, there is no Cancel.
 const foot = (main, { left = '', err = '', cancel = true } = {}) => `<div class="sf">${left}${errLine(err)}${cancel ? `<button type="button" class="btn" data-act="close">${T('Cancelar')}</button>` : ''}${main}</div>`;
 const mainBtn = (text, busy, attr = '') => `<button class="btn main" ${attr} ${sheet.busy ? 'disabled' : ''}>${sheet.busy ? busy || text : text}</button>`;
 const stepKey = () => `${sheet.kind}-${sheet.net || ''}-${sheet.id || ''}`;
 const hasAccount = (id) => !id || !!S.accounts[id];
 const visibleEvents = () => net(sheet.net).events.filter((e) => !e.own || sheet.target.own);
 
-// Primeiro uso: duas perguntas e já leva ao aviso novo, com a tela e o Discord do jeito escolhido.
+// First use: two questions, then straight to the new alert, with the screen and Discord set as chosen.
 let startWhere = null;
 const sheets = {
   chanDel() {
@@ -402,7 +402,7 @@ const sheets = {
     const n = net(sheet.net), rss = n.id === 'rss';
     return head(n.name, true) + `<form class="step" data-key="${stepKey()}" data-form="find"><div class="sb"><input name="q" aria-label="${rss ? T('Endereço do site') : T('Perfil')}" placeholder="${esc(n.placeholder)}" autocomplete="off" spellcheck="false" value="${esc(sheet.q)}"></div>${foot(mainBtn(T('Continuar'), T('Buscando…')), { err: sheet.err, cancel: false })}</form>`;
   },
-  // Duas perguntas, nesta ordem: onde avisar e o que avisar.
+  // Two questions, in this order: where to alert and what to alert.
   events() {
     const n = net(sheet.net), t = sheet.target, name = titleOf(n, t);
     const pick = (chg, cur, attr, label) => `<select data-chg="${chg}" ${attr} aria-label="${label ? T('Canal de {a}', { a: esc(label) }) : T('Canal')}">${chOpts(cur)}</select>`;
@@ -438,12 +438,14 @@ const sheets = {
     const key = `${stepKey()}${a ? 'ok' : 'form'}`;
     const end = (b) => foot(b, { err: sheet.err || (bad && !sheet.busy && !n.login ? T('Esta conta desconectou.') : ''), cancel: !a && !sheet.prev, left: `${a ? `<button type="button" class="btn red" data-act="disconnect">${T('Desconectar…')}</button>` : ''}${n.login && (a || bad) ? `<button type="button" class="btn" data-act="resetLogin">${T('Resetar login…')}</button>` : ''}${a || (n.login && bad) ? '<span class="grow"></span>' : ''}` });
     const top = (t) => head(t, !!sheet.prev);
-    if (a) return top(n.name) + `<div class="sb step" data-key="${key}"><div class="card"><div class="row">${logo(n.id)}<div class="grow"><div class="t">${esc(TR(a.label))}</div><div class="s">${T('Conectado')}</div></div></div></div></div>` + end(`<button class="btn main" data-act="${sheet.prev ? 'back' : 'close'}">${sheet.prev ? T('Continuar') : T('Pronto')}</button>`);
-    if (n.login) return top(T('Entrar {a}', { a: no(n) })) + `<div class="sb step" data-key="${key}"><div class="hero">${logo(n.id, 'big')}</div></div>` + end(`<button class="btn main" data-act="siteOpen">${T('Abrir {a}…', { a: (i18n.lang === 'en' ? '' : n.id === 'twitch' ? 'a ' : 'o ') + short(n) })}</button>`);
+    // Small dialog: icon, title and buttons share one center line (.hero in style.css).
+    const mini = (title, sub = '') => `<div class="step" data-key="${key}">${sheet.prev ? `<button type="button" class="tool" data-act="back" aria-label="${T('Voltar')}" title="${T('Voltar')}">${ICONS.voltar}</button>` : ''}<div class="hero">${logo(n.id, 'big')}<h3 id="sheet-title">${esc(title)}</h3>${sub}</div></div>`;
+    if (a) return mini(n.name, `<p>${esc(TR(a.label))}</p><p>${T('Conectado')}</p>`) + end(`<button class="btn main" data-act="${sheet.prev ? 'back' : 'close'}">${sheet.prev ? T('Continuar') : T('Pronto')}</button>`);
+    if (n.login) return mini(T('Entrar {a}', { a: no(n) })) + end(`<button class="btn main" data-act="siteOpen">${T('Abrir {a}…', { a: (i18n.lang === 'en' ? '' : n.id === 'twitch' ? 'a ' : 'o ') + short(n) })}</button>`);
     return top(T('Conectar {a}', { a: n.name })) + `<form class="step" data-key="${key}" data-form="account"><div class="sb"><button type="button" class="link" data-act="open" data-url="${KICK_KEYS}">${T('Pegar a chave no Kick…')}</button>${n.fields.map((f, i) => `<label class="f"${i ? '' : ' style="margin-top:10px"'}><span>${esc(f.label)}</span><input name="${f.key}" type="${f.secret ? 'password' : 'text'}" autocomplete="off" spellcheck="false"></label>`).join('')}</div>${end(mainBtn(T('Conectar'), T('Conferindo…')))}</form>`;
   },
 };
-// A folha muda de tamanho com mola, em vez de pular, quando o conteúdo troca.
+// The sheet resizes with a spring instead of jumping when its content changes.
 function grow(el, h0) {
   const h1 = el.getBoundingClientRect().height;
   if (!h0 || Math.abs(h1 - h0) < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -451,8 +453,8 @@ function grow(el, h0) {
   const a = el.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 420, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring') });
   a.id = 'grow';
 }
-// ---------------------------------------------------------------- recorte da foto
-// A imagem cobre o círculo; arrastar move, o controle e a rodinha dão zoom. A mesma posição vale para a prévia pequena.
+// ---------------------------------------------------------------- picture crop
+// The image covers the circle; dragging moves it, the control and the wheel zoom. The small preview uses the same position.
 const CROP = 240;
 function cropFit() {
   const img = $('.crop-view .crop-img');
@@ -506,14 +508,14 @@ function back() {
   if (sheet.prev) return open(Object.assign(sheet.prev, { err: '' }));
   open(sheet.kind === 'events' && !net(sheet.net).ownOnly ? { kind: 'find', net: sheet.net, q: sheet.q } : { kind: 'add' });
 }
-// Solta a folha na hora: o evento "close" chega atrasado e uma folha já fechada não pode ser redesenhada.
+// Release the sheet at once: the "close" event arrives late, and a closed sheet can't be redrawn.
 function leave() {
   sheet = null;
   const t = $('#toast'); if (t.parentElement !== document.body) document.body.appendChild(t); // moving the toast closes its popover: only move it when needed
-  setTimeout(showUp, 400); // o que esperava a folha fechar
+  setTimeout(showUp, 400); // what was waiting for the sheet to close
 }
 function close() { leave(); $('#sheet').close(); }
-$('#sheet').addEventListener('close', () => { if (!$('#sheet').open) leave(); }); // tecla Esc
+$('#sheet').addEventListener('close', () => { if (!$('#sheet').open) leave(); }); // Esc key
 
 function ask(title, text, yes) {
   return new Promise((res) => {
@@ -531,24 +533,24 @@ async function work(fn) {
   drawSheet();
   try { await fn(); } catch (e) { mine.err = e.message; } finally { mine.busy = false; if (sheet === mine) drawSheet(); }
 }
-// Aviso novo já vem pronto para valer: na tela se não há Discord (ou se a pessoa já usa), e no canal usado por último.
+// A new alert starts ready to work: on screen if there is no Discord (or if already in use), and in the last used channel.
 const blank = (n) => {
   const used = S.sources.flatMap((s) => Object.values(s.events)).find((e) => e.on && e.channelId)?.channelId, ch = channelName(used) ? used : S.channels[0]?.id || '';
   if (startWhere) return { pc: startWhere.pc, dc: startWhere.dc && !!ch, split: false, ch, mention: '', events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through }])) };
   return { pc: anyStyle() || !ch, dc: !!ch, split: false, ch, mention: '', events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through }])) };
 };
-// O que vai ser salvo: sem separar por tipo, todos usam o mesmo canal e a mesma marcação.
+// What will be saved: when not split by type, all of them use the same channel and mention.
 const outEvents = () => Object.fromEntries(Object.entries(sheet.events).map(([k, v]) => [k, { on: v.on, channelId: !sheet.dc ? '' : (sheet.split && v.channelId) || sheet.ch, mention: sheet.split ? v.mention : sheet.mention, through: !!v.through }]));
 const onTypes = () => visibleEvents().filter((e) => sheet.events[e.key].on && hasAccount(e.needs));
 const missing = () => (!onTypes().length ? T('Ligue pelo menos um tipo de aviso.') : !sheet.pc && !(sheet.dc && sheet.ch) ? T('Escolha onde avisar.') : '');
 async function findTarget(network, input) {
   const from = sheet;
   const r = await call('resolve', { network, input });
-  if (sheet !== from) return; // a pessoa fechou ou voltou enquanto buscava
+  if (sheet !== from) return; // the user closed or went back during the search
   if (r.existing) { editSource(r.existing); return toast(T('Este perfil já está na lista.')); }
   open({ kind: 'events', net: network, target: r.target, ...blank(net(network)), q: input });
 }
-// Link colado: descobre a rede sozinho.
+// Pasted link: detects the network by itself.
 const LINKS = [['youtube', /youtube\.com|youtu\.be/i], ['twitch', /twitch\.tv/i], ['kick', /kick\.com/i], ['x', /(^|\/\/|\.)(x|twitter)\.com/i], ['instagram', /instagram\.com/i], ['pinterest', /pinterest\.[a-z]/i], ['telegram', /(web\.telegram\.org|\bt\.me)/i], ['bluesky', /bsky\.app/i], ['vgen', /vgen\.co/i]];
 function guess(q) {
   const hit = LINKS.find(([, re]) => re.test(q));
@@ -569,7 +571,7 @@ function editSource(id) {
   const dc = on.some((e) => e.channelId), split = dc && on.some((e) => e.channelId !== first.channelId || e.mention !== first.mention);
   open({ kind: 'events', id, net: s.network, target: s.target, pc: s.pcOn, sound: s.sound || '', dc, split, ch: first.channelId || S.channels[0]?.id || '', mention: first.mention || '', events: structuredClone({ ...base, ...s.events }) });
 }
-// "lony, bia, 123…": o que já é conhecido liga na hora; o resto vira uma linha pedindo só o que falta.
+// "lony, bia, 123…": known ones are enabled at once; the others become a row asking only for what is missing.
 let pendN = 0;
 function readMarks() {
   const q = $('#sheet [name=q]'), on = new Set(marksOf(sheet.value));
@@ -585,11 +587,11 @@ function readMarks() {
 const result = (r, ch) => toast(r.status === 'entregue' ? (ch ? T('Teste entregue em {a}', { a: ch }) : T('Teste enviado')) : r.error || T('O teste ficou na fila.'));
 const flip = (el) => { const on = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', on); return on; };
 const channelName = (id) => S.channels.find((c) => c.id === id)?.name || '';
-// Mexeu num controle: o exemplo acompanha antes de salvar.
+// A control changed: the sample follows before saving.
 function live(k, part) { for (const e of document.querySelectorAll(k === 'glow' ? '.stage[data-fx]' : '.demo[data-fx]')) e.dataset.fx = JSON.stringify({ ...JSON.parse(e.dataset.fx), ...part }); fxSync(document); }
 const repaintLive = () => { render(); if (sheet?.kind === 'screen') drawSheet(); };
 async function hear(id, volume = S.settings.screen.volume) { if (id && id !== 'none') await playSound(id, volume, id === 'own' ? (await call('soundData')).data : '').catch(() => toast(T('Esse som não tocou. Use outro arquivo.'))); }
-// Primeira vez que fecha: diz que continua ligado. Só uma vez.
+// First time it closes: says it keeps running. Only once.
 function showTold() {
   const d = $('#alert');
   if (!S?.tell || d.open) return;
@@ -598,8 +600,8 @@ function showTold() {
   d.addEventListener('close', () => call('told'), { once: true });
   d.showModal();
 }
-// ---------------------------------------------------------------- versão nova
-// O app inteiro desfoca e mostra o que mudou. Depois de atualizar, a mesma folha conta o que chegou.
+// ---------------------------------------------------------------- new version
+// The whole app blurs and shows what changed. After updating, the same sheet tells what arrived.
 let upAsk = false;
 const upPct = () => { const b = $('#up.going .bar'); if (b && S?.update?.pct != null) { b.style.setProperty('--p', S.update.pct + '%'); b.querySelector('span').textContent = S.update.pct + '%'; } };
 function showUp() {
@@ -614,8 +616,8 @@ function showUp() {
   d.querySelectorAll('[data-up]').forEach((b) => (b.onclick = () => {
     v = b.dataset.up;
     if (v !== 'install') return d.close();
-    // Atualizando: o mesmo quadro mostra o andamento; "Esconder" deixa seguir usando.
-    // Se falhar, o quadro fica aberto com o motivo e "Tentar de novo".
+    // Updating: the same box shows the progress; "Hide" lets the user keep going.
+    // If it fails, the box stays open with the reason and "Try again".
     const run = () => { going(); call('updateChoice', { v: 'install' }).catch((e) => { if (!d.open) d.showModal(); d.classList.remove('going'); d.querySelector('.up p').textContent = e.message; d.querySelector('.bar').hidden = true;
       d.querySelector('.ub').innerHTML = `<span class="grow"></span><button class="btn">${T('Esconder')}</button><button class="btn main">${T('Tentar de novo')}</button>`; const [h, t] = d.querySelectorAll('.ub .btn'); h.onclick = () => d.close(); t.onclick = run; t.focus(); }); };
     run();
@@ -625,13 +627,13 @@ function showUp() {
 }
 const repaint = () => { $('#page')._html = null; render(); };
 
-// ---------------------------------------------------------------- ações
+// ---------------------------------------------------------------- actions
 const acts = {
-  // Troca de guia: conteúdo novo na hora, entrada curta só com opacidade e transform; trocar rápido não acumula.
+  // Tab switch: new content at once, short entrance using only opacity and transform; fast switching doesn't pile up.
   go(d) { if (page === d.page) return; const keys = Object.keys(PAGES), down = keys.indexOf(d.page) >= keys.indexOf(page); page = d.page; const p = $('#page'); for (const a of p.getAnimations()) a.cancel(); p.replaceChildren(); repaint(); $('#main').scrollTop = 0; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) p.animate([{ opacity: .35, transform: `translateY(${down ? 8 : -8}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.22,.8,.24,1)' }); askWhy(); },
   add: () => open({ kind: 'add' }),
   credit: (_d, el) => call('settings', { credit: flip(el) }),
-  // Canal: ligar "Usar o padrão" apaga só o nome e a foto deste canal; desligar abre os campos para personalizar.
+  // Channel: turning on "Use the default" clears only this channel's name and picture; turning it off opens the fields.
   async lookFollow(d) {
     const c = S.channels.find((x) => x.id === d.ch); if (!c) return;
     if (c.discord.name || c.discord.photo || lookEdit.has(d.ch)) { lookEdit.delete(d.ch); if (c.discord.name) await call('discordName', { channelId: d.ch, name: '' }); if (c.discord.photo) await call('discordPhotoClear', { channelId: d.ch }); }
@@ -639,7 +641,7 @@ const acts = {
     if (sheet) { sheet._html = null; drawSheet(); } else repaint();
   },
   hClear() { Object.assign(hq, { q: '', net: '*', days: 0, from: '', to: '' }); hRes = null; render(); for (const i of document.querySelectorAll('.hbar input')) i.value = ''; },
-  // Testar direto da lista: sai por onde o aviso sai, sem perguntar. O próprio botão diz o resultado.
+  // Test straight from the list: goes out where the alert does, without asking. The button itself shows the result.
   async srcTest(d, el) {
     const s = S.sources.find((x) => x.id === d.id); if (!s || el.disabled) return;
     el.disabled = true; const was = el.textContent;
@@ -654,7 +656,7 @@ const acts = {
   startSkip() { call('settings', { started: true }); close(); },
   startWhere(d) {
     startWhere = { pc: d.v !== 'dc', dc: d.v !== 'pc' }; call('settings', { started: true });
-    if (startWhere.dc && !S.channels.length) return open({ kind: 'channel', prev: { kind: 'add' } }); // primeiro o canal, depois a rede
+    if (startWhere.dc && !S.channels.length) return open({ kind: 'channel', prev: { kind: 'add' } }); // channel first, then the network
     open({ kind: 'add' });
   },
   pick: (d) => pick(d.id),
@@ -668,11 +670,11 @@ const acts = {
   follow: (_d, el) => call('settings', { screen: { monitor: flip(el) ? 'cursor' : '' } }),
   screenSet: (d, el) => call('settings', { screen: { [d.k]: flip(el) } }),
   screenTest: () => call('screenTest'),
-  // De quem é a cor: de uma rede, da borda ou do brilho. O exemplo muda enquanto a pessoa arrasta.
+  // Whose color it is: a network, the border or the glow. The sample changes while the user drags.
   color(d, el) {
     const k = d.k, id = d.id;
     if (id) { demoNet = id; repaintLive(); }
-    if (d.net) { // borda ou brilho só desta rede: o padrão é o geral
+    if (d.net) { // border or glow of this network only: the default is the general one
       const std = S.settings.screen[k].color || net(id).color;
       return openColor(el, { value: fxColorOf(k, id), base: std, isBase: !S.settings.screen.nets?.[id]?.[k], label: T('Padrão'),
         onMove: (c) => { el.style.setProperty('--c', c); live(k, { color: c }); },
@@ -698,13 +700,13 @@ const acts = {
   win: (d) => call('win', { v: d.v }),
   quit: () => call('quit'),
   colorReset: (d) => call('settings', { color: { id: d.id, value: '' }, screen: { net: { id: d.id, k: 'all', value: '' } } }),
-  // Ligado: cada rede com a sua cor. Desligado: uma cor para todas, começando pela da rede do exemplo.
+  // On: each network with its own color. Off: one color for all, starting from the sample's network.
   fxNetColor: (d) => call('settings', { screen: { [d.k]: { color: S.settings.screen[d.k].color ? '' : net(demoOf()).color } } }),
   autoupdate: (_d, el) => call('settings', { autoUpdate: flip(el) }),
   autostart: (_d, el) => call('settings', { autoStart: flip(el) }),
   ev(d) { const v = sheet.events[d.ev]; v.on = !v.on; sheet.err = ''; drawSheet(); },
   wherePc() { sheet.pc = !sheet.pc; sheet.err = ''; drawSheet(); },
-  // Discord sem canal nenhum: ligar já leva a colar o link, e volta ligado.
+  // Discord without any channel: turning it on leads to pasting the link, and returns turned on.
   whereDc() {
     const p = sheet; p.err = '';
     if (!p.dc && !p.ch) return open({ kind: 'channel', prev: p, done: (id) => { p.ch = id; p.dc = true; } });
@@ -790,7 +792,7 @@ document.addEventListener('click', async (e) => {
   try { await acts[el.dataset.act](el.dataset, el); } catch (err) { toast(err.message); }
 });
 
-// Busca do Histórico: a lista vem do app principal, que olha tudo o que está guardado.
+// History search: the list comes from the main process, which looks at everything saved.
 const hq = { q: '', net: '*', days: 0, from: '', to: '' };
 let hRes = null, hTimer = 0, hSeq = 0;
 const hOn = () => !!(hq.q.trim() || hq.net !== '*' || hq.days);
@@ -910,15 +912,15 @@ window.app.onState((s) => {
   document.documentElement.classList.toggle('max', !!S.max); document.documentElement.classList.toggle('teste', !!S.test);
   if (BETA && !$('#brand .beta')) $('#brand').insertAdjacentHTML('beforeend', beta());
   setLang(); render(); showUp(); showTold(); upPct();
-  if (hOn() && had && had.activity[0]?.id !== S.activity[0]?.id) hFind(); // chegou aviso novo: a busca acompanha
+  if (hOn() && had && had.activity[0]?.id !== S.activity[0]?.id) hFind(); // a new alert arrived: the search follows
   if (S.start && !sheet && !$('#up').open && !$('#alert').open) open({ kind: 'start' });
   if (!sheet || !had) return;
-  // Conectou: se veio de "adicionar aviso", segue direto para o próximo passo.
+  // Connected: if it came from "add alert", go straight to the next step.
   if (sheet.kind === 'account' && !linked(had, sheet.net) && linked(S, sheet.net)) {
     toast(T('Entrou {a}', { a: no(net(sheet.net)) }));
     if (sheet.then) return pick(sheet.then);
     if (sheet.prev) return back();
-    if (net(sheet.net).requiresAccount && !S.sources.some((s) => s.network === sheet.net)) return pick(sheet.net); // conectou em Contas: falta só o aviso
+    if (net(sheet.net).requiresAccount && !S.sources.some((s) => s.network === sheet.net)) return pick(sheet.net); // connected in Accounts: only the alert is missing
   }
   if (sheet.kind === 'account' || sheet.kind === 'events' || sheet.kind === 'screen' || sheet.kind === 'channel') drawSheet();
 });

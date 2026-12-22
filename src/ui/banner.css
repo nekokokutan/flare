@@ -1,10 +1,10 @@
-/* Aviso que desce do topo do monitor */
+/* Alert that comes down from the top of the monitor */
 html, body { background: transparent; }
 body { display: block; overflow: hidden; }
-#stack { padding: 28px 32px 0; } /* folga para barras e widgets que moram no topo */
+#stack { padding: 28px 32px 0; } /* room for bars and widgets that live at the top */
 .down #stack { position: absolute; inset: auto 0 0; display: flex; flex-direction: column-reverse; padding: 0 32px 20px; }
 .down .ban { margin: 0 0 14px; transform: translateY(150px); }
-/* No meio da tela: cresce no lugar, em vez de vir da borda */
+/* Center of the screen: grows in place instead of coming from the edge */
 .mid #stack { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 32px; }
 .mid .ban { margin: 7px 0; transform: scale(.9); }
 .slot { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .42s var(--spring); }
@@ -27,4 +27,4 @@ body { display: block; overflow: hidden; }
 .ban .x:hover { background: var(--fill-2); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .ban, .slot.out .ban { transform: none; transition: opacity .2s; } .slot { transition: none; } }
 .who .logo.pic img { border-radius: inherit; background: none; }
-/* Jogo na frente: sem botões e sem reagir ao mouse. */ body.game .ban { pointer-events: none; cursor: default; } body.game .ban .x { display: none; }
+/* Game in front: no buttons and no reaction to the mouse. */ body.game .ban { pointer-events: none; cursor: default; } body.game .ban .x { display: none; }

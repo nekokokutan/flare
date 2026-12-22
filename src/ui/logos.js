@@ -1,4 +1,4 @@
-// Marcas das redes: simple-icons (CC0). O V do VGen é desenho próprio.
+// Network logos: simple-icons (CC0). The VGen V is an original drawing.
 const LOGOS = {
  "youtube": "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z",
  "twitch": "M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z",
@@ -14,6 +14,6 @@ const LOGOS = {
 };
 const COLORS = { youtube: '#f00', twitch: '#9146ff', instagram: 'linear-gradient(45deg,#f9a825,#e1306c 50%,#833ab4)', x: '#000', kick: '#0b0e0f', bluesky: '#1185fe', pinterest: '#e60023', rss: '#e86f00', discord: '#5865f2', vgen: '#b8ff26', telegram: 'linear-gradient(#37aee2,#1e96c8)' };
 const FG = { kick: '#53fc19', vgen: '#ffc300' };
-// Logos que são imagem (o oficial não é um desenho simples de traço).
+// Logos that are images (the official one isn't a simple line drawing).
 const PICS = { vgen: 'vgen.png' };
 const logo = (id, cls = '') => !id ? `<span class="logo pic ${cls}" aria-hidden="true"><img src="../../build/icon-ui.png" alt=""></span>` : PICS[id] ? `<span class="logo pic ${cls}" aria-hidden="true"><img src="${PICS[id]}" alt=""></span>` : `<span class="logo ${cls}" style="background:${COLORS[id] || 'var(--accent)'};color:${FG[id] || '#fff'}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${LOGOS[id] || ''}"/></svg></span>`;

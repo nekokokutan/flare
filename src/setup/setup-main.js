@@ -1,7 +1,7 @@
-// Telas do instalador e do desinstalador (Flare.exe --setup --setup-dir=<pasta>).
-// O NSIS tira o app numa pasta temporária, escreve <pasta>\estado.txt e abre este modo antes de mexer em qualquer coisa.
-// A escolha volta em <pasta>\escolha.txt; depois o NSIS trabalha calado e vai atualizando estado.txt (fase, passo, erro).
-// Nada aqui toca nos dados do Flare: o userData fica dentro da pasta temporária.
+// Installer and uninstaller screens (Flare.exe --setup --setup-dir=<folder>).
+// NSIS extracts the app to a temporary folder, writes <folder>\estado.txt and opens this mode before changing anything.
+// The choice returns in <folder>\escolha.txt; then NSIS works silently and keeps updating estado.txt (phase, step, error).
+// Nothing here touches Flare's data: userData stays inside the temporary folder.
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -17,12 +17,12 @@ app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('in-process-gpu');
 
 const ESTADO = path.join(dir, 'estado.txt');
-// Nunca uma caixa de erro do Electron: anota e sai (antes da escolha, o NSIS volta para as telas antigas).
+// Never an Electron error box: log and quit (before the choice, NSIS returns to the old screens).
 process.on('uncaughtException', (e) => { try { fs.appendFileSync(path.join(dir || os.tmpdir(), 'tela-erro.log'), String((e && e.stack) || e) + '\n'); } catch {} app.exit(4); });
 process.on('unhandledRejection', (e) => { try { fs.appendFileSync(path.join(dir || os.tmpdir(), 'tela-erro.log'), String((e && e.stack) || e) + '\n'); } catch {} });
 const GAP = 24;
 
-// estado.txt: "chave=valor" por linha, UTF-16 (com BOM) vindo do NSIS.
+// estado.txt: one "key=value" per line, UTF-16 (with BOM), written by NSIS.
 function ler() {
   try {
     const b = fs.readFileSync(ESTADO);
@@ -33,7 +33,7 @@ function ler() {
   } catch { return null; }
 }
 
-// O app instalado está aberto? Um .exe em uso não abre para escrita (o mesmo teste do NSIS).
+// Is the installed app open? A running .exe can't be opened for writing (the same test NSIS uses).
 function aberto(e) {
   if (!e || !e.pasta || !e.exe) return false;
   const f = path.join(e.pasta, e.exe);
@@ -41,7 +41,7 @@ function aberto(e) {
   try { fs.closeSync(fs.openSync(f, 'r+')); return false; } catch (x) { return ['EBUSY', 'EPERM', 'EACCES'].includes(x.code); }
 }
 
-// Idioma do app já instalado (avisante.json: "lang" = pt | en | "" automático).
+// Language of the installed app (avisante.json: "lang" = pt | en | "" automatic).
 function appLang(e) {
   try { const l = JSON.parse(fs.readFileSync(path.join(e.dadosPasta, 'avisante.json'), 'utf8')).lang; return l === 'pt' || l === 'en' ? l : ''; } catch { return ''; }
 }
@@ -55,17 +55,17 @@ function lang() {
 }
 
 let win = null, estado = ler(), escolheu = false;
-const pai = process.ppid; // o instalador que abriu a tela
+const pai = process.ppid; // the installer that opened the screen
 const paiVivo = () => { try { process.kill(pai, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const acabou = () => estado && (estado.fase === 'feito' || estado.fase === 'falhou');
 
 if (!dir || !estado) {
-  app.exit(3); // sem pasta ou sem estado: o NSIS usa as telas antigas
+  app.exit(3); // no folder or no state: NSIS uses the old screens
 } else {
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
-    const icon = path.join(app.getAppPath(), 'build', 'icon.png'); // janela e barra de tarefas (com o selo beta)
-    const uiIcon = ['icon-ui.png', 'icon.png'].map((f) => path.join(app.getAppPath(), 'build', f)).find((f) => fs.existsSync(f)); // desenho da tela, sem selo
+    const icon = path.join(app.getAppPath(), 'build', 'icon.png'); // window and taskbar (with the beta badge)
+    const uiIcon = ['icon-ui.png', 'icon.png'].map((f) => path.join(app.getAppPath(), 'build', f)).find((f) => fs.existsSync(f)); // drawn on the page, without the badge
     win = new BrowserWindow({
       width: 560 + 2 * GAP, height: 420 + 2 * GAP, useContentSize: true, show: false, center: true,
       frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, maximizable: false, fullscreenable: false,
@@ -75,7 +75,7 @@ if (!dir || !estado) {
     win.setMenuBarVisibility(false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
-    // Enquanto instala ou remove, a janela não fecha (o NSIS está no meio do trabalho).
+    // While installing or removing, the window doesn't close (NSIS is in the middle of its work).
     win.on('close', (e) => { if (escolheu && !acabou()) e.preventDefault(); });
     win.once('ready-to-show', () => {
       win.show();
@@ -97,10 +97,10 @@ if (!dir || !estado) {
     ipcMain.handle('setup:fechar', () => { if (!escolheu || acabou()) win.close(); });
     ipcMain.handle('setup:min', () => win.minimize());
 
-    // O NSIS reescreve estado.txt (troca o arquivo inteiro); a tela recebe cada mudança.
+    // NSIS rewrites estado.txt (replacing the whole file); the screen gets every change.
     let last = JSON.stringify(estado);
     setInterval(() => {
-      // O instalador sumiu no meio do trabalho: a tela mostra a falha e deixa fechar.
+      // The installer vanished midway: the screen shows the failure and allows closing.
       if (escolheu && !acabou() && pai > 0 && !paiVivo()) {
         estado = { ...estado, fase: 'falhou', erro: estado.erro || 'outro' };
         if (win && !win.isDestroyed()) win.webContents.send('setup:estado', estado);
@@ -108,7 +108,7 @@ if (!dir || !estado) {
       }
       const e = ler();
       if (!e) return;
-      if (e.fase === 'sair') { app.exit(0); return; } // o instalador desistiu da tela (usa as telas antigas)
+      if (e.fase === 'sair') { app.exit(0); return; } // the installer gave up on the screen (uses the old ones)
       const s = JSON.stringify(e);
       if (s === last) return;
       last = s; estado = e;

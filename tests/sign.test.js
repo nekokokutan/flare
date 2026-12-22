@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const crypto = require('crypto');
 const u = require('../src/core/updater');
 
-// Vetores do formato 7zone-update-v1 (chave descartável t1, só para teste)
+// Vectors of the 7zone-update-v1 format (throwaway key t1, tests only)
 const V = {
   t1: 'zDN5eFQckXgFRg5XCbIBAdk52A9fh4EOnDt3QrTugoQ=',
   msg1: '7zone-update-v1\nexemplo\n1.2.3\nhttps://github.com/nekokokutan/exemplo/releases/download/v1.2.3/Exemplo-1.2.3.exe\nabababababababababababababababababababababababababababababababab',
@@ -23,7 +23,7 @@ const CASES = [
 
 test('mensagem assinada bate com o vetor', () => {
   assert.equal(u.sigMessage('exemplo', V.base).toString('utf8'), V.msg1);
-  assert.equal(u.sigMessage('exemplo', { ...V.base, sha256: 'AB'.repeat(32) }).toString('utf8'), V.msg1); // sha em minúsculo
+  assert.equal(u.sigMessage('exemplo', { ...V.base, sha256: 'AB'.repeat(32) }).toString('utf8'), V.msg1); // lower case sha
 });
 
 for (const [name, product, entry, ok] of CASES) {
@@ -43,10 +43,10 @@ test('vetores do arquivo da 7Zone, se estiver no PC', (t) => {
 
 test('chaves reais k1 e k2 embutidas, e a de teste não vale para o GitHub', () => {
   assert.deepEqual(Object.keys(u.KEYS), ['k1', 'k2']);
-  assert.match(u.verifyEntry('exemplo', V.base), /chave desconhecida/); // t1 não está nas chaves do app
+  assert.match(u.verifyEntry('exemplo', V.base), /chave desconhecida/); // t1 isn't among the app keys
 });
 
-// Entrada do Flare assinada por uma chave gerada aqui
+// Flare entry signed by a key generated here
 const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
 const pool = { k1: publicKey };
 const sign = (e, product = 'vigia', key = privateKey) => ({ ...e, sig_key: 'k1', sig: crypto.sign(null, u.sigMessage(product, e), key).toString('base64') });
@@ -73,12 +73,12 @@ test('accept: sem assinatura válida não atualiza e diz o motivo no log', () =>
   const { sig: _s, ...bare } = good;
   assert.equal(u.accept({ vigia: bare }, 'vigia', '2.0.0', log), null);
   assert.match(lines.pop(), /recusada: 3\.0\.0 - sem assinatura/);
-  assert.equal(u.accept({ vigia: good }, 'vigia', '2.0.0', log), null); // chave gerada aqui não é a k1 real
+  assert.equal(u.accept({ vigia: good }, 'vigia', '2.0.0', log), null); // a key generated here isn't the real k1
   assert.match(lines.pop(), /assinatura inválida/);
   assert.equal(u.accept({ vigia: { ...good, sig_key: 'x' } }, 'vigia', '2.0.0', log), null);
   assert.match(lines.pop(), /chave desconhecida/);
-  assert.equal(u.accept({ vigia: good }, 'vigia', '3.0.0', log), null); // mesma versão: nem confere
-  assert.equal(u.accept({ vigia: good }, 'vigia', '4.0.0'), null); // versão menor
+  assert.equal(u.accept({ vigia: good }, 'vigia', '3.0.0', log), null); // same version: not even checked
+  assert.equal(u.accept({ vigia: good }, 'vigia', '4.0.0'), null); // older version
   assert.equal(lines.length, 0);
 });
 

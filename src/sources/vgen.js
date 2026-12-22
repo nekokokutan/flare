@@ -1,5 +1,5 @@
-// VGen não tem API pública: lê as notificações da própria conta, pela janela onde a pessoa fez login.
-// As funções aqui são puras (sem Electron); a janela fica em src/vgen-window.js.
+// VGen has no public API: reads the account's own notifications, through the window where the user signed in.
+// The functions here are pure (no Electron); the window is in src/vgen-window.js.
 const { SourceError } = require('../core/http');
 
 function findKey(obj, re, depth = 0) {
@@ -35,10 +35,10 @@ function describe(n) {
   return { event, title, text: [ready, service && `Serviço: **${service}**`].filter(Boolean).join('\n'), url, author: w || undefined, avatar: user?.avatarURL };
 }
 
-// A lista de notificações, mesmo que um dia venha dentro de outro campo.
+// The notification list, even if it is ever nested in another field.
 const listOf = (b) => (Array.isArray(b) ? b : ['notifications', 'data', 'items', 'results', 'latest'].map((k) => b?.[k]).find(Array.isArray) || null);
 
-// Um quadro do chat -> aviso (ou null). st guarda o que já foi visto.
+// A chat frame -> alert (or null). st keeps what was already seen.
 function readChatFrame(ev, st) {
   if (!ev || typeof ev.type !== 'string') return null;
   const total = ev.me?.total_unread_count ?? ev.total_unread_count;
@@ -56,7 +56,7 @@ function readChatFrame(ev, st) {
     const from = msg.user || ev.user || {};
     if (typeof total === 'number') st.lastChatUnread = total;
     if (st.myId && from.id === st.myId) return null;
-    // Quadro de sistema, sem remetente nem conteúdo: a mensagem de verdade vem em outro. Avisar daria um "Alguém" repetido.
+    // System frame, without sender or content: the real message comes in another one. Alerting would repeat it as "Someone".
     if (!from.id && !from.name && !from.username && !msg.text && !msg.attachments?.length) return null;
     st.seenMessageIds ??= [];
     if (msg.id) {
@@ -70,7 +70,7 @@ function readChatFrame(ev, st) {
   return null;
 }
 
-// Lista de conversas que o site baixa ao abrir: diz quem mandou o que enquanto a página estava fechada.
+// Conversation list the site downloads when opening: tells who sent what while the page was closed.
 function readChannels(body, st, now = Date.now()) {
   const list = body && Array.isArray(body.channels) ? body.channels : [], out = [];
   if (!list.length) return out;
@@ -85,7 +85,7 @@ function readChannels(body, st, now = Date.now()) {
       if (at > top) top = at;
       if (first || !st.myId || from.id === st.myId || at <= since || st.seenMessageIds.includes(m.id)) continue;
       st.seenMessageIds.push(m.id);
-      if (read && at <= +new Date(read.last_read || 0)) continue; // já leu em outro lugar
+      if (read && at <= +new Date(read.last_read || 0)) continue; // already read elsewhere
       const name = from.name || from.username || 'Alguém';
       out.push({ event: 'message', id: m.id, title: `${name} mandou uma mensagem`, text: m.text || (m.attachments?.length ? `${m.attachments.length} anexo(s)` : ''), url: from.id ? `https://vgen.co/?chat=${encodeURIComponent(from.id)}` : 'https://vgen.co/', author: name, avatar: from.image, when: m.created_at });
     }

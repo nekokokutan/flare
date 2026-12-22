@@ -1,5 +1,5 @@
-// YouTube sem chave. Vídeos e Shorts: RSS público do canal. Live: a página /live do canal.
-// Comentários do seu canal: o YouTube Studio aberto com o seu login, lido pela leitura genérica.
+// YouTube without a key. Videos and Shorts: the channel's public RSS. Live: the channel's /live page.
+// Comments on your channel: YouTube Studio opened with your login, read by the generic reader.
 const { XMLParser } = require('fast-xml-parser');
 const { SourceError, request, decode } = require('../core/http');
 const { pickNew } = require('./scan');
@@ -16,7 +16,7 @@ function parseInput(input) {
   throw new SourceError('input', 'Cole o link do canal ou o @ dele.');
 }
 
-// A página /live do canal aponta para o vídeo ao vivo quando há live. Só "isLive":true conta (agendada não).
+// The channel's /live page points to the live video when there is one. Only "isLive":true counts (scheduled doesn't).
 function parseLivePage(html) {
   const id = (html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/) || [])[1];
   if (!id || !/"isLive":true/.test(html)) return null;
@@ -47,7 +47,7 @@ module.exports = {
   async poll(source, ctx) {
     const out = [];
     const want = (k) => ctx.events.includes(k);
-    const kinds = (ctx.data.kinds ??= {}); // id -> 'video' | 'live' (live ou estreia não vira "vídeo novo")
+    const kinds = (ctx.data.kinds ??= {}); // id -> 'video' | 'live' (a live or premiere doesn't become a "new video")
     if (want('live')) try {
       const r = await request(ctx, `https://www.youtube.com/channel/${source.target.id}/live`, { headers: UA });
       if (!r.ok) throw new SourceError('api', `O YouTube respondeu com erro ${r.status}.`);
@@ -67,7 +67,7 @@ module.exports = {
       });
       for (const e of entries) {
         if (e.url.includes('/shorts/')) { out.push({ ...e, event: 'short' }); continue; }
-        // Vídeo que ainda não foi visto: a página dele diz se é live/estreia. Uma consulta por vídeo novo, só uma vez.
+        // Video not seen yet: its page tells whether it is a live or premiere. One request per new video, only once.
         if (!kinds[e.id] && !ctx.seen(`video:${e.id}`) && ctx.isReady('video')) {
           const w = await request(ctx, `https://www.youtube.com/watch?v=${e.id}`, { headers: UA }).catch(() => null);
           if (w && w.ok) kinds[e.id] = /"isLiveContent":true/.test(w.text) ? 'live' : 'video';

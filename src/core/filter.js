@@ -1,9 +1,9 @@
-// Filtro de cada aviso, por palavra e por pessoa. "Nunca" vence "só". Vale para o PC e para o Discord.
+// Filter for each alert, by word and by person. "Never" beats "only". Applies to the PC and to Discord.
 const TERMS = 30, SIZE = 60;
-// Sem maiúsculas, acentos nem letras enfeitadas (𝓐𝓷𝓪 = ana). Espaços e quebras de linha viram um espaço só.
+// No case, accents or decorated letters (𝓐𝓷𝓪 = ana). Spaces and line breaks become a single space.
 const fold = (s) => String(s ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const compact = (s) => fold(s).replace(/[^\p{L}\p{N}_.-]/gu, '') || fold(s); // "Bia ✨ Souza" = "biasouza"
-const clip = (s, n) => [...s].slice(0, n).join('').trim(); // por letra inteira: não corta emoji no meio
+const clip = (s, n) => [...s].slice(0, n).join('').trim(); // by whole character: never splits an emoji
 
 function cleanTerms(list) {
   const out = new Map();
@@ -20,13 +20,13 @@ function cleanTerms(list) {
 const parseTerms = (s) => cleanTerms(String(s ?? '').split(/[,;\n]+/));
 const cleanFilter = (raw) => ({ only: cleanTerms(raw?.only), never: cleanTerms(raw?.never) });
 
-// ---- quem mandou
-const CHANNEL = new Set(['live', 'video', 'short', 'post']); // quem publica é o próprio perfil acompanhado
+// ---- who sent it
+const CHANNEL = new Set(['live', 'video', 'short', 'post']); // the author is the followed profile itself
 const VERB = /\s+(e mais|e outr[ao]s?|and \d+ others?|mandou|enviou|comentou|come[cç]ou|come[cç]aram|seguiu|seguiram|est[aá] seguindo|curtiu|curtiram|gostou|gostaram|repostou|repostaram|republicou|republicaram|respondeu|mencionou|citou|publicou|invadiu|assinou|se inscreveu|presenteou|torceu|liked|reposted|retweeted|followed|replied|mentioned|quoted|sent|posted|subscribed|cheered|gifted|raided|is now)(?![\p{L}\p{N}])/iu;
-const GENERIC = /^(nov[ao]s?|voc[eê]|\d+)(?![\p{L}\p{N}])/iu; // "Nova mensagem no X", "3 novidades": não dizem quem foi
+const GENERIC = /^(nov[ao]s?|voc[eê]|\d+)(?![\p{L}\p{N}])/iu; // "New message on X", "3 updates": they don't say who it was
 const RESERVED = /^(notifications|messages|home|explore|i|settings|search)$/i;
 
-// { names, handles } de quem mandou. `item` é o que a fonte devolveu, antes de o motor pôr o nome da conta em author.
+// { names, handles } of the sender. `item` is what the source returned, before the engine puts the account name in author.
 function people(item, source) {
   const names = [], handles = [], t = source?.target || {}, title = String(item.title || '').trim(), text = String(item.text || '');
   if (item.handle) handles.push(item.handle);
@@ -36,11 +36,11 @@ function people(item, source) {
     if (item.author) names.push(item.author);
     else if (m && m.index) {
       const who = title.slice(0, m.index);
-      // "curtiu" é uma pessoa só, mesmo com vírgula no nome; "curtiram" e "e mais 3" podem ser várias.
+      // "curtiu" (liked, singular) is one person, even with a comma in the name; "curtiram" (plural) and "e mais 3" may be several.
       names.push(...(/u$/i.test(m[1]) ? [who] : who.split(/,\s*|\s+(?:e|and)\s+/)));
-    } else if (title && !GENERIC.test(title) && !/^(other|activity|commission|shop)$/.test(item.event)) names.push(title); // só o nome na primeira linha
-    if (item.event === 'group') names.push((/^([^:\n]{1,60}):/.exec(text) || [])[1]); // "Bia: oi" dentro do grupo
-    // No X o @ vem sozinho na primeira linha. Um @ no meio da mensagem é de outra pessoa.
+    } else if (title && !GENERIC.test(title) && !/^(other|activity|commission|shop)$/.test(item.event)) names.push(title); // only the name on the first line
+    if (item.event === 'group') names.push((/^([^:\n]{1,60}):/.exec(text) || [])[1]); // "Bia: hi" inside a group
+    // On X the @ stands alone on the first line. An @ in the middle of the message belongs to someone else.
     const at = /^(mention|other)$/.test(item.event) && (/^@([\w.]+)[ \t]*(?:\n|$)/.exec(text) || [])[1];
     const link = item.event === 'mention' ? /^https:\/\/(?:x|twitter)\.com\/(\w+)\/status\// : item.event === 'follow' ? /^https:\/\/(?:x|twitter)\.com\/(\w+)\/?$/ : null;
     const h = at || (link && (link.exec(item.url || '') || [])[1]);
@@ -51,10 +51,10 @@ function people(item, source) {
   return { names: clean(names), handles: clean(handles.map((h) => String(h || '').replace(/^@/, ''))) };
 }
 
-// ---- o que foi dito
+// ---- what was said
 const NO_TEXT = new Set(['live', 'follow', 'raid', 'sub', 'bits']);
-const FIXED = /^(\d+ anexo\(s\)|Chegaram enquanto o app estava fechado\.|Está ao vivo agora\.)$/; // frases do Flare, não da pessoa
-// Só conta o que alguém escreveu: "mandou uma mensagem" e o nome de quem mandou ficam de fora.
+const FIXED = /^(\d+ anexo\(s\)|Chegaram enquanto o app estava fechado\.|Está ao vivo agora\.)$/; // sentences written by Flare, not by a person
+// Only what someone wrote counts: "sent a message" and the sender's name are left out.
 function content(item, source) {
   const ev = item.event, title = String(item.title || ''), name = source?.target?.name || item.author;
   let head = '';
@@ -69,7 +69,7 @@ function content(item, source) {
   const more = (Array.isArray(item.fields) ? item.fields : []).map((f) => f?.value || '');
   return { has: !NO_TEXT.has(ev) && !!(body || (head && ev !== 'like')), hay: fold([head, body, ...more].join('\n')) };
 }
-// Palavra ou frase inteira: "arte" não pega "parte". Emoji não tem borda, só não pode ser pedaço de outro (❤ em ❤‍🔥).
+// Whole word or phrase: "art" doesn't match "part". Emoji have no boundary, they just can't be part of another one (❤ in ❤‍🔥).
 function says(hay, term) {
   const t = fold(term), L = '[\\p{L}\\p{N}_]', is = new RegExp(`^${L}$`, 'u'), c = [...t];
   if (!t) return false;
@@ -84,7 +84,7 @@ function passes(filter, item, source) {
   const isWho = (t) => names.has(compact(t.slice(1))) || handles.has(fold(t.slice(1)));
   const hit = (t) => (t[0] === '@' ? isWho(t) : says(said.hay, t));
   if (never.some(hit)) return false;
-  // Sem texto (live, seguidor, foto): palavra não tem como barrar, só as pessoas contam.
+  // No text (live, follower, photo): words can't block it, only people count.
   const need = said.has ? only : only.filter((t) => t[0] === '@');
   return !need.length || need.some(hit);
 }

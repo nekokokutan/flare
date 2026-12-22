@@ -5,7 +5,7 @@ const { inTimes, cleanTimes, obsBusy, DEFAULT_TIMES } = require('../src/core/hus
 const { obs } = require('../src/running');
 const { pick, news } = require('../src/core/updater');
 
-// 20/12/2026 é domingo. day: 0 = domingo ... 6 = sábado
+// 2026-12-20 is a Sunday. day: 0 = Sunday ... 6 = Saturday
 const at = (day, h, m = 0) => new Date(2026, 11, 20 + day, h, m);
 
 test('horário no mesmo dia: começa em ponto e acaba em ponto', () => {
@@ -18,7 +18,7 @@ test('horário que vira a noite pertence ao dia em que começa', () => {
   const sat = [{ days: [6], from: '22:00', to: '08:00' }];
   assert.ok(inTimes(sat, at(6, 22)) && inTimes(sat, at(6, 23, 59)) && inTimes(sat, at(7, 0)) && inTimes(sat, at(7, 7, 59)));
   assert.ok(!inTimes(sat, at(7, 8)) && !inTimes(sat, at(6, 7)) && !inTimes(sat, at(0, 22)) && !inTimes(sat, at(5, 23)));
-  // De fábrica: domingo à noite vai até 10:00 de segunda; sábado, até 8:00 de domingo.
+  // Default: Sunday night runs until 10:00 on Monday; Saturday, until 8:00 on Sunday.
   assert.ok(inTimes(DEFAULT_TIMES, at(1, 9, 59)) && !inTimes(DEFAULT_TIMES, at(1, 10)) && !inTimes(DEFAULT_TIMES, at(0, 9)) && !inTimes(DEFAULT_TIMES, at(2, 9)));
 });
 test('começo igual ao fim é o dia todo', () => {
@@ -51,7 +51,7 @@ test('registro do OBS: acompanha, corta e troca de arquivo', () => {
   fs.appendFileSync(a, mark('Streaming Stop')); assert.equal(obs(dir), '');
   fs.appendFileSync(a, mark('Recording Start')); assert.equal(obs(dir), 'gravação');
   fs.writeFileSync(a, 'novo\n'); assert.equal(obs(dir), '', 'arquivo cortado: esquece o que leu');
-  // O OBS caiu no meio da live, sem anotar o fim. Ao abrir de novo nasce outro registro e é ele que vale.
+  // OBS crashed while live, without logging the end. Reopening creates another log, and that one counts.
   fs.appendFileSync(a, mark('Streaming Start')); assert.equal(obs(dir), 'live'); old(a, 60);
   const b = path.join(dir, '2026-12-20 11-00-00.txt'); fs.writeFileSync(b, 'aberto de novo\n'); assert.equal(obs(dir), '');
   fs.writeFileSync(path.join(dir, 'nota.log'), mark('Streaming Start')); assert.equal(obs(dir), '');
@@ -61,7 +61,7 @@ test('registro do OBS: acentos, arquivo grande e anotação partida em duas leit
   const dir = logs(), f = path.join(dir, 'a.txt'), m = Buffer.from(mark('Streaming Start'));
   fs.writeFileSync(f, 'Cena “São João” 🎮 日本\n'.repeat(3)); assert.equal(obs(dir), '');
   fs.appendFileSync(f, m.subarray(0, 28)); assert.equal(obs(dir), ''); fs.appendFileSync(f, m.subarray(28)); assert.equal(obs(dir), 'live');
-  const g = path.join(logs(), 'b.txt'), cut = (1 << 20) - 28; // a anotação cai bem na emenda de 1 MB
+  const g = path.join(logs(), 'b.txt'), cut = (1 << 20) - 28; // the entry falls right on the 1 MB seam
   fs.writeFileSync(g, Buffer.concat([Buffer.alloc(cut, 'é'), m, Buffer.alloc(2 << 20, 'ã')])); assert.equal(obs(path.dirname(g)), 'live');
 });
 

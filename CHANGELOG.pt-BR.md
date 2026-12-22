@@ -2,6 +2,17 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.17.0 (22/12/2026)
+
+- Conta 7ZONE, opcional: seus avisos, canais e opções ficam guardados e voltam em qualquer PC.
+- Entre com um código enviado ao seu e-mail, sem senha. Entrou uma vez, vale para todos os nossos apps neste PC.
+- Seus ajustes são trancados no seu PC antes de subir. Nem nós conseguimos ler. Os logins das redes nunca vão.
+- Guarde o código de recuperação que aparece: sem ele e sem outro PC conectado, a cópia não abre.
+- Usa dois PCs? Escolha qual deles manda para o Discord, para o aviso não chegar repetido.
+- As janelinhas agora ficam centralizadas.
+- Conheça nossos outros apps em Ajustes: pare o mouse num ícone para ver o que ele faz.
+- Prefere sem conta? O Flare funciona igual sem ela.
+
 ## 2.16.0 (22/12/2026)
 
 - O recado de "salvo" não some mais quando a janela fecha.

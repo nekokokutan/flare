@@ -1,4 +1,4 @@
-// Sons do aviso, feitos na hora: nada para baixar. O som da pessoa (wav, mp3, ogg) toca do mesmo jeito.
+// Alert sounds, generated on the spot: nothing to download. The user's own sound (wav, mp3, ogg) plays the same way.
 const SOUNDS = { sino: 'Sino', gota: 'Gota', pop: 'Pop', moeda: 'Moeda', harpa: 'Harpa' };
 let audio = null, soundAt = 0, soundRest = 0;
 const own = new Map();
@@ -6,7 +6,7 @@ async function playSound(id, volume = 50, data = '') {
   if (!id || (!SOUNDS[id] && !data)) return false;
   audio ??= new AudioContext();
   if (audio.state === 'suspended') await audio.resume();
-  clearTimeout(soundRest); soundRest = setTimeout(() => audio.suspend(), 9000); // calado, o áudio não fica gastando processador
+  clearTimeout(soundRest); soundRest = setTimeout(() => audio.suspend(), 9000); // while silent, audio doesn't keep using the processor
   const t = audio.currentTime + 0.02, out = audio.createGain();
   out.gain.value = (volume / 100) ** 1.6; out.connect(audio.destination);
   if (data) {
@@ -14,7 +14,7 @@ async function playSound(id, volume = 50, data = '') {
     const s = audio.createBufferSource(); s.buffer = own.get(data); s.connect(out); s.start(); s.stop(audio.currentTime + 8);
     return true;
   }
-  // tom: frequência, começo, duração, força, tipo, frequência final
+  // tone: frequency, start, duration, strength, type, final frequency
   const tone = (f, at, len, g, type = 'sine', to = f) => {
     const o = audio.createOscillator(), v = audio.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t + at); if (to !== f) o.frequency.exponentialRampToValueAtTime(to, t + at + len * 0.6);
@@ -30,5 +30,5 @@ async function playSound(id, volume = 50, data = '') {
   })[id]();
   return true;
 }
-// Vários avisos de uma vez: um som só.
+// Several alerts at once: a single sound.
 function alertSound(x) { const now = Date.now(); if (now - soundAt < 1500) return; soundAt = now; playSound(x.id, x.volume, x.data).catch(() => {}); }

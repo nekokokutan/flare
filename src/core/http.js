@@ -1,6 +1,6 @@
-// fetch com tempo limite e erros que a tela consegue explicar.
+// fetch with a timeout and errors the screen can explain.
 class SourceError extends Error {
-  // kind: 'auth' (precisa reconectar), 'input' (perfil errado), 'network', 'limit', 'billing', 'api'
+  // kind: 'auth' (needs to reconnect), 'input' (wrong profile), 'network', 'limit', 'billing', 'api'
   constructor(kind, message) { super(message); this.kind = kind; }
 }
 const TIMEOUT = 20000;

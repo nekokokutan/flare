@@ -1,7 +1,7 @@
-// O login do VGen sobrevive a fechar o app? Cria um cookie de sessão de mentira, fecha e reabre.
-// Uso: electron tests/vgen-login.e2e.js <pasta> <gravar|ler>
+// Does the VGen login survive closing the app? Creates a fake session cookie, closes and reopens.
+// Usage: electron tests/vgen-login.e2e.js <folder> <gravar|ler>
 const { app, session } = require('electron');
-process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // erro no teste: só no console, nunca janela na tela
+process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // test error: console only, never a window on screen
 const path = require('path');
 const [dir, step] = process.argv.slice(2);
 app.setPath('userData', dir);

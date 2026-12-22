@@ -1,4 +1,4 @@
-// Ponte da tela do instalador: só estas funções.
+// Bridge for the installer screen: only these functions.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('setup', {

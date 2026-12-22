@@ -1,8 +1,8 @@
-// Tem jogo ou vídeo em tela cheia? Pergunta ao Windows só quando chega um aviso: parado, não gasta nada.
-// Vale o monitor onde o aviso aparece e o monitor da janela em uso.
+// Is there a full screen game or video? Asks Windows only when an alert arrives: idle costs nothing.
+// Checks the monitor where the alert appears and the monitor of the active window.
 let api = null;
 const SHELL = /^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|XamlExplorerHostIslandWindow|Windows\.UI\.Core\.CoreWindow|ForegroundStaging|MultitaskingViewFrame)$/;
-const CAPTION = 0x00c00000, OVERLAY = 0x20 | 0x80 | 0x08000000; // atravessada pelo clique, ferramenta ou sem foco: é enfeite por cima, não é jogo
+const CAPTION = 0x00c00000, OVERLAY = 0x20 | 0x80 | 0x08000000; // click-through, tool or no-focus window: an overlay, not a game
 
 function load() {
   if (api) return api;
@@ -28,7 +28,7 @@ function load() {
     size: koffi.sizeof('FlareMonitor'),
   };
 }
-// Janelas de cima para baixo -> a primeira que ocupa o monitor decide: cobre tudo, ou é só uma janela grande.
+// Windows from top to bottom: the first one filling the monitor decides whether it covers everything or is just a large window.
 function covers(list, m) {
   const area = (m.right - m.left) * (m.bottom - m.top);
   for (const { r, caption } of list) {
@@ -54,7 +54,7 @@ function fullscreen(log = () => {}, b = null) {
   if (process.platform !== 'win32') return false;
   try {
     const a = load(), st = [0];
-    if (a.state(st) === 0 && (st[0] === 3 || st[0] === 4)) return true; // jogo em tela cheia exclusiva, ou modo de apresentação
+    if (a.state(st) === 0 && (st[0] === 3 || st[0] === 4)) return true; // exclusive full screen game, or presentation mode
     const list = windows(a), spots = new Set([b ? a.at({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height }, 1) : a.monitor(0, 1), a.monitor(a.foreground(), 1)]);
     for (const m of spots) { const i = { cbSize: a.size, rcMonitor: {}, rcWork: {}, dwFlags: 0 }; if (a.info(m, i) && covers(list, i.rcMonitor)) return true; }
     return false;

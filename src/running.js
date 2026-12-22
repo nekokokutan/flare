@@ -1,4 +1,4 @@
-// Programas abertos agora, direto do Windows: só pergunta quando chega um aviso ou quando a pessoa vai escolher um app.
+// Running programs, straight from Windows: asked only when an alert arrives or when the user picks an app.
 const fs = require('fs'), path = require('path');
 const { obsBusy } = require('./core/hush');
 let api = null;
@@ -21,7 +21,7 @@ function load() {
   };
 }
 const text = (a, n = a.indexOf(0)) => String.fromCharCode(...a.slice(0, n < 0 ? a.length : n));
-// Nomes dos programas abertos, em minúsculas: "photoshop.exe".
+// Names of the running programs, in lower case: "photoshop.exe".
 function running() {
   const a = load(), out = new Map(), h = a.snap(2, 0), p = { dwSize: a.size };
   if (h === -1) return out;
@@ -33,7 +33,7 @@ function pathOf(pid) {
   if (!h) return '';
   try { const b = new Uint16Array(1024), n = [1024]; return a.full(h, 0, b, n) ? text([...b], n[0]) : ''; } finally { a.close(h); }
 }
-// Para escolher: só o que tem janela com título na tela, sem repetir.
+// For picking: only those with a titled window on screen, without repeats.
 function withWindow() {
   const a = load(), names = running(), out = new Map();
   for (let h = a.top(0), n = 0; h && n < 3000; h = a.after(h, 2), n++) {
@@ -46,7 +46,7 @@ function withWindow() {
   }
   return [...out.values()];
 }
-// Só o fim do registro mais novo: ele pode ter muitos MB depois de horas de live.
+// Only the end of the newest log: it can have many MB after hours of streaming.
 function obs(dir = path.join(process.env.APPDATA || '', 'obs-studio', 'logs')) {
   const last = fs.readdirSync(dir).filter((f) => /\.txt$/.test(f)).map((f) => { const p = path.join(dir, f); return { p, s: fs.statSync(p) }; }).sort((a, b) => b.s.mtimeMs - a.s.mtimeMs)[0];
   if (!last) return '';

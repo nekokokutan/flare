@@ -2,6 +2,17 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.17.0 (22/12/2026)
+
+- 7ZONE account, optional: your alerts, channels and options are saved and come back on any PC.
+- Sign in with a code sent to your email, no password. One sign-in works for all our apps on this PC.
+- Your settings are locked on your PC before they go up. Not even we can read them. Network logins never go.
+- Keep the recovery code it shows you: without it, or another signed-in PC, the saved copy can't be opened.
+- Using two PCs? Choose which one sends to Discord, so alerts don't arrive twice.
+- Small dialogs are now centered.
+- Our other apps are in Settings: rest the mouse on an icon to see what it does.
+- Prefer no account? Flare works the same without it.
+
 ## 2.16.0 (22/12/2026)
 
 - The "saved" message no longer disappears when the window closes.

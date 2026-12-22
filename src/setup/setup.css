@@ -1,4 +1,4 @@
-/* Telas do instalador: o mesmo desenho da janela do Flare (fundo escuro, cartões, botões em cápsula). */
+/* Installer screens: same look as the Flare window (dark background, cards, capsule buttons). */
 :root {
   color-scheme: dark;
   --bg: #1b1b1b; --card: rgba(255,255,255,.055); --fill: rgba(255,255,255,.1); --fill-2: rgba(255,255,255,.16); --fill-3: rgba(255,255,255,.22);
@@ -11,7 +11,7 @@
 @media (prefers-contrast: more) { :root { --bg: #161616; --card: rgba(255,255,255,.07); --text: #fff; --text-2: rgba(255,255,255,.82); --line: rgba(255,255,255,.32); } }
 * { box-sizing: border-box; margin: 0; }
 html { height: 100%; overflow: hidden; background: transparent; }
-/* O fundo escuro fica no html::before, nunca no body: o fundo do body passa para a janela inteira e vira um retângulo sólido. */
+/* The dark background lives in html::before, never in body: a body background spreads to the whole window as a solid rectangle. */
 html::before { content: ""; position: fixed; inset: 24px; z-index: -1; border-radius: 28px; corner-shape: superellipse(1.4); background: var(--bg); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 5px rgba(0,0,0,.22), 0 8px 20px rgba(0,0,0,.34); }
 body { position: absolute; inset: 24px; overflow: hidden; background: none; contain: paint; color: var(--text); user-select: none; border-radius: 28px; corner-shape: superellipse(1.4); }
 #light { position: absolute; left: -90px; top: -140px; width: 460px; height: 400px; background: radial-gradient(closest-side, rgba(255,255,255,.08), transparent); pointer-events: none; }

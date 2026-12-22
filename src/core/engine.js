@@ -1,4 +1,4 @@
-// Confere cada fonte, descobre o que é novo e manda pro canal certo.
+// Checks each source, finds what is new and sends it to the right channel.
 const { hideCodes } = require('./privacy');
 const { colorOf, toNumber } = require('./colors');
 const { createQueue, buildPayload } = require('./discord');
@@ -7,21 +7,22 @@ const networks = require('../sources');
 const { T, TR } = require('../ui/i18n');
 
 const SEEN_MAX = 600;
-const BURST_MAX = 10; // depois de muito tempo desligado, não inunda o canal
+const BURST_MAX = 10; // after a long time off, don't flood the channel
 const DAY = 86400000;
 
 function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => {}, vgen = null, sites = {}, onShow = () => {}, busy = () => false }) {
   const { config, state } = store;
-  const status = {}; // por fonte: { ok, error, kind, at, fails }
+  const status = {}; // per source: { ok, error, kind, at, fails }
   const queue = createQueue({ store, fetch: fetchFn, onChange, log });
   const ctx = { fetch: fetchFn, secrets: store.secrets, saveSecrets: store.saveSecrets, vgen, sites, log, busy };
   let running = null;
   let lastVgen = 0, lastNet = 0;
   let timer = null;
 
-  // Cada aviso diz onde quer aparecer: na tela do PC (source.pc), num canal do Discord (event.channelId) ou nos dois.
+  // Each alert says where it appears: on the PC screen (source.pc), in a Discord channel (event.channelId) or both.
   const pcOn = (s) => !!s.pc && !!(config.screen.on || config.screen.flash || config.screen.windows);
-  const enabledEvents = (s) => Object.keys(s.events).filter((k) => s.events[k].on && (s.events[k].channelId || pcOn(s)));
+  const dc = (id, test) => (config.discordHere === false && !test ? '' : id); // this PC does not send to Discord
+  const enabledEvents = (s) => Object.keys(s.events).filter((k) => s.events[k].on && (dc(s.events[k].channelId) || pcOn(s)));
   const srcState = (id) => (state.sources[id] ??= { ready: {}, seen: [], data: {} });
 
   function emit(source, item, { test = false } = {}) {
@@ -29,25 +30,26 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     const def = net.events.find((e) => e.key === item.event);
     const ev = source.events[item.event];
     const pc = pcOn(source) || (test && !!source.pc);
-    if (!def || !ev || !(ev.channelId || pc) || (!test && (!ev.on || !source.enabled || config.paused))) return null;
+    const to = dc(ev?.channelId, test);
+    if (!def || !ev || !(to || pc) || (!test && (!ev.on || !source.enabled || config.paused))) return null;
     const full = { label: def.label, author: source.target.name, avatar: source.target.avatar, authorUrl: source.target.url, ...item };
     if (/^(dm|message|group|other)$/.test(item.event)) { full.text = hideCodes(full.text, full.title); full.title = hideCodes(full.title, full.text); }
-    // Na tela e no Discord, na língua escolhida; o histórico guarda o original e traduz ao mostrar.
+    // On screen and on Discord, in the chosen language; the history keeps the original and translates when showing.
     const said = { ...full, title: TR(full.title), text: TR(full.text), label: TR(full.label), fields: full.fields && full.fields.map((f) => f && { ...f, name: T(f.name) }) };
     if (pc) onShow({ title: said.title, text: said.text, label: `${T(net.name)} · ${T(def.label)}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url, through: !!ev.through, sound: source.sound }, test);
-    if (!ev.channelId) return queue.note({ id: newId(), at: Date.now(), network: source.network, title: full.title, label: def.label, url: full.url, test });
+    if (!to) return queue.note({ id: newId(), at: Date.now(), network: source.network, title: full.title, label: def.label, url: full.url, test });
     return queue.push({
-      id: newId(), at: Date.now(), channelId: ev.channelId, network: source.network, title: full.title, label: def.label, url: full.url, test,
+      id: newId(), at: Date.now(), channelId: to, network: source.network, title: full.title, label: def.label, url: full.url, test,
       payload: buildPayload({ ...net, name: T(net.name), color: toNumber(colorOf(config, source.network)) }, said, test ? '' : ev.mention),
     });
   }
 
-  // Conta que parou de funcionar: um aviso por rede, até ela voltar.
-  // `key` é quem percebeu a queda (o id da fonte, ou "tempo-real" na Twitch).
+  // Account that stopped working: one alert per network until it recovers.
+  // `key` is what noticed the failure (the source id, or "tempo-real" on Twitch).
   const firstChannel = (network) => config.sources.filter((s) => s.enabled && s.network === network).flatMap((s) => enabledEvents(s).map((k) => s.events[k].channelId)).filter(Boolean)[0];
   const alertChannel = (network) => (store.channel(config.loginAlert.channelId) ? config.loginAlert.channelId : firstChannel(network));
   function loginAlert(network, reason, { test = false } = {}) {
-    const net = networks[network], channelId = alertChannel(network), pc = config.sources.some((s) => s.enabled && (test || s.network === network) && pcOn(s));
+    const net = networks[network], channelId = dc(alertChannel(network), test), pc = config.sources.some((s) => s.enabled && (test || s.network === network) && pcOn(s));
     if (!channelId && !pc) return null;
     const title = test ? 'Teste do aviso de login' : `${net.name}: conta desconectada`;
     const text = test ? 'É aqui que o Flare vai avisar quando uma conta desconectar.' : `${reason}\nOs avisos que dependem desta conta estão parados até você reconectar no Flare.`;
@@ -60,7 +62,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
   function loginLost(network, key, reason) {
     const id = `${network}:${key}`, known = Object.keys(state.login);
     if (known.includes(id) || config.paused || !config.loginAlert.on) return;
-    // Outra fonte da mesma rede já avisou: só anota.
+    // Another source of the same network already warned: just record it.
     if (!known.some((k) => k.startsWith(network + ':')) && !loginAlert(network, reason)) return;
     state.login[id] = Date.now();
     store.saveState();
@@ -70,15 +72,15 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     delete state.login[`${network}:${key}`];
     store.saveState();
   }
-  // A própria pessoa desconectou: não é queda, então não avisa.
+  // The user disconnected it: not a failure, so no alert.
   function loginQuiet(network) {
     for (const s of config.sources) if (s.network === network) state.login[`${network}:${s.id}`] = Date.now();
     store.saveState();
   }
 
-  // Uma leitura por fonte de cada vez, senão o mesmo aviso sairia duas vezes.
+  // One read per source at a time, otherwise the same alert would go out twice.
   const locks = new Map();
-  // Redes lidas por página: uma de cada vez, e a página fecha logo depois. É o que mantém o Flare leve.
+  // Networks read through a page: one at a time, and the page closes right after. This keeps Flare light.
   let door = Promise.resolve();
   function onePage(network, job) {
     const site = sites[network];
@@ -100,10 +102,10 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     for (const k of Object.keys(st.ready)) if (!on.includes(k)) delete st.ready[k];
     if (!on.length) return loginOk(source.network, source.id);
     const seen = new Set(st.seen);
-    // Trabalha numa cópia: se a leitura falhar no meio, nada fica marcado como já visto.
+    // Works on a copy: if the read fails midway, nothing is marked as seen.
     const data = structuredClone(st.data);
-    let note = null; // recado que não é erro (ex.: o chat do X está trancado)
-    const failed = new Map(); // evento -> erro, quando só uma parte falha
+    let note = null; // notice that isn't an error (e.g. the X chat is locked)
+    const failed = new Map(); // event -> error, when only part of it fails
     try {
       const items = await net.poll(source, { ...ctx, note: (n) => { note = n; }, fail: (keys, e) => { if (!e.kind) throw e; keys.forEach((k) => failed.set(k, e)); }, events: on, data, isReady: (k) => !!st.ready[k], seen: (k) => seen.has(k) });
       const fresh = [];
@@ -113,9 +115,9 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
         if (seen.has(key)) continue;
         seen.add(key);
         st.seen.push(key);
-        if (it.quiet) continue; // o site mudou o visual: só marca, não avisa
-        if (!on.includes(it.event) || !st.ready[it.event]) continue; // primeira leitura: só marca o que já existia
-        // Item antigo que reapareceu (ex.: apagaram um vídeo e outro velho voltou à lista)
+        if (it.quiet) continue; // the site changed its layout: mark only, no alert
+        if (!on.includes(it.event) || !st.ready[it.event]) continue; // first read: only marks what already existed
+        // Old item that reappeared (e.g. a video was deleted and an older one returned to the list)
         if (it.when && !it.live && +new Date(it.when) < st.ready[it.event] - DAY) continue;
         fresh.push(it);
       }
@@ -133,7 +135,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
       const fails = (prev.fails || 0) + 1;
       const kind = e.kind || 'bug';
       if (kind === 'bug') log('Erro inesperado em', source.network, e.stack || String(e));
-      // Queda passageira não vira alarme: só aparece depois de 3 falhas seguidas.
+      // A brief outage isn't an alarm: shown only after 3 failures in a row.
       const soft = (kind === 'network' || kind === 'api' || kind === 'limit') && fails < 3;
       status[source.id] = { ok: soft ? prev.ok ?? null : false, error: soft ? undefined : e.kind ? e.message : 'Algo deu errado ao conferir.', kind, at: prev.at, fails };
       if (kind === 'auth') loginLost(source.network, source.id, e.message);
@@ -150,7 +152,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
       const list = config.sources.filter((s) => s.enabled && (s.network === 'vgen' ? vgenDue : netDue));
       if (list.some((s) => s.network === 'vgen')) lastVgen = Date.now();
       if (list.some((s) => s.network !== 'vgen')) lastNet = Date.now();
-      // Três por vez: rápido sem martelar nenhum site.
+      // Three at a time: fast without hammering any site.
       const pending = [...list];
       await Promise.all([0, 1, 2].map(async () => { while (pending.length) await checkSource(pending.shift()); }));
       engine.lastCheck = Date.now();
@@ -165,7 +167,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
   }
   function setPaused(v) {
     config.paused = v;
-    // Ao voltar, recomeça do agora em vez de despejar o que aconteceu durante a pausa.
+    // On resume, start from now instead of sending everything that happened during the pause.
     if (!v) for (const s of Object.values(state.sources)) { s.ready = {}; }
     store.saveConfig(); store.saveState(); onChange();
     if (!v) tick({ force: true });

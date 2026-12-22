@@ -1,5 +1,5 @@
-// Cópia de segurança antes de atualizar: ajustes, estado e os logins das redes (cifrados com a chave do Windows).
-// Na primeira abertura depois da atualização, se algo sumiu, volta da cópia. Fora disso, nunca mexe em nada.
+// Backup before updating: settings, state and network logins (encrypted with the Windows key).
+// On the first start after an update, anything missing is restored from it. Otherwise it changes nothing.
 const fs = require('fs');
 const path = require('path');
 
@@ -13,7 +13,7 @@ function partitions(dir) {
 async function save({ dir, version, session, safeStorage, log = () => {} }) {
   const root = path.join(dir, 'backup'), to = path.join(root, `antes-${version}-${Date.now()}`);
   fs.mkdirSync(to, { recursive: true });
-  for (const f of FILES) { try { fs.copyFileSync(path.join(dir, f), path.join(to, f)); } catch { /* ainda não existe */ } }
+  for (const f of FILES) { try { fs.copyFileSync(path.join(dir, f), path.join(to, f)); } catch { /* doesn't exist yet */ } }
   const logins = {};
   for (const p of partitions(dir)) {
     const ses = session.fromPartition(p);
@@ -21,8 +21,8 @@ async function save({ dir, version, session, safeStorage, log = () => {} }) {
     logins[p] = (await ses.cookies.get({})).filter((c) => !c.session && c.expirationDate);
   }
   const raw = JSON.stringify(logins);
-  fs.writeFileSync(path.join(to, 'logins.bin'), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(raw) : Buffer.from('')); // sem cifra disponível, não guarda login em texto aberto
-  // Só as duas mais novas.
+  fs.writeFileSync(path.join(to, 'logins.bin'), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(raw) : Buffer.from('')); // without encryption available, logins are never saved in plain text
+  // Only the two newest.
   const all = fs.readdirSync(root).filter((n) => n.startsWith('antes-')).sort((a, b) => +b.split('-').pop() - +a.split('-').pop());
   for (const old of all.slice(KEEP)) fs.rmSync(path.join(root, old), { recursive: true, force: true });
   log('Cópia de segurança antes de atualizar:', path.basename(to), Object.entries(logins).map(([p, l]) => `${p.slice(8)} ${l.length}`).join(', '));
@@ -39,7 +39,7 @@ const latest = (dir) => {
 };
 const parses = (f) => { try { JSON.parse(fs.readFileSync(f, 'utf8')); return true; } catch { return false; } };
 
-// Antes de ler os ajustes: arquivo sumiu ou quebrou depois da atualização? Volta o da cópia.
+// Before reading the settings: did a file vanish or break after the update? Restore it from the backup.
 function restoreFiles({ dir, log = () => {} }) {
   const b = latest(dir); if (!b) return [];
   const back = [];
@@ -51,7 +51,7 @@ function restoreFiles({ dir, log = () => {} }) {
   return back;
 }
 
-// Depois de abrir: rede que tinha login e ficou sem nenhum cookie volta com os da cópia. Uma vez só.
+// After opening: a network that had a login and now has no cookies gets them back from the backup. Only once.
 async function restoreLogins({ dir, session, safeStorage, log = () => {} }) {
   const b = latest(dir); if (!b) return [];
   let logins = {};

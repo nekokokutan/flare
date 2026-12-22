@@ -1,7 +1,7 @@
-// Leituras demoradas. VGen lento: a leitura espera o site ficar pronto, sem depender da página inteira, e não diz "saiu da conta" à toa.
-// Uso: electron tests/vgen-tempo.e2e.js
+// Slow reads. Slow VGen: the read waits until the site is ready, without needing the whole page, and doesn't wrongly report "signed out".
+// Usage: electron tests/vgen-tempo.e2e.js
 const { app, session } = require('electron');
-process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // erro no teste: só no console, nunca janela na tela
+process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // test error: console only, never a window on screen
 const fs = require('fs'), os = require('os'), path = require('path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'avisante-vgen-')));
 app.commandLine.appendSwitch('mute-audio');
@@ -16,7 +16,7 @@ const nav = '<nav><a href="/home">Início</a><a href="/notifications">Notificaç
 const xCell = (i, t) => `<div class="css-1dbjc4n r-${i % 3}"><article><img src="https://pbs.twimg.com/p/${i}.jpg"><a href="https://x.com/ana">Ana</a> ${t} <a href="https://x.com/ana/status/17${i}000000"><time datetime="2026-12-20T20:00:00Z">${i} h</time></a></article></div>`;
 const X = `<title>(4) Notificações / X</title>${nav}<main><section><div>${[1, 2, 3, 4].map((i) => xCell(i, i === 1 ? 'respondeu: que legal!' : 'seguiu você')).join('')}</div></section></main>`;
 
-// A lista que sumiu, e o pedaço da página que nunca termina de carregar
+// The list that vanished, and the part of the page that never finishes loading
 async function lists() {
   let body = X; const py = session.fromPartition('persist:lista'), url = 'https://exemplo.test/lista';
   py.protocol.handle('https', async (rq) => { if (rq.url.endsWith('/lento')) { await sleep(60000); return new Response(''); } return new Response('<meta charset=utf-8>' + body, { headers: { 'content-type': 'text/html' } }); });

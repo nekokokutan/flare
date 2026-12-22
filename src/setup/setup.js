@@ -1,4 +1,4 @@
-// Telas do instalador. Português ou inglês pela língua do Windows. O NSIS faz o trabalho; aqui só se escolhe e se acompanha.
+// Installer screens. Portuguese or English, from the Windows language. NSIS does the work; this only offers the choices and shows progress.
 const TX = {
   pt: {
     what: 'Avisos das suas redes, cada um no seu canal do Discord.', install: 'Instalar',
@@ -66,7 +66,7 @@ function go(s) {
   if (f && $(f).offsetParent) $(f).focus();
 }
 
-const beta = () => Object.assign(document.createElement('span'), { className: 'beta', textContent: 'beta' }); // o Flare está em beta
+const beta = () => Object.assign(document.createElement('span'), { className: 'beta', textContent: 'beta' }); // Flare is in beta
 
 function list(el, keys) { el.replaceChildren(...keys.map((k) => Object.assign(document.createElement('li'), { textContent: T(k) }))); }
 
@@ -79,7 +79,7 @@ function paint() {
   $('#mT').textContent = T((E.instalada || '').trim() ? 'have' : 'haveNoVer');
   $('#mT').append(beta());
   $('#mRepairT').textContent = T(updating() ? 'updateTo' : E.botao === 'outra' ? 'otherVer' : 'repair');
-  // confirmação
+  // confirmation
   const un = act === 'uninstall', data = $('#cData').checked;
   $('#cT').textContent = T(un ? 'unT' : 'clean');
   const [goes, stays] = LISTS[un ? (data ? 'unData' : 'unKeep') : 'clean'];
@@ -89,10 +89,10 @@ function paint() {
   $('#oT').textContent = T('openT');
   $('#mLang').textContent = L === 'pt' ? 'English' : 'Português';
   $('#lPt').classList.toggle('sel', L === 'pt'); $('#lEn').classList.toggle('sel', L === 'en');
-  // trabalho
+  // work
   $('#wT').textContent = T({ install: 'wInstall', repair: updating() ? 'wUpdate' : 'wRepair', clean: 'wClean', uninstall: 'wUn' }[act] || 'wInstall');
   $('#wD').textContent = { fechar: T('sFechar'), copiar: T('sCopiar'), apagar: T('sApagar'), remover: T('sRemover') }[E.passo] || '';
-  // fim
+  // end
   if (un) { $('#dT').textContent = T('gone'); $('#dD').textContent = T(E.dados === '1' ? 'goneDel' : 'goneKeep'); }
   else { $('#dT').textContent = T(act === 'repair' ? (updating() ? 'doneUpd' : 'doneRep') : 'doneInst'); $('#dD').textContent = T('opening'); }
   $('#dGo').style.display = un ? '' : 'none';
@@ -112,7 +112,7 @@ async function pick(modo, dados = false) {
 
 async function run(modo, dados) {
   act = modo; E.passo = ''; go('trabalho');
-  // Instalar do zero leva o idioma escolhido para o app; reparar e atualizar deixam o do app.
+  // A fresh installation passes the chosen language to the app; repairing and updating keep the app's own.
   const idioma = modo === 'install' || modo === 'clean' ? L : pickedLang;
   if (!(await setup.escolher(modo, dados, idioma))) return;
   check();
@@ -122,7 +122,7 @@ function check() {
   if (here !== 'trabalho' || ended) return;
   if (E.fase === 'feito') {
     ended = true; go('feito');
-    if (act !== 'uninstall') setTimeout(() => setup.fechar(), 1400); // a janela fecha e o NSIS abre o app
+    if (act !== 'uninstall') setTimeout(() => setup.fechar(), 1400); // the window closes and NSIS opens the app
   } else if (E.fase === 'falhou') { ended = true; go('falhou'); }
   else paint();
 }
@@ -160,5 +160,5 @@ setup.info().then((i) => {
   E = i.estado; L = i.appLang || i.lang;
   document.querySelectorAll('img.logo').forEach((e) => { if (i.icon) e.src = i.icon; else e.remove(); });
   if (E.tela === 'desinstalar') ask('uninstall');
-  else go(E.tela === 'gerenciar' ? 'gerenciar' : 'idioma'); // primeira instalação: o idioma vem primeiro
+  else go(E.tela === 'gerenciar' ? 'gerenciar' : 'idioma'); // first installation: language comes first
 });
