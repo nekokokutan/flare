@@ -21,6 +21,7 @@
 
 <br>
 
+<p align="center"><img src="media/alert-2183.gif" alt="Alerts drop down right on your screen, each in its network's color" width="100%"></p>
 <p align="center"><img src="media/game-2182.gif" alt="Game mode: you play with nothing on top, then leave the game and the alerts that were waiting show up on your desktop" width="100%"></p>
 <p align="center"><sub>Sample data. Game clip: <a href="https://www.youtube.com/watch?v=jq0Mp5ZscS4">CS2 with RTX On</a>, by stanley murasakie.</sub></p>
 <p align="center"><img src="media/screen-215.gif" alt="Put it anywhere: pick the monitor, the spot and the size" width="100%"></p>
@@ -34,7 +35,7 @@
 <summary><b>More clips</b>: the app's pages, your name on Discord, and search</summary>
 
 <p align="center"><img src="media/pages-215.gif" alt="Alerts, on screen, Discord, do not disturb and history" width="100%"></p>
-<p align="center"><img src="media/look-215.gif" alt="Your name on Discord" width="100%"></p>
+<p align="center"><img src="media/look-2183.gif" alt="Your name on Discord" width="100%"></p>
 <p align="center"><img src="media/history-215.gif" alt="Find any alert: search your history and filter by network" width="100%"></p>
 
 </details>
