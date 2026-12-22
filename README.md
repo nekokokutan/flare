@@ -84,6 +84,7 @@ That's it. Flare starts with Windows (there's a switch for that in **Settings**)
 - **Your logins and webhooks stay on your PC,** in `%APPDATA%\VGen Notifier` (the folder kept an old name). Like in a browser profile, anyone who can open your Windows account could reach them, so keep that account to yourself. Flare talks to the networks you add, to Discord if you use it, and to GitHub to look for updates. There's no server of ours in between.
 - **Updates are checked.** Flare updates itself from this page's Releases, and only opens an installer that has our signature and the right SHA-256 (the file's fingerprint). You can turn automatic updates off. It keeps a copy of your settings and logins before each update.
 - **One thing to know:** sites change, so a network can stop working until an update. And reading some sites this way may go against their terms, so use it with your own accounts and at your own risk.
+- **Your data:** what each app keeps, what goes online and how to delete it, in plain words, is in [Privacy](PRIVACY.md#flare).
 
 > [!CAUTION]
 > **Windows may say this app could be a virus. It isn't.** The installer just doesn't have a paid Windows signature yet, so SmartScreen shows a blue "Windows protected your PC" screen.
