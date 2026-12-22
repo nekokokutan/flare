@@ -15,39 +15,21 @@
 </p>
 
 <p align="center"><b>Free · Windows · open source</b> · in English and Portuguese</p>
-<p align="center"><b>✦ New in 2.18:</b> moving to another PC? <a href="#-whats-new">Take your alerts with you</a>, with or without an account.</p>
-<p align="center"><sub>Windows showed a warning? <a href="#-is-it-safe">It's not a virus, here's why</a>.</sub></p>
+<p align="center">Watches <b>VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest</b> and any blog. <a href="#-what-it-watches">See more</a></p>
+<p align="center"><b>Good to know:</b> your network logins stay on this PC, but they aren't encrypted there yet. <a href="#-is-it-safe">What that means</a></p>
+<p align="center"><sub>Windows may show a blue "protected your PC" screen, because the installer has no paid signature yet.<br>Click <b>More info → Run anyway</b>, or <a href="#-is-it-safe">check the file first</a>.</sub></p>
 
 <br>
-
-## ✦ What's new
-
-- **New in 2.18: take it all with you.** In **Settings**, export your alerts, channels and options to a file, then import it on any PC. Network logins stay behind. The file has your Discord channel links, so keep it to yourself.
-- **Previews that look like the real thing.** The sample alert shows the name and photo of a profile you added.
-- **Send feedback.** Idea, problem or praise? There's a button in **About**. It goes straight to our Discord, no account needed. Messages are public there, without your name or email.
-- **7ZONE account (optional).** Sign in with a code sent to your email, no password, and your alerts, channels and options come back on any PC. They're locked on your PC before they're uploaded, and not even we can read them. Save your recovery code: without it, or another signed-in PC, the copy can't be recovered, not even by us. What's on your PC stays there. Flare works the same without an account.
-- **Two PCs? One alert.** With the account, choose which PC sends to Discord, so nothing shows up twice.
-- **Tidier windows.** Small dialogs now open centered, and you'll find our other apps in **Settings**.
-- **Safer on your PC.** Your Discord webhooks are stored encrypted, and uninstalling with **Also delete my settings and login** clears the safety copies too.
-- **Game mode, your way.** Playing fullscreen? By default, alerts wait and show up when you're done. Rather see them right there? Pick **Show on top, without getting in the way**: your mouse and clicks go straight through the alert, and the game keeps the focus. (Some games take over the whole screen and may still hide it. Borderless window is the safe bet.) Discord gets everything right away, either way.
-- **Do Not Disturb.** Turn it on now, or let it turn on by itself: in games, while you're live or recording in OBS, with certain apps open, or on a schedule. You choose what still gets through.
-- **Your Discord channels in one place.** Test, edit or delete them on the new **Discord** page, and set one name and photo for all of them.
-- **Find any alert.** Search your history and filter it by network or date.
-- **Colors and effects.** The alert, its border and the glow each follow the network's color, until you pick another. Glow, aura, lightning, snow or fire.
-- **English and Portuguese.** The installer asks which one first. Not sure what an option does? Rest the mouse on it.
-
-What changed in every version is in the [changelog](CHANGELOG.md).
 
 <p align="center"><img src="media/alert-215.gif" alt="Alerts drop down right on your screen, each in its network's color" width="100%"></p>
 <p align="center"><img src="media/game-215.gif" alt="Game mode: alerts show up on top of a fullscreen game without taking the mouse, while Discord gets them too" width="100%"></p>
 <p align="center"><sub>Alerts are Flare's own, with sample data. Game clip: <a href="https://www.youtube.com/watch?v=jq0Mp5ZscS4">CS2 with RTX On</a>, by stanley murasakie.</sub></p>
+<p align="center"><img src="media/add-215.gif" alt="Add an alert in seconds" width="100%"></p>
 <p align="center"><img src="media/screen-215.gif" alt="Put it anywhere: pick the monitor, the spot, the size and the colors" width="100%"></p>
 
 ## ✦ What it does
 
 <p align="center"><img src="media/highlights-217.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. One channel per alert, ping who you want, log in with a window, stays on your PC, login codes stay hidden, free and open source." width="100%"></p>
-
-<p align="center"><img src="media/add-215.gif" alt="Add an alert in seconds" width="100%"></p>
 
 <details>
 <summary><b>More clips</b>: the app's pages, your name on Discord, and search</summary>
@@ -85,6 +67,24 @@ What changed in every version is in the [changelog](CHANGELOG.md).
 
 That's it. Flare starts with Windows (there's a switch for that in **Settings**) and checks in the background (every 2 minutes by default, VGen every 5, both adjustable).
 
+## ✦ What's new
+
+- **New in 2.18: take it all with you.** In **Settings**, export your alerts, channels and options to a file, then import it on any PC. Network logins stay behind. The file has your Discord channel links, so keep it to yourself.
+- **Previews that look like the real thing.** The sample alert shows the name and photo of a profile you added.
+- **Send feedback.** Idea, problem or praise? There's a button in **About**. It goes straight to our Discord, no account needed. Messages are public there, without your name or email.
+- **7ZONE account (optional).** Sign in with a code sent to your email, no password, and your alerts, channels and options come back on any PC. They're locked on your PC before they're uploaded, and not even we can read them. Save your recovery code: without it, or another signed-in PC, the copy can't be recovered, not even by us. What's on your PC stays there. Flare works the same without an account.
+- **Two PCs? One alert.** With the account, choose which PC sends to Discord, so nothing shows up twice.
+- **Tidier windows.** Small dialogs now open centered, and you'll find our other apps in **Settings**.
+- **Safer on your PC.** Your Discord webhooks are stored encrypted, and uninstalling with **Also delete my settings and login** clears the safety copies too.
+- **Game mode, your way.** Playing fullscreen? By default, alerts wait and show up when you're done. Rather see them right there? Pick **Show on top, without getting in the way**: your mouse and clicks go straight through the alert, and the game keeps the focus. (Some games take over the whole screen and may still hide it. Borderless window is the safe bet.) Discord gets everything right away, either way.
+- **Do Not Disturb.** Turn it on now, or let it turn on by itself: in games, while you're live or recording in OBS, with certain apps open, or on a schedule. You choose what still gets through.
+- **Your Discord channels in one place.** Test, edit or delete them on the new **Discord** page, and set one name and photo for all of them.
+- **Find any alert.** Search your history and filter it by network or date.
+- **Colors and effects.** The alert, its border and the glow each follow the network's color, until you pick another. Glow, aura, lightning, snow or fire.
+- **English and Portuguese.** The installer asks which one first. Not sure what an option does? Rest the mouse on it.
+
+What changed in every version is in the [changelog](CHANGELOG.md).
+
 ## ✦ Is it safe?
 
 - **You can read all of it.** The [source code](src) is right here, under the [MIT license](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan), part of [7ZONE](https://7zone.com.br).
@@ -109,6 +109,16 @@ npm start        # run the app
 npm test         # unit tests
 npm run dist     # build the Windows installer into dist/
 ```
+
+<details>
+<summary><b>🇧🇷 Em português</b></summary>
+<br>
+
+O **Flare** avisa quando chega comissão no VGen, alguém entra ao vivo, manda DM e mais: na tela, no Discord ou nos dois. É grátis, de código aberto, em português, para Windows. Os logins das redes ficam só no seu PC, mas ainda não são criptografados: não divida seu usuário do Windows.
+
+**[Baixar](../../releases/latest)** · **[O que mudou](CHANGELOG.pt-BR.md)**
+
+</details>
 
 ## ✦ Come say hi
 
