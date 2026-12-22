@@ -64,7 +64,7 @@ function pack(config, version) {
       events: Object.fromEntries(Object.entries(s.events).map(([k, e]) => [k, pick(e, ['on', 'channelId', 'mention', 'through'])])) })),
     colors: { ...c.colors }, screen: { ...structuredClone(screen), sound: screen.sound === 'own' ? 'sino' : screen.sound }, // o som próprio é um arquivo daqui
     quiet: pick(c.quiet, ['game', 'obs', 'hours', 'times', 'apps']), marks: c.marks.map((m) => pick(m, ['key', 'name'])),
-    loginAlert: pick(c.loginAlert, ['on', 'channelId', 'mention']), discord: { name: c.discord?.name || '' },
+    loginAlert: pick(c.loginAlert, ['on', 'channelId', 'mention']), discord: { name: c.discord?.name || '', ...(c.discord?.credit === false ? { credit: false } : {}) },
     intervalMinutes: c.intervalMinutes, vgenMinutes: c.vgenMinutes,
   };
 }
@@ -134,7 +134,7 @@ function unpack(obj, current, version, monitors = []) {
   const l = get(obj, 'loginAlert');
   return { skipped, config: { ...structuredClone(current), channels, sources, colors, screen, quiet, marks: [...marks.values()],
     loginAlert: { on: bool(get(l, 'on'), true), channelId: channelOf(get(l, 'channelId')), mention: cleanMention(get(l, 'mention')) },
-    discord: { name: cleanName(get(get(obj, 'discord'), 'name')), photo: current.discord?.photo || '' },
+    discord: { name: cleanName(get(get(obj, 'discord'), 'name')), photo: current.discord?.photo || '', credit: get(get(obj, 'discord'), 'credit') === false ? false : current.discord?.credit !== false }, // keep "Sent with Flare" off if it was off
     intervalMinutes: one(get(obj, 'intervalMinutes'), MINUTES, current.intervalMinutes), vgenMinutes: one(get(obj, 'vgenMinutes'), MINUTES, current.vgenMinutes) } };
 }
 module.exports = { pack, parse, unpack, MAX };

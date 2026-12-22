@@ -47,6 +47,17 @@ function createStore(dir, crypt) {
   config = { ...structuredClone(DEFAULT_CONFIG), ...config, quiet: { ...structuredClone(DEFAULT_CONFIG.quiet), ...(config.quiet || {}) }, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) }, screen: { ...DEFAULT_CONFIG.screen, ...(config.screen || {}), border: { ...DEFAULT_CONFIG.screen.border, ...(config.screen?.border || {}) }, glow: { ...DEFAULT_CONFIG.screen.glow, ...(config.screen?.glow || {}) } } };
   state = { ...DEFAULT_STATE, ...structuredClone(DEFAULT_STATE), ...(state || {}) };
 
+  // Webhook links are stored encrypted (webhookEnc). A plain link is kept until encryption works, so nothing is lost.
+  for (const c of config.channels || []) {
+    if (!c.webhookEnc) continue;
+    try { c.webhookUrl = crypt.decrypt(c.webhookEnc); } catch { if (!c.webhookUrl) { c.webhookUrl = ''; c.error = 'O link deste canal não abriu neste PC. Cole o link de novo.'; } }
+    delete c.webhookEnc;
+  }
+  const onDisk = () => ({ ...config, channels: (config.channels || []).map((c) => {
+    if (!c.webhookUrl) return c;
+    try { const { webhookUrl, ...rest } = c; return { ...rest, webhookEnc: crypt.encrypt(webhookUrl) }; } catch { return c; }
+  }) });
+
   let secrets = {};
   const raw = readJson(files.secrets);
   if (raw && raw.data) {
@@ -71,7 +82,7 @@ function createStore(dir, crypt) {
   }
   const store = {
     dir, config, state, secrets, migrated,
-    saveConfig: () => writeJson(files.config, config),
+    saveConfig: () => writeJson(files.config, onDisk()),
     saveState: () => writeJson(files.state, state),
     saveSecrets: () => writeJson(files.secrets, { data: crypt.encrypt(JSON.stringify(secrets)) }),
     channel: (id) => config.channels.find((c) => c.id === id) || null,

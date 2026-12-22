@@ -115,7 +115,7 @@ function morph(a, b) {
   });
   x.slice(y.length).forEach((n) => n.remove());
 }
-// Explicações ao parar o mouse ou segurar o clique: rótulo (em português) e o que ele faz. Regras em D:\IA-memoria\7ZONE-Server\componentes\dica\REGRAS.md
+// Tooltip text for each option label (label in Portuguese -> explanation).
 const DICAS = {
 "Em live ou gravando no OBS": "Não avisar: nada aparece na tela. Só eu vejo: o aviso aparece sem som e o Flare pede ao Windows para escondê-lo das capturas, como as do OBS. O Discord continua recebendo.",
 "Em jogo ou vídeo em tela cheia": "Guardar para depois: os avisos esperam e aparecem juntos quando você sair. Mostrar por cima: o aviso aparece, mas o mouse e o clique passam direto e o jogo não perde o foco. O Discord recebe sempre.",
@@ -509,7 +509,7 @@ function back() {
 // Solta a folha na hora: o evento "close" chega atrasado e uma folha já fechada não pode ser redesenhada.
 function leave() {
   sheet = null;
-  document.body.appendChild($('#toast'));
+  const t = $('#toast'); if (t.parentElement !== document.body) document.body.appendChild(t); // moving the toast closes its popover: only move it when needed
   setTimeout(showUp, 400); // o que esperava a folha fechar
 }
 function close() { leave(); $('#sheet').close(); }

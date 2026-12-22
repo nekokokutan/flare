@@ -203,3 +203,9 @@ test('outro PC: nada do arquivo entra sem conferir', () => {
 test('outro PC: o perfil de conta própria é igual ao que a rede devolve', async () => {
   for (const n of Object.values(nets).filter((q) => q.ownOnly)) assert.deepEqual(unpack({ app: 'flare', version: V, channels: [], sources: [{ network: n.id }] }, fresh(), V).config.sources[0].target, await n.resolve());
 });
+test('outro PC: "Enviado com Flare" desligado continua desligado', () => {
+  const off = fresh(); off.discord.credit = false;
+  assert.equal(unpack(trip(off), fresh(), V).config.discord.credit, false, 'arquivo com o crédito desligado');
+  assert.equal(unpack(trip(fresh()), off, V).config.discord.credit, false, 'arquivo antigo não religa');
+  assert.equal(unpack(trip(fresh()), fresh(), V).config.discord.credit, true);
+});

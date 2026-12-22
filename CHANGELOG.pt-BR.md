@@ -2,6 +2,13 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.16.0 (22/12/2026)
+
+- O recado de "salvo" não some mais quando a janela fecha.
+- Os links dos canais do Discord agora ficam guardados cifrados neste PC.
+- Se você voltar para uma versão anterior do Flare, cole de novo os links dos canais.
+- Desinstalar com "Apagar também meus ajustes e login" agora apaga também a cópia de segurança e os arquivos temporários.
+
 ## 2.15.0 (21/12/2026)
 
 - Flare agora está em beta.

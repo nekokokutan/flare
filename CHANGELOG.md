@@ -2,6 +2,13 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.16.0 (22/12/2026)
+
+- The "saved" message no longer disappears when the window closes.
+- Discord channel links are now stored encrypted on this PC.
+- If you go back to an older version of Flare, paste the channel links again.
+- Uninstalling with "Also delete my settings and login" now also deletes the backup copy and temporary files.
+
 ## 2.15.0 (21/12/2026)
 
 - Flare is now in beta.
