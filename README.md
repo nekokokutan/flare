@@ -15,6 +15,7 @@
 </p>
 
 <p align="center"><b>Free · Windows · open source</b> · in English and Portuguese</p>
+<p align="center"><b>✦ New in 2.17:</b> an optional <a href="#-whats-new">7ZONE account</a>. New PC? Your alerts come right back.</p>
 <p align="center"><sub>Windows showed a warning? <a href="#-is-it-safe">It's not a virus, here's why</a>.</sub></p>
 
 <br>
@@ -22,6 +23,8 @@
 ## ✦ What's new
 
 - **New in 2.17: 7ZONE account (optional).** Sign in with a code sent to your email, no password, and your alerts, channels and options come back on any PC. They're locked on your PC before they're uploaded, and not even we can read them. Save your recovery code: without it, or another signed-in PC, the copy can't be recovered, not even by us. What's on your PC stays there. Flare works the same without an account.
+- **Two PCs? One alert.** With the account, choose which PC sends to Discord, so nothing shows up twice.
+- **Tidier windows.** Small dialogs now open centered, and you'll find our other apps in **Settings**.
 - **Safer on your PC.** Your Discord webhooks are stored encrypted, and uninstalling with **Also delete my settings and login** clears the safety copies too.
 - **Game mode, your way.** Playing fullscreen? By default, alerts wait and show up when you're done. Rather see them right there? Pick **Show on top, without getting in the way**: your mouse and clicks go straight through the alert, and the game keeps the focus. (Some games take over the whole screen and may still hide it. Borderless window is the safe bet.) Discord gets everything right away, either way.
 - **Do Not Disturb.** Turn it on now, or let it turn on by itself: in games, while you're live or recording in OBS, with certain apps open, or on a schedule. You choose what still gets through.
