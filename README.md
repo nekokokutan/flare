@@ -30,6 +30,8 @@
 
 What changed in every version is in the [changelog](CHANGELOG.md).
 
+<p align="center"><img src="media/game-215.gif" alt="Game mode: alerts show up on top of a fullscreen game without taking the mouse, while Discord gets them too" width="100%"></p>
+<p align="center"><sub>Alerts are Flare's own, with sample data. Game clip: <a href="https://www.youtube.com/watch?v=jq0Mp5ZscS4">CS2 with RTX On</a>, by stanley murasakie.</sub></p>
 <p align="center"><img src="media/screen.gif" alt="Put it anywhere: pick the monitor, the spot, the size and the colors" width="100%"></p>
 
 ## ✦ What it does
@@ -46,7 +48,7 @@ What changed in every version is in the [changelog](CHANGELOG.md).
 
 </details>
 
-<p align="center"><sub>Recorded with the app's real interface and sample data. These clips are from an earlier version, in Portuguese. New ones are on the way.</sub></p>
+<p align="center"><sub>Recorded with the app's real interface and sample data. Most of these clips are from an earlier version, in Portuguese. New ones are on the way.</sub></p>
 
 ## ✦ What it watches
 
