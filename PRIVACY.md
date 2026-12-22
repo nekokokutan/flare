@@ -23,8 +23,8 @@ Every app here works without it. If you never sign in, nothing in this part is s
 - **What we can read:** your email, language, when you created and last used the account, each signed-in PC (its name, Windows version, app and dates), and the IP address of each sign-in. We also see the size and date of each copy, and which app it's from. Tikko's times go as one copy per month.
 - **What goes in the copy:**
   - **Flare:** the networks and alerts you chose, your options and your Discord webhooks. Never the logins of the networks, cookies or the alert history.
-  - **Nowbar:** your profiles and options, and your own cover image if it's up to 120 KB.
-  - **Whisk:** the language, automatic cleaning and its limit, closing programs together and that list (name and folder of each program), game mode (on or off), and automatic updates.
+  - **Nowbar:** your profiles and options, the songs you marked, and your own cover image and logo if they're up to 120 KB together.
+  - **Whisk:** the language, automatic cleaning and its limit, closing programs together and that list (name and folder of each program), game mode (on or off), the warning when a program stops responding (on or off), the "Never touch" list (name and folder of each program), and automatic updates.
   - **Tikko:** your options, your daily goals, your list of programs (name, folder and color) and the time in each program per day, active and idle. The times of all your PCs are added up. Times from before you signed in go too.
   - **Rittomi and Rittomi Studio:** one copy for both, with the language, preferences, shortcuts, effect presets, recent colors, export format, your choices for the scene, effects, reactions and items that fall on screen, and the names of your Twitch and YouTube channels. Never characters, sounds, accessories, voice and expression calibration, which webcam and mic you use, or the Twitch and YouTube logins.
   - **Nexus:** the panel's layout, your favorites, presets, palettes and options. Never logins, webhooks, notes, game saves or the browser history.
@@ -52,12 +52,12 @@ Every app here works without it. If you never sign in, nothing in this part is s
 
 ### Nowbar
 
-- **On your PC:** your profiles, settings and an error log. Folder: `%APPDATA%\NowPlayingWidget`. It reads the song that's playing and how loud the sound is. It doesn't record sound. With Liner open, it also reads Liner's files on your PC, lyrics included. The lyrics aren't sent anywhere.
+- **On your PC:** your profiles, settings, the songs you marked and an error log. If you use OBS, also a summary of your last 10 lives and recordings: when each one was, the songs that played and for how long. That summary never leaves your PC. Folder: `%APPDATA%\NowPlayingWidget`. It reads the song that's playing and how loud the sound is. It doesn't record sound. With Liner open, it also reads Liner's files on your PC, lyrics included. The lyrics aren't sent anywhere.
 - **What goes out:** it loads letters from Google Fonts and, for some songs in the Liner app, the cover from the site that hosts it. With the 7ZONE account, a locked copy of your settings goes to our server, and with Send feedback, your message goes too, both as explained above.
 
 ### Whisk
 
-- **On your PC:** your settings, the programs you chose to close together, and your last cleanup. With game mode on, it also keeps the file name of the last game it freed memory for. That name stays on your PC. Folder: `%APPDATA%\Whisk`.
+- **On your PC:** your settings, your lists of programs to close together and to never touch, your last cleanup and, since version 1.3, a summary of what was freed: the name and folder of each program, how much and when, plus a graph of memory use in the last 24 hours. After about 2 months, the days are joined into totals per month. The summary stays on your PC, even if you sign in to the account. With game mode on, it also keeps the file name of the last game it freed memory for. That name stays on your PC. Folder: `%APPDATA%\Whisk`.
 - **What goes out:** only the update check. With the 7ZONE account, a locked copy of your settings goes to our server, and with Send feedback, your message goes too, both as explained above.
 
 ### Tikko
@@ -117,8 +117,8 @@ Todos os apps daqui funcionam sem ela. Se você nunca entrar, nada desta parte �
 - **O que conseguimos ler:** seu e-mail, o idioma, quando você criou e usou a conta pela última vez, cada PC conectado (nome, versão do Windows, app e datas) e o endereço IP de cada entrada. Também vemos o tamanho e a data de cada cópia, e de qual app ela é. Os tempos do Tikko vão em uma cópia por mês.
 - **O que vai na cópia:**
   - **Flare:** as redes e os avisos que você escolheu, suas opções e os webhooks do Discord. Nunca os logins das redes, os cookies nem o histórico de avisos.
-  - **Nowbar:** seus perfis e opções, e a sua própria imagem de capa, se tiver até 120 KB.
-  - **Whisk:** o idioma, a limpeza automática e o limite dela, fechar programas junto e essa lista (nome e pasta de cada programa), o modo jogo (ligado ou não), e a atualização automática.
+  - **Nowbar:** seus perfis e opções, as músicas que você marcou, e a sua própria imagem de capa e a sua logo, se tiverem até 120 KB juntas.
+  - **Whisk:** o idioma, a limpeza automática e o limite dela, fechar programas junto e essa lista (nome e pasta de cada programa), o modo jogo (ligado ou não), o aviso de programa travado (ligado ou não), a lista "Nunca tocar" (nome e pasta de cada programa), e a atualização automática.
   - **Tikko:** suas opções, suas metas do dia, sua lista de programas (nome, pasta e cor) e o tempo em cada programa por dia, ativo e parado. Os tempos de todos os seus PCs são somados. Os tempos de antes de você entrar também vão.
   - **Rittomi e Rittomi Studio:** uma cópia só para os dois, com o idioma, as preferências, os atalhos, as predefinições de efeitos, as cores recentes, o formato de exportação, suas escolhas de cena, efeitos, reações e itens que caem na tela, e os nomes dos seus canais da Twitch e do YouTube. Nunca personagens, sons, acessórios, a calibração de voz e de expressões, qual webcam e microfone você usa, nem os logins da Twitch e do YouTube.
   - **Nexus:** o layout do painel, seus favoritos, presets, paletas e opções. Nunca os logins, os webhooks, as notas, o progresso dos jogos nem o histórico do navegador.
@@ -146,12 +146,12 @@ Todos os apps daqui funcionam sem ela. Se você nunca entrar, nada desta parte �
 
 ### Nowbar
 
-- **No seu PC:** perfis, ajustes e um registro de erros. Pasta: `%APPDATA%\NowPlayingWidget`. Ele lê a música que está tocando e o volume do som. Não grava som. Com o Liner aberto, também lê os arquivos dele no seu PC, incluindo a letra. A letra não é enviada a lugar nenhum.
+- **No seu PC:** perfis, ajustes, as músicas que você marcou e um registro de erros. Se você usa o OBS, também um resumo das suas últimas 10 lives e gravações: quando foi cada uma, as músicas que tocaram e por quanto tempo. Esse resumo nunca sai do seu PC. Pasta: `%APPDATA%\NowPlayingWidget`. Ele lê a música que está tocando e o volume do som. Não grava som. Com o Liner aberto, também lê os arquivos dele no seu PC, incluindo a letra. A letra não é enviada a lugar nenhum.
 - **O que sai:** ele carrega as letras do Google Fonts e, em algumas músicas do app Liner, a capa do site onde ela está. Com a conta 7ZONE, uma cópia trancada dos seus ajustes vai para o nosso servidor e, com o Enviar feedback, a sua mensagem também, como explicado acima.
 
 ### Whisk
 
-- **No seu PC:** ajustes, os programas que você escolheu fechar junto e a última limpeza. Com o modo jogo ligado, ele também guarda o nome do arquivo do último jogo para o qual liberou memória. Esse nome fica no seu PC. Pasta: `%APPDATA%\Whisk`.
+- **No seu PC:** ajustes, suas listas de programas para fechar junto e para nunca tocar, a última limpeza e, desde a versão 1.3, um resumo do que foi liberado: nome e pasta de cada programa, quanto e quando, e um gráfico do uso de memória nas últimas 24 horas. Depois de uns 2 meses, os dias viram totais por mês. O resumo fica no seu PC, mesmo se você entrar na conta. Com o modo jogo ligado, ele também guarda o nome do arquivo do último jogo para o qual liberou memória. Esse nome fica no seu PC. Pasta: `%APPDATA%\Whisk`.
 - **O que sai:** só a consulta de atualização. Com a conta 7ZONE, uma cópia trancada dos seus ajustes vai para o nosso servidor e, com o Enviar feedback, a sua mensagem também, como explicado acima.
 
 ### Tikko
