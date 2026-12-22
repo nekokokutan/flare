@@ -22,7 +22,6 @@
 ## ✦ What's new
 
 - **New in 2.16: safer on your PC.** Your Discord webhooks are now stored encrypted, and uninstalling with **Also delete my settings and login** clears the safety copies too.
-
 - **Game mode, your way.** Playing fullscreen? By default, alerts wait and show up when you're done. Rather see them right there? Pick **Show on top, without getting in the way**: your mouse and clicks go straight through the alert, and the game keeps the focus. (Some games take over the whole screen and may still hide it. Borderless window is the safe bet.) Discord gets everything right away, either way.
 - **Do Not Disturb.** Turn it on now, or let it turn on by itself: in games, while you're live or recording in OBS, with certain apps open, or on a schedule. You choose what still gets through.
 - **Your Discord channels in one place.** Test, edit or delete them on the new **Discord** page, and set one name and photo for all of them.
