@@ -19,7 +19,9 @@
 
 <br>
 
-## ✦ What's new in 2.15
+## ✦ What's new
+
+- **New in 2.16: safer on your PC.** Your Discord webhooks are now stored encrypted, and uninstalling with **Also delete my settings and login** clears the safety copies too.
 
 - **Game mode, your way.** Playing fullscreen? By default, alerts wait and show up when you're done. Rather see them right there? Pick **Show on top, without getting in the way**: your mouse and clicks go straight through the alert, and the game keeps the focus. (Some games take over the whole screen and may still hide it. Borderless window is the safe bet.) Discord gets everything right away, either way.
 - **Do Not Disturb.** Turn it on now, or let it turn on by itself: in games, while you're live or recording in OBS, with certain apps open, or on a schedule. You choose what still gets through.
@@ -81,7 +83,7 @@ That's it. Flare starts with Windows (there's a switch for that in **Settings**)
 
 - **You can read all of it.** The [source code](src) is right here, under the [MIT license](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan), part of [7ZONE](https://7zone.com.br).
 - **It only reads,** and only what you can already see: public pages, and your own accounts through your own login, the same way your browser does. You log in on the real site, never on a form of ours.
-- **Your logins and webhooks stay on your PC,** in `%APPDATA%\VGen Notifier` (the folder kept an old name). Like in a browser profile, anyone who can open your Windows account could reach them, so keep that account to yourself. Flare talks to the networks you add, to Discord if you use it, and to GitHub to look for updates. There's no server of ours in between.
+- **Your logins and webhooks stay on your PC,** in `%APPDATA%\VGen Notifier` (the folder kept an old name). Webhooks are encrypted there. Logins aren't yet, so anyone who can open your Windows account could reach them. Keep that account to yourself. Flare talks to the networks you add, to Discord if you use it, and to GitHub to look for updates. There's no server of ours in between.
 - **Updates are checked.** Flare updates itself from this page's Releases, and only opens an installer that has our signature and the right SHA-256 (the file's fingerprint). You can turn automatic updates off. It keeps a copy of your settings and logins before each update.
 - **One thing to know:** sites change, so a network can stop working until an update. And reading some sites this way may go against their terms, so use it with your own accounts and at your own risk.
 - **Your data:** what each app keeps, what goes online and how to delete it, in plain words, is in [Privacy](PRIVACY.md#flare).
