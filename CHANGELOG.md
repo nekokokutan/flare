@@ -2,6 +2,12 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.18.0 (22/12/2026)
+
+- Take it all to another PC: in Settings, export your alerts, channels and options to a file and import it anywhere. Network logins stay behind.
+- The sample alert now shows the name and photo of a profile you added.
+- "Send feedback" button in About: send ideas, problems or praise straight to our Discord, no account needed.
+
 ## 2.17.0 (22/12/2026)
 
 - 7ZONE account, optional: your alerts, channels and options are saved and come back on any PC.

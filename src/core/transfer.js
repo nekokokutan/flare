@@ -112,7 +112,9 @@ function unpack(obj, current, version, monitors = []) {
   for (const id of ['', ...Object.keys(networks)]) { const c = get(rawColors, id); if (typeof c === 'string' && isColor(c) && c.toLowerCase() !== defaultColor(id)) colors[id] = c.toLowerCase(); }
 
   const s = get(obj, 'screen'), was = current.screen, mon = get(s, 'monitor'), snd = get(s, 'sound');
-  const screen = { ...structuredClone(was),
+  const nets = {}; // border and glow of a single network
+  for (const id of Object.keys(networks)) for (const k of ['border', 'glow']) { const c = get(get(get(s, 'nets'), id), k); if (typeof c === 'string' && isColor(c)) (nets[id] ??= {})[k] = c.toLowerCase(); }
+  const { nets: _, ...rest } = structuredClone(was), screen = { ...rest, ...(Object.keys(nets).length ? { nets } : {}),
     on: bool(get(s, 'on'), was.on), flash: bool(get(s, 'flash'), was.flash), windows: bool(get(s, 'windows'), was.windows),
     monitor: mon === 'cursor' || (typeof mon === 'string' && monitors.map(String).includes(mon)) ? mon : '', // display that doesn't exist here: the primary one
     pos: one(get(s, 'pos'), POS, was.pos), scale: isScale(get(s, 'scale')) ? s.scale : was.scale, stay: one(get(s, 'stay'), STAYS, was.stay),

@@ -238,10 +238,11 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     const b = page('banner.html'); if (b.webContents.isLoading()) await new Promise((r) => b.webContents.once('did-finish-load', r));
     b.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') problems.push('banner: ' + e.message); });
     const bj = (c) => b.webContents.executeJavaScript(c); await sleep(700);
-    ok(await bj(`document.querySelectorAll('.slot.in').length===1&&document.querySelector('.ban b').textContent==='Ana mandou uma mensagem'`), 'aviso desce no topo da tela');
+    const demo = JSON.parse(await js(`JSON.stringify({title:demoWho().title,color:net(demoOf()).color,real:!!S.preview.by[demoOf()]})`)); ok(demo.real, 'o exemplo usa um perfil já adicionado: ' + demo.title);
+    ok(await bj(`document.querySelectorAll('.slot.in').length===1&&document.querySelector('.ban b').textContent===${JSON.stringify(demo.title)}`), 'aviso desce no topo da tela');
     ok(!b.isFocusable() && b.getBounds().y === require('electron').screen.getPrimaryDisplay().workArea.y, 'no topo do monitor principal, sem roubar o teclado');
     ok(!!page('flash.html'), 'as bordas brilham');
-    ok(await bj(`getComputedStyle(document.querySelector('.ban')).getPropertyValue('--c').trim()==='#e7e9ea'&&!!document.querySelector('.ban canvas.fx')`) && /color=%23e7e9ea/i.test(page('flash.html').webContents.getURL()), 'aviso e brilho na cor padrão da rede, com efeito');
+    ok(await bj(`getComputedStyle(document.querySelector('.ban')).getPropertyValue('--c').trim()==='${demo.color}'&&!!document.querySelector('.ban canvas.fx')`) && page('flash.html').webContents.getURL().toLowerCase().includes('color=%23' + demo.color.slice(1).toLowerCase()), 'aviso e brilho na cor padrão da rede, com efeito');
     for (let i = 0; i < 4; i++) await js(`call('screenTest')`);
     await sleep(600); ok(await bj(`document.querySelectorAll('.slot:not(.out)').length<=3&&document.body.scrollWidth<=innerWidth`), 'no máximo três de uma vez');
     for (let i = 0; i < 3; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(120); }

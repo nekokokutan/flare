@@ -1,7 +1,7 @@
 {
   "name": "vgen-notifier",
   "productName": "Flare",
-  "version": "2.17.0",
+  "version": "2.18.0",
   "description": "Alerts from VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick and RSS, each one in its own Discord channel",
   "main": "src/main.js",
   "scripts": {

@@ -209,3 +209,31 @@ test('outro PC: "Enviado com Flare" desligado continua desligado', () => {
   assert.equal(unpack(trip(fresh()), off, V).config.discord.credit, false, 'arquivo antigo não religa');
   assert.equal(unpack(trip(fresh()), fresh(), V).config.discord.credit, true);
 });
+
+// ---------------------------------------------------------------- sample alert and other PC
+const { samples } = require('../src/core/preview');
+test('sample alert: real profile, photo first, own account shows who last wrote', () => {
+  const src = (id, network, name, avatar, key) => ({ id, network, target: { name, avatar }, events: { [key]: { on: true } } });
+  assert.deepEqual(samples([], {}, nets), { by: {}, first: 'x' });
+  const list = [src('a', 'x', 'Minha conta', undefined, 'dm'), src('b', 'youtube', 'Sem foto', undefined, 'video'), src('c', 'youtube', 'Canal da Bia', 'https://e.com/b.png', 'live')];
+  const p = samples(list, {}, nets);
+  assert.equal(p.first, 'youtube'); assert.equal(p.by.x, undefined, 'nothing arrived yet: no name to show');
+  assert.deepEqual(p.by.youtube, { title: 'Canal da Bia', avatar: 'https://e.com/b.png', label: 'Entrou ao vivo' });
+  const q = samples(list, { a: { face: { title: 'Bia mandou uma mensagem', label: 'Mensagens diretas (DM)', avatar: 'https://e.com/x.png' } } }, nets);
+  assert.equal(q.by.x.title, 'Bia mandou uma mensagem'); assert.equal(q.first, 'x');
+  assert.equal(samples([src('a', 'x', 'Ana', 'javascript:1', 'dm')], {}, nets).by.x.avatar, '');
+});
+test('other PC: border and glow of one network travel, bad colors do not', () => {
+  const c = full(); c.screen.nets = { twitch: { border: '#112233', glow: 'url(x)' }, nada: { border: '#445566' } };
+  assert.deepEqual(unpack(trip(c), fresh(), V).config.screen.nets, { twitch: { border: '#112233' } });
+});
+test('replacing the settings: old state goes, new profiles start from now, missing logins stay quiet', () => {
+  const { replaceConfig } = require('../src/core/replace'), s = createStore(fs.mkdtempSync(path.join(os.tmpdir(), 'flare-t-')), crypt), log = [];
+  Object.assign(s.config, full()); s.config.sources[0].id = 'velho'; const kept = s.config; for (const x of s.config.sources) s.state.sources[x.id] = { ready: { dm: 1 }, seen: [1], data: {} };
+  const engine = { status: { velho: {} }, loginOk: (n) => log.push('ok ' + n), loginQuiet: (n) => log.push('quiet ' + n), srcState: (id) => (s.state.sources[id] ??= { ready: {}, seen: [], data: {} }), queue: { drain: (id) => log.push('drain ' + id) }, schedule: () => log.push('schedule'), tick: () => log.push('tick') };
+  const next = structuredClone(s.config); next.sources = [{ ...next.sources[1], id: 'novo', enabled: true }]; next.channels = []; let saved = 0;
+  replaceConfig(next, { store: s, engine, sites: {}, save: () => saved++, changed: () => log.push('changed'), applyPhotos: () => log.push('photos') });
+  assert.equal(s.config, kept, 'the engine keeps the same object'); assert.equal(saved, 1);
+  assert.deepEqual(s.config.sources.map((x) => x.id), ['novo']); assert.ok(!s.state.sources.velho && !engine.status.velho); assert.deepEqual(s.state.sources.novo.ready, {});
+  for (const x of ['quiet x', 'drain aaaaaaaaaaaa', 'schedule', 'changed', 'photos', 'tick']) assert.ok(log.includes(x), x);
+});

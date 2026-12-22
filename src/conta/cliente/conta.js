@@ -63,7 +63,13 @@ function store(dir, box) {
 function migrate(j) { return j.v < FORMAT ? { ...j, v: FORMAT } : j; }
 
 // ---------- account ----------
-function createClient({ app, url, koffi, box = dpapi(koffi), dir = path.join(process.env.LOCALAPPDATA || os.homedir(), '7ZONE', 'conta'), pc = os.hostname(), system = `Windows ${+os.release().split('.')[2] >= 22000 ? 11 : 10}`, fetch: get = fetch, timeout = 12e3 }) {
+// Code run from source and test copies never touch the real sign-in: they need their own folder, or the account stays off.
+const REAL = path.join(process.env.LOCALAPPDATA || os.homedir(), '7ZONE', 'conta');
+const testing = (exe = process.execPath, env = process.env) => /^(node|electron)(\.exe)?$/i.test(path.basename(exe)) || !!env.ELECTRON_RUN_AS_NODE || ['AVISANTE_TEST', 'VGEN_NOTIFIER_DATA', 'NPW_DATA_DIR', 'WHISK_DATA', 'TIKKO_DATA', 'SEVENLIVE_UD', 'SEVENLIVE_TEST', 'CONTA_DIR', 'CONTA_URL', 'CONTA_TESTE'].some((k) => env[k]);
+const sameDir = (a, b) => { const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } }; return real(a).toLowerCase() === real(b).toLowerCase(); };
+
+function createClient({ app, url, koffi, box = dpapi(koffi), dir = REAL, pc = os.hostname(), system = `Windows ${+os.release().split('.')[2] >= 22000 ? 11 : 10}`, fetch: get = fetch, timeout = 12e3 }) {
+  const off = testing() && sameDir(dir, REAL); if (off) { dir = path.join(os.tmpdir(), '7zone-conta-desligada-' + process.pid); url = 'http://127.0.0.1:9'; }
   const S = store(dir, box), syncFile = path.join(dir, `ajustes-${app}.json`);
   let ask = null, pending = null; // open code request; recovery code not kept yet
   const change = (fn) => S.locked(() => { const j = S.read(); if (j && j.unreadable) throw Object.assign(new Error('unreadable'), { code: 'unreadable' }); if (j && j.v > FORMAT) return j; const n = fn(j); if (n) S.write(n); return n || j; });
@@ -93,6 +99,8 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = path.join(pro
   async function refresh() { const r = await api('GET', '/api/v1/me'); if (r.error) return { ...status(), offline: r.error === 'net' }; const a = S.read(); if (a && a.key && r.keyId !== a.keyId) change((n) => (n && n.sid === r.sid && n.keyId !== r.keyId ? { ...n, key: '', keyId: '' } : null)); else if (a && a.key && (r.revs.perfil || 0) !== (a.nameRev || 0)) await syncName(); return { ...status(), offline: false }; }
 
   async function sendCode(email, lang) { const r = await http('POST', '/api/v1/code', { email, lang, app }, '', Math.max(timeout, 28e3)); if (r.error) return { error: ['email', 'wait', 'closed'].includes(r.error) ? r.error : 'net', ...(r.s > 0 ? { s: r.s } : {}) }; ask = r.id; return {}; }
+  // Goes to the public suggestions channel, with or without an account. Only what the person sees in the box is sent.
+  async function feedback({ version, lang, kind, text }) { const r = await http('POST', '/api/v1/feedback', { app, version, lang, kind, text }, '', Math.max(timeout, 20e3)); return r.error ? { error: ['short', 'long', 'link', 'wait'].includes(r.error) ? r.error : 'net' } : {}; }
   async function verify(code) {
     if (!ask) return { error: 'expired' };
     const old = S.read(), r = await http('POST', '/api/v1/verify', { id: ask, code, pc, system, ...(old && old.token ? { token: old.token } : {}) });
@@ -150,7 +158,7 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = path.join(pro
   function welcome() { const a = S.read(), f = path.join(dir, `visto-${app}`); if (!a || a.unreadable || !a.token || !a.key) return null; try { if (fs.readFileSync(f, 'utf8') === a.sid) return null; } catch { /* first time in this app */ } fs.writeFileSync(f, a.sid); return { name: a.name || '' }; }
 
   // The account is optional: the window shows by itself once per PC. Closing it, going on without an account or signing out all mean "not now".
-  const asked = path.join(dir, 'sem-login'), skip = () => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(asked, ''); }, offer = () => status().state === 'out' && !fs.existsSync(asked);
+  const asked = path.join(dir, 'sem-login'), skip = () => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(asked, ''); }, offer = () => !off && status().state === 'out' && !fs.existsSync(asked);
 
   // Loose parts, encrypted like the settings (Tikko's times). The name of each one is scrambled with the key.
   const partKey = (a, use) => derive(Buffer.from(a.key, 'base64'), a.keyId, 'tempos/' + use), ready = () => { const a = S.read(); return a && !a.unreadable && a.token && a.key ? a : null; }, partAad = (a, n, rev) => ['tempos', a.keyId, n, rev].join('|');
@@ -187,6 +195,6 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = path.join(pro
     if (keep === 'there' || (!older && !careful && ((!changedHere && k) || (fresh && !k)))) return { action: 'pulled', data: JSON.parse(theirs), at: r.at, first: !k, applied: (now) => note(a, r.rev, mark(a, now ? stable(now) : theirs)) };
     return { action: 'conflict', data: JSON.parse(theirs), at: r.at, first: !k };
   }
-  return { app, status, refresh, next, sendCode, verify, kept, open, reset, renewRecovery, signOut, signOutAll, deleteAccount, devices, setName, setPic, syncName, watch, welcome, offer, skip, docs, sync, removeCopy: () => api('DELETE', '/api/v1/vault/' + app), pendingRecovery: () => (pending ? pending.recovery : ''), store: S };
+  return { app, status, refresh, next, sendCode, feedback, verify, kept, open, reset, renewRecovery, signOut, signOutAll, deleteAccount, devices, setName, setPic, syncName, watch, welcome, offer, skip, docs, sync, removeCopy: () => api('DELETE', '/api/v1/vault/' + app), pendingRecovery: () => (pending ? pending.recovery : ''), store: S };
 }
-module.exports = { createClient, stable, dpapi, newRecovery, readRecovery, wrapKey, unwrapKey, cleanName, FORMAT };
+module.exports = { createClient, store, testing, stable, dpapi, newRecovery, readRecovery, wrapKey, unwrapKey, cleanName, FORMAT };

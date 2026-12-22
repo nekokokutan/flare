@@ -14,6 +14,9 @@ const { createSite } = require('./site-window');
 const updater = require('./core/updater');
 const history = require('./core/history');
 const backup = require('./core/backup');
+const { pack, parse, unpack, MAX } = require('./core/transfer');
+const { replaceConfig } = require('./core/replace');
+const { samples } = require('./core/preview');
 setCredit(() => (store.config.discord.credit !== false ? T('Enviado com Flare {v}', { v: app.getVersion() }) : ''));
 const actView = (a) => ({ ...a, login: a.label === 'Login', title: TR(a.title), label: TR(a.label), error: TR(a.error) });
 const { createBanner } = require('./banner');
@@ -83,9 +86,10 @@ function snapshot() {
     }),
     activity: state.activity.slice(0, 100).map(actView), activityNets: [...new Set(state.activity.map((a) => a.network || ''))],
     settings: { lang: config.lang || '', intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen, quiet: config.quiet, displays: screen.getAllDisplays().map((d) => ({ id: String(d.id), main: d.id === screen.getPrimaryDisplay().id, ...d.bounds })) },
-    paused: config.paused, checking: engine.checking, lastCheck: engine.lastCheck,
+    preview: demo(), paused: config.paused, checking: engine.checking, lastCheck: engine.lastCheck,
   };
 }
+function demo() { const p = samples(store.config.sources, store.state.sources, networks); for (const x of Object.values(p.by)) Object.assign(x, { title: TR(x.title), label: T(x.label) }); return p; }
 let pushTimer = null;
 function changed() {
   if (pushTimer) return;
@@ -98,6 +102,8 @@ function changed() {
 
 // ---------------------------------------------------------------- screen actions
 const str = (v, max = 500) => String(v ?? '').trim().slice(0, max);
+let incoming = null; // .flare file waiting for the user's yes
+const unpackHere = (o) => unpack(o, store.config, app.getVersion(), screen.getAllDisplays().map((d) => String(d.id)));
 const fail = (m) => { throw Object.assign(new Error(m), { kind: 'input' }); };
 const findSource = (id) => store.config.sources.find((s) => s.id === id) || fail('Este aviso não existe mais.');
 let resolved = null; // last profile found by the search
@@ -381,7 +387,35 @@ const actions = {
   soundData: () => ({ data: ownSound() }),
   updateChoice({ v }) { return updateChoice(v); },
   newsSeen() { delete store.state.news; store.saveState(); changed(); },
-  screenTest() { showOnPc(EXAMPLE(), true); },
+  screenTest({ network }) { showOnPc(EXAMPLE(network), true); },
+  // ---- move to another PC
+  async exportFile({ file }) {
+    if (!(process.env.AVISANTE_TEST && file)) {
+      const r = await dialog.showSaveDialog(win, { title: T('Exportar'), defaultPath: path.join(app.getPath('documents'), `Flare ${new Date().toLocaleDateString('sv')}.flare`), filters: [{ name: 'Flare', extensions: ['flare'] }] });
+      if (r.canceled || !r.filePath) return { canceled: true };
+      file = r.filePath;
+    }
+    try { fs.writeFileSync(file, JSON.stringify(pack(store.config, app.getVersion()), null, 2)); } catch (e) { log('Exportar falhou:', e.message); fail('Não consegui salvar aí. Escolha outra pasta.'); }
+    return {};
+  },
+  // Reads and checks the file; nothing changes until importApply.
+  async importFile({ file }) {
+    incoming = null;
+    if (!(process.env.AVISANTE_TEST && file)) {
+      const r = await dialog.showOpenDialog(win, { title: T('Importar'), properties: ['openFile'], filters: [{ name: 'Flare', extensions: ['flare'] }] });
+      if (r.canceled || !r.filePaths[0]) return { canceled: true };
+      file = r.filePaths[0];
+    }
+    let text; try { if (fs.statSync(file).size > MAX.size) fail('Este arquivo não é do Flare.'); text = fs.readFileSync(file, 'utf8'); } catch (e) { fail(e.kind ? e.message : 'Não consegui abrir esse arquivo.'); }
+    incoming = parse(text);
+    const { config, skipped } = unpackHere(incoming);
+    return { alerts: config.sources.length, channels: config.channels.length, skipped };
+  },
+  importApply() {
+    if (!incoming) fail('Escolha o arquivo de novo.');
+    const { config } = unpackHere(incoming); incoming = null;
+    replaceConfig(config, { store, engine, sites, save: () => store.saveConfig(), changed, applyPhotos });
+  },
   win: ({ v }) => { if (win && !win.isDestroyed()) v === 'min' ? win.minimize() : v === 'max' ? toggleMax() : win.close(); },
   // The window has no Windows frame: the corners of the page resize it.
   size({ w, h }) { if (win && !win.isDestroyed() && !winBefore) { const b = win.getBounds(); win.setBounds({ x: b.x, y: b.y, width: Math.max(MIN_W, Math.round(+w) || b.width), height: Math.max(MIN_H, Math.round(+h) || b.height) }); } return win?.getBounds(); },
@@ -532,7 +566,11 @@ function wakeLater() {
   const next = Math.min(...(store.state.later || []).map((l) => l.at));
   if (Number.isFinite(next)) laterTimer = setTimeout(wakeLater, Math.max(200, next - Date.now()));
 }
-const EXAMPLE = () => ({ example: true, title: T('Ana mandou uma mensagem'), text: T('Oi! Vi seu trabalho e adorei. Ainda tem vaga?'), network: 'x', color: colorOf(store.config, 'x') });
+// Sample alert: a profile the user added; with none yet, an invented one.
+function EXAMPLE(id) {
+  const { by, first } = samples(store.config.sources, store.state.sources, networks), network = networks[id] ? id : first, p = by[network];
+  return { example: true, network, color: colorOf(store.config, network), ...(p ? { title: TR(p.title), text: T(p.label), avatar: p.avatar } : { title: T('Ana mandou uma mensagem'), text: T('Oi! Vi seu trabalho e adorei. Ainda tem vaga?') }) };
+}
 const lastResult = (id) => { const a = (id && store.state.activity.find((x) => x.id === id)) || store.state.activity[0]; return { status: a.status, error: a.error, channelName: a.channelName }; };
 const recheck = (network) => Promise.all(store.config.sources.filter((s) => s.network === network && s.enabled).map((s) => engine.checkSource(s)));
 const authStuck = (network) => store.config.sources.some((s) => s.network === network && engine.status[s.id]?.kind === 'auth' && engine.status[s.id].ok === false);
@@ -739,13 +777,14 @@ async function installUpdate(again = false) {
 // Language: the one chosen in Settings or, on automatic, the Windows one (pt* = Portuguese; anything else, English). In tests, Portuguese.
 const sysLang = () => (process.env.AVISANTE_TEST ? 'pt' : i18n.pick([...(app.getPreferredSystemLanguages?.() || []), app.getLocale()]));
 const bannerLang = (wc) => { if (/\/ui\/banner\.html/.test(wc.getURL())) wc.executeJavaScript(`i18n.set(${JSON.stringify(i18n.lang)})`).catch(() => {}); };
-let langTaken = false;
+let langTaken = false, account = null;
 function applyLang() {
   // Language chosen in the installer: used once, on the first start after installing.
   const argLang = !langTaken && (process.argv.find((a) => /^--lang=(pt|en)$/.test(a)) || '').slice(7); langTaken = true;
   if (argLang && store.config.lang !== argLang) { store.config.lang = argLang; store.saveConfig(); }
   i18n.set(store.config.lang || sysLang()); trayKey = ''; // the tray and the on-screen alert switch along
   require('electron').webContents.getAllWebContents().forEach(bannerLang);
+  account?.conta.push(); // the account texts switch right away
 }
 app.on('web-contents-created', (_e, wc) => wc.on('did-finish-load', () => bannerLang(wc)));
 
@@ -783,9 +822,9 @@ app.whenReady().then(async () => {
   tray = new Tray(nativeImage.createFromPath(ICON.replace(/png$/, 'ico')));
   tray.on('click', showWindow);
   updateTray();
-  const conta = require('./conta/conta-flare').ligar({ app, store, engine, sites, win: () => win, lang: () => i18n.lang, changed, applyPhotos, log, test: TESTE, show: !process.env.AVISANTE_TEST });
+  account = require('./conta/conta-flare').ligar({ app, store, engine, sites, win: () => win, lang: () => i18n.lang, changed, applyPhotos, log, test: TESTE, show: !process.env.AVISANTE_TEST });
   if (!startHidden) showWindow();
-  conta?.start();
+  account?.start();
   engine.schedule();
   setTimeout(() => applyPhotos(), 20000); // picture that wasn't sent before (offline, for example)
  

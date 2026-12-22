@@ -37,6 +37,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     // On screen and on Discord, in the chosen language; the history keeps the original and translates when showing.
     const said = { ...full, title: TR(full.title), text: TR(full.text), label: TR(full.label), fields: full.fields && full.fields.map((f) => f && { ...f, name: T(f.name) }) };
     if (pc) onShow({ title: said.title, text: said.text, label: `${T(net.name)} · ${T(def.label)}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url, through: !!ev.through, sound: source.sound }, test);
+    if (!test) srcState(source.id).face = { title: full.title, label: def.label, ...(full.avatar ? { avatar: full.avatar } : {}) }; // the sample alert shows it
     if (!to) return queue.note({ id: newId(), at: Date.now(), network: source.network, title: full.title, label: def.label, url: full.url, test });
     return queue.push({
       id: newId(), at: Date.now(), channelId: to, network: source.network, title: full.title, label: def.label, url: full.url, test,

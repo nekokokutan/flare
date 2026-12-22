@@ -212,13 +212,14 @@ const placeCard = () => {
 };
 // The sample is the alert as it is: border, glow and color change on it right away.
 let demoNet = '';
-const demoOf = () => demoNet || S.sources[0]?.network || 'x';
+const demoOf = () => demoNet || S.preview.first;
+const demoWho = () => S.preview.by[demoOf()] || { title: T('Ana mandou uma mensagem'), label: T('Oi! Vi seu trabalho e adorei. Ainda tem vaga?') };
 // Color used for a network's border or glow: its own, the general one, or the network default.
 const fxColorOf = (k, id) => S.settings.screen.nets?.[id]?.[k] || S.settings.screen[k].color || net(id).color;
 const fxOf = (k) => ({ ...S.settings.screen[k], color: fxColorOf(k, demoOf()) });
 const stage = (test) => {
   const c = S.settings.screen;
-  return `<div class="stage" data-key="palco" ${c.flash ? `data-fx='${JSON.stringify({ ...fxOf('glow'), edge: true, unit: 0.3 })}'` : ''}><div class="demo ${c.border.fx === 'nenhuma' ? 'bare' : ''}" data-fx='${JSON.stringify(fxOf('border'))}'><span class="who plain">${logo(demoOf())}</span><div class="grow"><b>${T('Ana mandou uma mensagem')}</b><p>${T('Oi! Vi seu trabalho e adorei. Ainda tem vaga?')}</p></div></div>${test ? `<button class="btn tryit" data-act="screenTest">${T('Testar')}</button>` : ''}</div>`;
+  return `<div class="stage" data-key="palco" ${c.flash ? `data-fx='${JSON.stringify({ ...fxOf('glow'), edge: true, unit: 0.3 })}'` : ''}><div class="demo ${c.border.fx === 'nenhuma' ? 'bare' : ''}" data-fx='${JSON.stringify(fxOf('border'))}'>${who(demoOf(), demoWho())}<div class="grow"><b>${esc(demoWho().title)}</b><p>${esc(demoWho().label)}</p></div></div>${test ? `<button class="btn tryit" data-act="screenTest">${T('Testar')}</button>` : ''}</div>`;
 };
 const fxRows = (k, label, none, on) => {
   const c = S.settings.screen[k], num = (p, t, min, max) => line(p, t, range(T('{a}: {b}', { a: t, b: label }), c[p], min, max, 5, `data-chg="fxNum" data-k="${k}" data-p="${p}"`));
@@ -322,8 +323,9 @@ const view = {
     <div class="row" data-key="idioma"><div class="grow t">${T('Idioma')}</div><select data-chg="lang" aria-label="${T('Idioma')}">${opts([['pt', 'Português'], ['en', 'English']], S.lang)}</select></div></div>
     ${window.contaAjustes ? contaAjustes() : ''}<h2>${T('Conferir a cada')}</h2><div class="card"><div class="row"><div class="grow t">${T('Redes e sites')}</div><select data-chg="interval" aria-label="${T('Frequência das redes')}">${opts(mins, s.intervalMinutes)}</select></div>
     <div class="row"><div class="grow t">VGen</div><select data-chg="vgenInterval" aria-label="${T('Frequência do VGen')}">${opts(mins, s.vgenMinutes)}</select></div></div>
+    <h2>${T('Outro PC')}</h2><div class="card"><div class="row" data-key="levar"><div class="grow t">${T('Avisos, canais e ajustes')}</div><button class="btn" data-act="importFile">${T('Importar…')}</button><button class="btn" data-act="exportFile">${T('Exportar…')}</button></div></div>
     <h2>${T('Atualização')}</h2><div class="card">${row('auto', T('Atualizar sozinho'), sw(s.autoUpdate, 'autoupdate', '', T('Atualizar sozinho')))}<div class="row" data-key="versao"><div class="grow"><div class="t">${T('Versão')}</div><div class="s"><b>${esc(S.version)}</b>${S.update ? T(', a {v} já saiu', { v: esc(S.update.version) }) : ''}</div></div>${S.update ? `<button class="btn main" data-act="updateShow" ${S.update.busy ? 'disabled' : ''}>${S.update.busy ? T('Atualizando…') : T('Ver…')}</button>` : `<button class="btn" data-act="updateCheck">${T('Buscar atualizações')}</button>`}</div></div>
-    <h2>${T('Sobre')}</h2><div class="card about"><img src="../../build/icon-ui.png" alt="" width="56" height="56"><div class="grow"><b>Flare ${esc(S.version)}${beta()}</b><p>${T('Criado por nekokokutan')}</p><p class="s">${T('Grátis e de código aberto')}</p><button class="link" data-act="open" data-url="https://github.com/nekokokutan/flare">github.com/nekokokutan/flare</button></div><div class="col"><button class="btn" data-act="whatsNew">${T('O que mudou')}</button><button class="btn" data-act="data">${T('Pasta de dados')}</button></div></div>${window.outrosApps ? outrosApps(i18n.lang) : ''}<div class="card" data-key="sair"><button class="row" data-act="quit"><span class="grow t">${T('Sair do Flare')}</span></button></div>`;
+    <h2>${T('Sobre')}</h2><div class="card about"><img src="../../build/icon-ui.png" alt="" width="56" height="56"><div class="grow"><b>Flare ${esc(S.version)}${beta()}</b><p>${T('Criado por nekokokutan')}</p><p class="s">${T('Grátis e de código aberto')}</p><button class="link" data-act="open" data-url="https://github.com/nekokokutan/flare">github.com/nekokokutan/flare</button></div><div class="col"><button class="btn" data-feedback>${T('Enviar feedback')}</button><button class="btn" data-act="whatsNew">${T('O que mudou')}</button><button class="btn" data-act="data">${T('Pasta de dados')}</button></div></div>${window.outrosApps ? outrosApps(i18n.lang) : ''}<div class="card" data-key="sair"><button class="row" data-act="quit"><span class="grow t">${T('Sair do Flare')}</span></button></div>`;
   },
 };
 function render() {
@@ -517,9 +519,9 @@ function leave() {
 function close() { leave(); $('#sheet').close(); }
 $('#sheet').addEventListener('close', () => { if (!$('#sheet').open) leave(); }); // Esc key
 
-function ask(title, text, yes) {
+function ask(title, text, yes, safe) {
   return new Promise((res) => {
-    $('#alert-body').innerHTML = `<img src="../../build/icon-ui.png" alt="" width="52" height="52"><b id="alert-title">${esc(title)}</b><p>${esc(text)}</p><div class="acts"><button class="btn" value="n" autofocus>${T('Cancelar')}</button><button class="btn red" value="y">${esc(yes)}</button></div>`;
+    $('#alert-body').innerHTML = `<img src="../../build/icon-ui.png" alt="" width="52" height="52"><b id="alert-title">${esc(title)}</b><p>${esc(text)}</p><div class="acts"><button class="btn" value="n" autofocus>${T('Cancelar')}</button><button class="btn ${safe ? 'main' : 'red'}" value="y">${esc(yes)}</button></div>`;
     const d = $('#alert');
     let ok = false;
     d.querySelectorAll('button').forEach((b) => (b.onclick = () => { ok = b.value === 'y'; d.close(); }));
@@ -608,7 +610,7 @@ function showUp() {
   const d = $('#up'), u = S?.update, news = S?.news;
   if (d.open || sheet || $('#alert').open || !(news || (u && (u.busy ? upAsk && u.pct != null : upAsk || u.ask)))) return;
   const fresh = !news || upAsk, list = fresh ? u.changes : news.changes;
-  $('#up-body').innerHTML = `<div class="up"><img src="../../build/icon-ui.png" alt="" width="64" height="64"><div><b id="up-title">Flare ${esc(fresh ? u.version : news.version)}</b><p>${fresh ? T('Versão nova. Você está na {v}.', { v: esc(S.version) }) : news.again ? T('A versão que você está usando.') : T('Atualizado para a {v}.', { v: esc(news.version) })}</p></div></div><div class="bar" hidden><i></i><span>0%</span></div>${list.length ? `<div class="news"><h4>${T('O que mudou')}</h4><ul>${list.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}<div class="ub">${fresh ? `<button class="link" data-up="skip">${T('Pular esta')}</button><span class="grow"></span><button class="btn" data-up="later">${T('Depois')}</button><button class="btn main" data-up="install" autofocus>${T('Atualizar agora')}</button>` : `<span class="grow"></span><button class="btn main" data-up="seen" autofocus>${T('Continuar')}</button>`}</div>`;
+  $('#up-body').innerHTML = `<div class="up"><img src="../../build/icon-ui.png" alt="" width="64" height="64"><div><b id="up-title">Flare ${esc(fresh ? u.version : news.version)}</b><p>${fresh ? T('Versão nova. Você está na {v}.', { v: esc(S.version) }) : news.again ? T('A versão que você está usando.') : T('Atualizado para a {v}.', { v: esc(news.version) })}</p></div></div><div class="bar" hidden><i></i><span>0%</span></div>${list.length ? `<div class="news"><h4>${T('O que mudou')}</h4><ul>${list.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}<div class="ub">${fresh ? `<button class="link" data-up="skip">${T('Pular esta')}</button><span class="grow"></span><button class="btn" data-up="later">${T('Depois')}</button><button class="btn main" data-up="install" autofocus>${T('Atualizar agora')}</button>` : `<button class="link" data-feedback="praise">${T('Contar o que achei')}</button><span class="grow"></span><button class="btn main" data-up="seen" autofocus>${T('Continuar')}</button>`}</div>`;
   let v = fresh ? 'later' : 'seen'; upAsk = false;
   const going = () => { v = ''; d.classList.add('going'); d.querySelector('.up p').textContent = T('Pode continuar usando. A gente avisa quando terminar.'); d.querySelector('.bar').hidden = false;
     d.querySelector('.ub').innerHTML = `<span class="grow"></span><button class="btn" autofocus>${T('Esconder')}</button>`; d.querySelector('.ub .btn').onclick = () => d.close(); d.querySelector('.ub .btn').focus(); };
@@ -669,7 +671,16 @@ const acts = {
   screenPage: () => open({ kind: 'screen', prev: sheet }),
   follow: (_d, el) => call('settings', { screen: { monitor: flip(el) ? 'cursor' : '' } }),
   screenSet: (d, el) => call('settings', { screen: { [d.k]: flip(el) } }),
-  screenTest: () => call('screenTest'),
+  screenTest: () => call('screenTest', { network: demoOf() }),
+  async exportFile() {
+    if (S.channels.length && !(await ask(T('Exportar?'), T('O arquivo leva os links dos seus canais do Discord. Não mande para ninguém.'), T('Exportar'), true))) return;
+    if (!(await call('exportFile')).canceled) toast(T('Arquivo salvo'));
+  },
+  async importFile() {
+    const r = await call('importFile'); if (r.canceled) return;
+    if (!(await ask(T('Trocar pelos do arquivo?'), T('{a} e {b}. Os seus avisos, canais e ajustes de agora saem.', { a: plural(r.alerts, T('perfil'), T('perfis')), b: plural(r.channels, T('canal'), T('canais')) }), T('Trocar')))) return;
+    await call('importApply'); toast(r.skipped ? T('Importado. {n} não entraram.', { n: r.skipped }) : T('Importado'));
+  },
   // Whose color it is: a network, the border or the glow. The sample changes while the user drags.
   color(d, el) {
     const k = d.k, id = d.id;

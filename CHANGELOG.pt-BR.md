@@ -2,6 +2,12 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.18.0 (22/12/2026)
+
+- Leve tudo para outro PC: em Ajustes, exporte seus avisos, canais e opções para um arquivo e importe onde quiser. Os logins das redes não vão.
+- A prévia do aviso agora mostra o nome e a foto de um perfil seu.
+- Botão "Enviar feedback" em Sobre: mande ideias, problemas ou elogios direto para o nosso Discord, sem precisar de conta.
+
 ## 2.17.0 (22/12/2026)
 
 - Conta 7ZONE, opcional: seus avisos, canais e opções ficam guardados e voltam em qualquer PC.
