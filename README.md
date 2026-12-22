@@ -14,7 +14,7 @@
   <a href="../../releases/latest"><img src="media/download.png" alt="Download Flare" width="320"></a>
 </p>
 
-<p align="center"><b>Free · Windows · open source</b> · in English and Portuguese</p>
+<p align="center"><b>Free · Windows · source code you can read</b> · in English and Portuguese</p>
 <p align="center">Watches <b>VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest</b> and any blog. <a href="#-what-it-watches">See more</a></p>
 <p align="center"><b>Good to know:</b> your network logins stay on this PC, but they aren't encrypted there yet. <a href="#-is-it-safe">What that means</a></p>
 <p align="center"><sub>Windows may show a blue "protected your PC" screen, because the installer has no paid signature yet.<br>Click <b>More info → Run anyway</b>, or <a href="#-is-it-safe">check the file first</a>.</sub></p>
@@ -29,7 +29,7 @@
 
 ## ✦ What it does
 
-<p align="center"><img src="media/highlights-217.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. One channel per alert, ping who you want, log in with a window, stays on your PC, login codes stay hidden, free and open source." width="100%"></p>
+<p align="center"><img src="media/highlights-219.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. One channel per alert, ping who you want, log in with a window, stays on your PC, login codes stay hidden, free, source available." width="100%"></p>
 
 <details>
 <summary><b>More clips</b>: the app's pages, your name on Discord, and search</summary>
@@ -87,7 +87,7 @@ What changed in every version is in the [changelog](CHANGELOG.md).
 
 ## ✦ Is it safe?
 
-- **You can read all of it.** The [source code](src) is right here, under the [MIT license](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan), part of [7ZONE](https://7zone.com.br).
+- **You can read all of it.** The [source code](src) is right here. What you may do with it is in the [license](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan), part of [7ZONE](https://7zone.com.br).
 - **It only reads,** and only what you can already see: public pages, and your own accounts through your own login, the same way your browser does. You log in on the real site, never on a form of ours.
 - **Your network logins stay on your PC,** and so do your webhooks if you don't use the 7ZONE account, in `%APPDATA%\VGen Notifier` (the folder kept an old name). Webhooks are encrypted there. Logins aren't yet, so anyone who can open your Windows account could reach them. Keep that account to yourself. Flare talks to the networks you add, to Discord if you use it, and to GitHub to look for updates. Without the optional 7ZONE account, there's no server of ours in between. With it, a locked copy of your settings, webhooks included, goes to our server. We can't open it, and network logins never go. If you click **Send feedback**, your message goes through our server to our Discord.
 - **Updates are checked.** Flare updates itself from this page's Releases, and only opens an installer that has our signature and the right SHA-256 (the file's fingerprint). You can turn automatic updates off. It keeps a copy of your settings and logins before each update.
@@ -114,7 +114,11 @@ npm run dist     # build the Windows installer into dist/
 <summary><b>🇧🇷 Em português</b></summary>
 <br>
 
-O **Flare** avisa quando chega comissão no VGen, alguém entra ao vivo, manda DM e mais: na tela, no Discord ou nos dois. É grátis, de código aberto, em português, para Windows. Os logins das redes ficam só no seu PC, mas ainda não são criptografados: não divida seu usuário do Windows.
+O **Flare** avisa quando chega comissão no VGen, alguém entra ao vivo, manda DM e mais: na tela, no Discord ou nos dois. É grátis, com o código visível para conferir, em português, para Windows. Os logins das redes ficam só no seu PC, mas ainda não são criptografados: não divida seu usuário do Windows.
+
+O código está aqui para você conferir se é seguro, já que o app tem login, e para sugerir melhorias no [Discord da 7ZONE](https://dc.7zone.com.br). **Não é permitido copiar para outros projetos, compartilhar nem vender.**
+
+Este é um projeto independente, feito por uma pessoa só. O app é grátis e não tem nada à venda dentro dele. Então, por favor, não copie nem revenda. Se você gosta, apoie quem faz: mande o link da página oficial, dê uma ideia ou só apareça no Discord para dar um oi.
 
 **[Baixar](../../releases/latest)** · **[O que mudou](CHANGELOG.pt-BR.md)**
 
@@ -137,6 +141,12 @@ Found a bug? Got an idea for Flare? Need a hand? Use **Send feedback** in the ap
 <a href="https://github.com/nekokokutan/flow"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/7zone-bot-dark.png"><img src="https://raw.githubusercontent.com/nekokokutan/nekokokutan/main/media/apps/7zone-bot-light.png" width="96" alt="Flow"></picture></a>
 </p>
 
-## ✦ License
+## ✦ The code
 
-[MIT](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan) · 7ZONE.
+The code is here so you can check that it's safe, since the app has a login, and suggest improvements. **You can't copy it into other projects, share it or sell it.** The rules are in the [license](LICENSE). Got an idea for the code? Tell us on the [7ZONE Discord](https://dc.7zone.com.br).
+
+This is an indie project, made by one person. The app is free and there's nothing to buy inside it. So please don't copy it or resell it. If you like it, support who makes it: share the official page, send an idea, or just say hi on Discord.
+
+The parts made by others keep their own licenses, listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
+
+Made by [Neko_Kokutan](https://github.com/nekokokutan) · 7ZONE.
