@@ -1,4 +1,4 @@
-// Qualquer site com RSS ou Atom: blogs, Mastodon, podcasts, versões no GitHub...
+// Any site with RSS or Atom: blogs, Mastodon, podcasts, GitHub releases...
 const { XMLParser } = require('fast-xml-parser');
 const { SourceError, request, decode, stripHtml } = require('../core/http');
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@', processEntities: false, parseTagValue: false, cdataPropName: undefined });
@@ -24,7 +24,8 @@ function parseFeed(xml, base) {
     return { event: 'post', id: txt(e.guid) || txt(e.id) || url || txt(e.title), title: stripHtml(txt(e.title)) || text.split('\n')[0].slice(0, 120) || 'Nova publicação', text: text.slice(0, 400), url, image: img && abs(img, base), when: txt(e.pubDate) || txt(e.published) || txt(e.updated) || txt(e['dc:date']) || undefined };
   });
   const c = rss || atom;
-  return { title: stripHtml(txt(c.title)), link: href(c.link), image: abs(txt(c.image?.url) || txt(c.logo) || txt(c.icon) || '', base), items };
+  const pic = txt(c.image?.url) || txt(c.logo) || txt(c.icon);
+  return { title: stripHtml(txt(c.title)), link: href(c.link), image: pic ? abs(pic, base) : '', items };
 }
 
 module.exports = {
@@ -33,7 +34,7 @@ module.exports = {
   events: [{ key: 'post', label: 'Nova publicação', sample: 'Exemplo de publicação nova', def: true }],
   async resolve(input, ctx) {
     let s = input.trim();
-    const masto = s.match(/^@?([\w.]+)@([\w.-]+\.\w+)$/); // @pessoa@servidor do Mastodon
+    const masto = s.match(/^@?([\w.]+)@([\w.-]+\.\w+)$/); // Mastodon's @user@server
     if (masto) s = `https://${masto[2]}/@${masto[1]}.rss`;
     if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
     try { new URL(s); } catch { throw new SourceError('input', 'Esse endereço não é válido.'); }

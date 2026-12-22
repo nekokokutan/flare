@@ -1,4 +1,4 @@
-/* Brilho nas bordas do monitor quando chega um aviso: entra, fica e sai devagar */
+/* Glow on the monitor edges when an alert arrives: fades in, stays and fades out slowly */
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body { opacity: 0; animation: glow 3.900s ease-in-out .1s; }
 body.simples { animation: pulse 1.150s ease-in-out .1s 2; }

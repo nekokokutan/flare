@@ -2,6 +2,42 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.18.2 (22/12/2026)
+
+- Clearer messages when the site link or the Discord channel link is missing.
+- When the on-screen alert is off, its controls are dimmed.
+
+## 2.18.1 (22/12/2026)
+
+- New installer, the same as our other apps: shows progress in %, offers the newest version and, if something fails, lets you try again.
+- In a small window, the channel Test button and the Do Not Disturb status are back. The menu uses the same tooltips as the rest of the app.
+- The first time you open Flare, only its own welcome shows up. The account is offered next time.
+- In the account, deleting, signing out and starting over ask for a safer confirmation, and the window follows the language you pick.
+
+## 2.18.0 (22/12/2026)
+
+- Take it all to another PC: in Settings, export your alerts, channels and options to a file and import it anywhere. Network logins stay behind.
+- The sample alert now shows the name and photo of a profile you added.
+- "Send feedback" button in About: send ideas, problems or praise straight to our Discord, no account needed.
+
+## 2.17.0 (22/12/2026)
+
+- 7ZONE account, optional: your alerts, channels and options are saved and come back on any PC.
+- Sign in with a code sent to your email, no password. One sign-in works for all our apps on this PC.
+- Your settings are locked on your PC before they go up. Not even we can read them. Network logins never go.
+- Keep the recovery code it shows you: without it, or another signed-in PC, the saved copy can't be opened.
+- Using two PCs? Choose which one sends to Discord, so alerts don't arrive twice.
+- Small dialogs are now centered.
+- Our other apps are in Settings: rest the mouse on an icon to see what it does.
+- Prefer no account? Flare works the same without it.
+
+## 2.16.0 (22/12/2026)
+
+- The "saved" message no longer disappears when the window closes.
+- Discord channel links are now stored encrypted on this PC.
+- If you go back to an older version of Flare, paste the channel links again.
+- Uninstalling with "Also delete my settings and login" now also deletes the backup copy and temporary files.
+
 ## 2.15.0 (21/12/2026)
 
 - Flare is now in beta.

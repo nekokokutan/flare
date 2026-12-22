@@ -30,12 +30,21 @@ test('download confere o SHA-256 e apaga o arquivo se não bater', async () => {
   const good = crypto.createHash('sha256').update(body).digest('hex');
   const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-length': body.length }); r.end(body); }).listen(0);
   const https = require('https'); const orig = https.get;
-  https.get = (u, o, cb) => http.get(`http://127.0.0.1:${srv.address().port}/x.exe`, o, cb); // troca a rede por um servidor local
+  https.get = (u, o, cb) => http.get(`http://127.0.0.1:${srv.address().port}/x.exe`, o, cb); // replaces the network with a local server
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vg-'));
   try {
     const f = await download({ exe: ok.url, sha256: good }, () => {}, dir);
     assert.deepEqual(fs.readFileSync(f), body);
     await assert.rejects(download({ exe: ok.url, sha256: SHA }, () => {}, dir), /SHA-256/);
-    assert.equal(fs.readdirSync(dir).length, 0); // o que não bateu foi apagado
+    assert.equal(fs.readdirSync(dir).length, 0); // what didn't match was deleted
   } finally { https.get = orig; srv.close(); }
+});
+
+test('download stopped midway: no uncaught error and no file left', async (t) => {
+  const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), up = require('../src/core/updater');
+  const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-length': 100000 }); let i = 0; const go = () => { if (r.destroyed || i++ > 100) return; r.write(Buffer.alloc(1000)); setTimeout(go, 5); }; go(); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${srv.address().port}`, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flare-t-')); process.env.AVISANTE_TEST_UPDATE = base + '/v.json';
+  t.after(() => { delete process.env.AVISANTE_TEST_UPDATE; srv.closeAllConnections(); srv.close(); });
+  let n = 0; await assert.rejects(up.download({ exe: base + '/a.exe', sha256: '0' }, () => { if (++n > 5) throw new Error('cancelled'); }, dir), /cancelled/);
+  await new Promise((r) => setTimeout(r, 300)); assert.deepEqual(fs.readdirSync(dir), []);
 });

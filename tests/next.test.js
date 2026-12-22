@@ -13,7 +13,7 @@ const { describe: vgen, readChatFrame } = require('../src/sources/vgen');
 const dm = (text, who = 'Ana') => ({ event: 'dm', title: `${who} mandou uma mensagem`, text });
 const only = (...t) => ({ only: t, never: [] }), never = (...t) => ({ only: [], never: t });
 
-// ---------------------------------------------------------------- filtro
+// ---------------------------------------------------------------- filter
 test('filtro: palavra inteira, sem acento nem maiúscula', () => {
   assert.ok(passes(only('arte'), dm('Quero uma ARTE!')));
   assert.ok(!passes(only('arte'), dm('faz parte')));
@@ -83,7 +83,7 @@ test('filtro: limpeza e leitura do que a pessoa digita', () => {
   assert.equal(big.only.length, 30); assert.equal([...big.never[0]].length, 60); assert.ok(big.never[0].isWellFormed());
 });
 
-// ---------------------------------------------------------------- juntar
+// ---------------------------------------------------------------- grouping
 const like = (n, extra = {}) => ({ event: 'like', id: n, title: `${n} curtiu seu post`, text: 'post', url: 'https://x.com/d/status/1', ...extra });
 test('juntar: 12 curtidas viram um aviso', () => {
   const list = ['Ana', 'Bia', ...Array.from({ length: 10 }, (_, i) => 'P' + i)].map((n) => like(n));
@@ -117,7 +117,7 @@ test('juntar: todo aviso de toda rede está na tabela', () => {
   for (const t of Object.values(PLURAL)) for (const [k, v] of Object.entries(t)) assert.equal(v === null, NEVER.has(k), k);
 });
 
-// ---------------------------------------------------------------- histórico
+// ---------------------------------------------------------------- history
 test('histórico: busca em tudo, sem acento, todas as palavras', () => {
   const list = [{ id: 1, network: 'vgen', title: 'Comissão de Ana', label: 'Comissões e pedidos', channelName: '#pedidos' }, { id: 2, network: 'x', title: '3 seguidores novos', items: [{ title: 'Bia seguiu você' }] }, { id: 3, network: null, title: 'Teste', text: 'Olá, Ção' }];
   const ids = (q) => search(list, q).map((a) => a.id);
@@ -131,7 +131,7 @@ test('histórico: 30 dias ou 1000 itens', () => {
   assert.deepEqual(keep(undefined, now), []);
 });
 
-// ---------------------------------------------------------------- outro PC
+// ---------------------------------------------------------------- another PC
 const crypt = { encrypt: (s) => s, decrypt: (s) => s };
 const fresh = () => createStore(fs.mkdtempSync(path.join(os.tmpdir(), 'flare-t-')), crypt).config;
 const H = 'https://discord.com/api/webhooks/1/aaa', V = '2.14.0';
@@ -192,7 +192,7 @@ test('outro PC: nada do arquivo entra sem conferir', () => {
   assert.equal({}.polluted, undefined); assert.equal(n.polluted, undefined); assert.equal(Object.getPrototypeOf(n), Object.prototype);
   assert.deepEqual(n.colors, { kick: '#abcdef' });
   assert.equal(n.channels.length, 2); assert.equal(n.channels[0].name.length, 60); assert.ok(!n.channels[0].name.includes('\u0000')); assert.equal(n.channels[1].discord, undefined);
-  assert.deepEqual(n.sources.map((s) => s.network), ['x', 'twitch']); assert.equal(skipped, 16); // 4 canais e 12 avisos
+  assert.deepEqual(n.sources.map((s) => s.network), ['x', 'twitch']); assert.equal(skipped, 16); // 4 channels and 12 alerts
   const [sx, tw] = n.sources;
   assert.deepEqual(Object.keys(sx.events), nets.x.events.map((e) => e.key)); assert.deepEqual(sx.events.dm, { on: false, channelId: '', mention: 'everyone', through: false });
   assert.equal(sx.target.url, 'https://x.com/notifications'); assert.ok(!('extra' in sx) && !('sound' in sx)); assert.deepEqual(sx.filter, { only: [], never: ['ok'] });
@@ -202,4 +202,38 @@ test('outro PC: nada do arquivo entra sem conferir', () => {
 });
 test('outro PC: o perfil de conta própria é igual ao que a rede devolve', async () => {
   for (const n of Object.values(nets).filter((q) => q.ownOnly)) assert.deepEqual(unpack({ app: 'flare', version: V, channels: [], sources: [{ network: n.id }] }, fresh(), V).config.sources[0].target, await n.resolve());
+});
+test('outro PC: "Enviado com Flare" desligado continua desligado', () => {
+  const off = fresh(); off.discord.credit = false;
+  assert.equal(unpack(trip(off), fresh(), V).config.discord.credit, false, 'arquivo com o crédito desligado');
+  assert.equal(unpack(trip(fresh()), off, V).config.discord.credit, false, 'arquivo antigo não religa');
+  assert.equal(unpack(trip(fresh()), fresh(), V).config.discord.credit, true);
+});
+
+// ---------------------------------------------------------------- sample alert and other PC
+const { samples } = require('../src/core/preview');
+test('sample alert: real profile, photo first, own account shows who last wrote', () => {
+  const src = (id, network, name, avatar, key) => ({ id, network, target: { name, avatar }, events: { [key]: { on: true } } });
+  assert.deepEqual(samples([], {}, nets), { by: {}, first: 'x' });
+  const list = [src('a', 'x', 'Minha conta', undefined, 'dm'), src('b', 'youtube', 'Sem foto', undefined, 'video'), src('c', 'youtube', 'Canal da Bia', 'https://e.com/b.png', 'live')];
+  const p = samples(list, {}, nets);
+  assert.equal(p.first, 'youtube'); assert.equal(p.by.x, undefined, 'nothing arrived yet: no name to show');
+  assert.deepEqual(p.by.youtube, { title: 'Canal da Bia', avatar: 'https://e.com/b.png', label: 'Entrou ao vivo' });
+  const q = samples(list, { a: { face: { title: 'Bia mandou uma mensagem', label: 'Mensagens diretas (DM)', avatar: 'https://e.com/x.png' } } }, nets);
+  assert.equal(q.by.x.title, 'Bia mandou uma mensagem'); assert.equal(q.first, 'x');
+  assert.equal(samples([src('a', 'x', 'Ana', 'javascript:1', 'dm')], {}, nets).by.x.avatar, '');
+});
+test('other PC: border and glow of one network travel, bad colors do not', () => {
+  const c = full(); c.screen.nets = { twitch: { border: '#112233', glow: 'url(x)' }, nada: { border: '#445566' } };
+  assert.deepEqual(unpack(trip(c), fresh(), V).config.screen.nets, { twitch: { border: '#112233' } });
+});
+test('replacing the settings: old state goes, new profiles start from now, missing logins stay quiet', () => {
+  const { replaceConfig } = require('../src/core/replace'), s = createStore(fs.mkdtempSync(path.join(os.tmpdir(), 'flare-t-')), crypt), log = [];
+  Object.assign(s.config, full()); s.config.sources[0].id = 'velho'; const kept = s.config; for (const x of s.config.sources) s.state.sources[x.id] = { ready: { dm: 1 }, seen: [1], data: {} };
+  const engine = { status: { velho: {} }, loginOk: (n) => log.push('ok ' + n), loginQuiet: (n) => log.push('quiet ' + n), srcState: (id) => (s.state.sources[id] ??= { ready: {}, seen: [], data: {} }), queue: { drain: (id) => log.push('drain ' + id) }, schedule: () => log.push('schedule'), tick: () => log.push('tick') };
+  const next = structuredClone(s.config); next.sources = [{ ...next.sources[1], id: 'novo', enabled: true }]; next.channels = []; let saved = 0;
+  replaceConfig(next, { store: s, engine, sites: {}, save: () => saved++, changed: () => log.push('changed'), applyPhotos: () => log.push('photos') });
+  assert.equal(s.config, kept, 'the engine keeps the same object'); assert.equal(saved, 1);
+  assert.deepEqual(s.config.sources.map((x) => x.id), ['novo']); assert.ok(!s.state.sources.velho && !engine.status.velho); assert.deepEqual(s.state.sources.novo.ready, {});
+  for (const x of ['quiet x', 'drain aaaaaaaaaaaa', 'schedule', 'changed', 'photos', 'tick']) assert.ok(log.includes(x), x);
 });

@@ -1,7 +1,7 @@
-// Uma página aberta e escondida com o login da própria pessoa (X, Instagram, Twitch, YouTube Studio).
-// O site se atualiza sozinho; o app só olha o que está na tela, com a leitura genérica de scan.js.
-// Um vigia cuida da guia: se ela travar, parar de dar sinal de vida ou crescer demais, recarrega sozinha,
-// com espera cada vez maior entre tentativas, e só reclama se continuar quebrada.
+// A hidden page opened with the user's own login (X, Instagram, Twitch, YouTube Studio).
+// The site updates itself; the app only looks at what is on the page, with the generic reader in scan.js.
+// A watchdog looks after the page: if it freezes, stops showing signs of life or grows too much, it reloads,
+// waiting longer between attempts, and only complains if it stays broken.
 const { app, BrowserWindow, session } = require('electron');
 const { SourceError } = require('./core/http');
 const { scanPage } = require('./sources/scan');
@@ -12,28 +12,28 @@ const MIN = 60000;
 const PIN_TIP = 'Digite o código do chat. Sem ele, os avisos de DM ficam parados.';
 
 function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, onClosed = () => {}, log, now = Date.now, ghost = false }) {
-  const fem = id === 'twitch', dname = (fem ? 'da ' : 'do ') + name, oname = (fem ? 'a ' : 'o ') + name; // "da Twitch", "do X"
+  const fem = id === 'twitch', dname = (fem ? 'da ' : 'do ') + name, oname = (fem ? 'a ' : 'o ') + name; // Portuguese contraction: "da Twitch", "do X"
   let win = null, quitting = false, hooked = false, timer = null, ticks = 0;
   let loadedAt = 0, loadedReal = 0, loadStarted = 0, lastNet = 0, lastLife = 0, lastSig = null, frozenSince = 0, nextReload = 0, lastHint = 0, fails = 0, wanted = null, pin = null;
   let domAt = 0;
-  const lists = {}; // endereço -> { miss, probes }: a última lista lida ali, só na memória
+  const lists = {}; // address -> { miss, probes }: the last list read there, in memory only
   const self = { loggedIn: null, user: null, health: { ok: true } };
   const ses = () => session.fromPartition('persist:' + id);
   const alive = () => !!(win && !win.isDestroyed());
-  // Roda na página sem esperar os pedaços lentos dela, e desiste em 15 s: página travada não pode segurar a fila das outras.
+  // Runs in the page without waiting for its slow parts, and gives up after 15 s: a frozen page can't hold up the others.
   const run = (code) => { let t; return Promise.race([(async () => win.webContents.mainFrame.executeJavaScript(code, true))().catch(() => null), new Promise((r) => { t = setTimeout(r, 15000, null); })]).finally(() => clearTimeout(t)); };
   const scan = () => run(`(${scanPage})()`);
   const setLogin = (v) => { if (self.loggedIn !== v) { self.loggedIn = v; onChange(); } };
   const out = async () => { if (site.probe) await ses().cookies.remove(`https://${site.domain}/`, site.cookie).catch(() => {}); setLogin(false); };
   const cookie = async (n) => (await ses().cookies.get({ domain: site.domain, name: n }))[0];
 
-  // Site que não usa cookie de login (Telegram): olha a página e deixa uma marca nossa no lugar do cookie.
+  // Site without a login cookie (Telegram): checks the page and leaves our own mark in place of the cookie.
   async function probe() {
     if (!site.probe || !alive() || !loadedAt) return;
     const inside = await run(site.probe);
     if (inside && !(await cookie(site.cookie))) await ses().cookies.set({ url: `https://${site.domain}/`, name: site.cookie, value: '1', secure: true, expirationDate: Date.now() / 1000 + 390 * 86400 }).catch(() => {});
   }
-  // Está logado? Basta o cookie de login existir; o valor não é lido. Na Twitch, o cookie "login" é só o nome de usuário.
+  // Signed in? The login cookie only has to exist; its value is never read. On Twitch, the "login" cookie is just the user name.
   self.status = async () => {
     await probe();
     const has = !!(await cookie(site.cookie));
@@ -46,12 +46,12 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   function hook() {
     if (hooked) return;
     hooked = true;
-    // Escondida, a página não precisa baixar fotos nem vídeos.
+    // While hidden, the page doesn't need to download pictures or videos.
     ses().webRequest.onBeforeRequest((d, cb) => cb({ cancel: (d.resourceType === 'image' || d.resourceType === 'media' || d.resourceType === 'font') && alive() && !win.isVisible() }));
     ses().webRequest.onCompleted(() => { lastNet = now(); });
     ses().cookies.on('changed', (_e, c, _cause, removed) => {
       if (c.name !== site.cookie) return;
-      if (removed) setTimeout(() => self.status(), 1000); // trocar o cookie também passa por aqui
+      if (removed) setTimeout(() => self.status(), 1000); // replacing the cookie also goes through here
       else self.status();
     });
   }
@@ -82,11 +82,11 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   }
   function landed() {
     loadedAt = lastLife = now(); loadedReal = Date.now();
-    // Marca a hora de cada mudança na página: é o "sinal de vida" que o vigia confere.
+    // Records the time of each page change: the "sign of life" the watchdog checks.
     run('window.__avm||(window.__avm=Date.now(),new MutationObserver(()=>{window.__avm=Date.now()}).observe(document,{subtree:true,childList:true,characterData:true}))');
   }
-  // A lista que já apareceu aqui sumiu. Está vazia de verdade ou o site mudou? Só reclama com prova, 3 leituras seguidas:
-  // os itens de antes continuam escritos na tela (não sei mais lê-los) ou a página abriu em branco.
+  // The list seen here before is gone. Really empty, or did the site change? Only complains with proof, 3 reads in a row:
+  // the previous items are still written on the page (unreadable now) or the page opened blank.
   async function lost(url, r) {
     const k = url.split(/[?#]/)[0], was = lists[k];
     if (r.items.length) { lists[k] = { miss: 0, probes: r.items.slice(0, 8).map((i) => `${i.title}\n${i.text}`.split('\n').map((s) => s.trim()).sort((a, b) => b.length - a.length)[0].slice(0, 80)).filter((s) => s.length >= 8) }; return; }
@@ -104,23 +104,23 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
   }
   function load(url = wanted || home()) { if (alive() && url) { loadedAt = domAt = 0; lastSig = null; wanted = url; win.loadURL(url).catch(() => {}); } }
 
-  // Recarrega com calma: espera 1, 2, 4, 8… até 60 min entre tentativas. Depois de 3 sem melhora, mostra o problema.
+  // Reloads calmly: waits 1, 2, 4, 8… up to 60 min between attempts. After 3 without improvement, shows the problem.
   function heal(why) {
     if (now() < nextReload) return;
     fails++;
     nextReload = now() + Math.min(60, 2 ** (fails - 1)) * MIN;
     if (fails >= 3) { self.health = { ok: false, why }; onChange(); }
     log(`Guia do ${name}: ${why}. Recarregando (tentativa ${fails}).`);
-    if (frozenSince) return drop(); // travada de vez: fecha e abre do zero na próxima leitura
+    if (frozenSince) return drop(); // frozen for good: close and open from scratch on the next read
     load();
   }
   const healthy = () => { if (fails || !self.health.ok) { fails = 0; nextReload = 0; self.health = { ok: true }; onChange(); } };
 
   async function watch() {
     if (!alive()) return;
-    // À mostra, a pessoa está usando: só confere o login a cada 2 s, para dizer "deu certo" sem ela clicar em nada.
+    // While visible, the user is using it: only checks the login every 2 s, to confirm it without any click.
     if (win.isVisible()) { self.status(); return pin ? pinWatch() : undefined; }
-    if (++ticks % 7) return; // escondida, o vigia passa a cada 14 s
+    if (++ticks % 7) return; // while hidden, the watchdog runs every 14 s
     const t = now();
     if (frozenSince && t - frozenSince > 20000) return heal('a página travou');
     if (!loadedAt) { if (loadStarted && t - loadStarted > 90000) heal('a página não terminou de abrir'); return; }
@@ -130,22 +130,22 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     lastLife = Math.max(lastLife, r.life || 0, lastNet);
     if (r.loggedOut) return out();
     const sig = `${r.title}|${r.badges.map((b) => b.n).join()}|${r.items.slice(0, 3).map((i) => i.key).join('|')}`;
-    // Mudou alguma coisa: confere agora, sem esperar a rodada. No máximo a cada 45 s, para uma página inquieta não virar martelada.
+    // Something changed: check now, without waiting for the round. At most every 45 s, so a restless page doesn't become hammering.
     if (lastSig === null) lastSig = sig;
     else if (sig !== lastSig && t - lastHint > 45000) { lastHint = t; lastSig = sig; onHint(); }
     if (r.items.length || r.badges.length) healthy();
     if (t - lastLife > (site.staleMinutes || 30) * MIN) return heal('a página parou de dar sinal de vida');
-    if (t - loadedAt > 6 * 60 * MIN) return load(); // a cada 6 h, uma recarga de rotina
-    if (ticks % 98 === 0) { // memória, a cada ~3 min
+    if (t - loadedAt > 6 * 60 * MIN) return load(); // every 6 h, a routine reload
+    if (ticks % 98 === 0) { // memory, every ~3 min
       const pid = win.webContents.getOSProcessId();
       const m = app.getAppMetrics().find((x) => x.pid === pid);
       if (m && m.memory.workingSetSize > 900 * 1024) heal('a página estava usando memória demais');
     }
   }
 
-  // Faixa no topo da página, feita só com CSS: não mexe em nada do site.
+  // Banner at the top of the page, made with CSS only: changes nothing on the site.
   const tip = () => win.webContents.insertCSS(`html::before{content:"${T(PIN_TIP)}";position:fixed;z-index:2147483647;top:0;left:0;right:0;padding:12px 16px;text-align:center;font:600 14px/20px "Segoe UI",sans-serif;color:#231300;background:#f7a02b}`).catch(() => {});
-  // Tela do código do chat: abre, espera a pessoa digitar e se fecha sozinha. Esquecida, some depois de 5 min para os outros avisos voltarem.
+  // Chat code screen: opens, waits for the user to type and closes by itself. If forgotten, closes after 5 min so other alerts resume.
   self.askPin = async (page) => {
     if (self.visible()) return;
     pin = { at: now() };
@@ -163,8 +163,8 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     if (done) { onPin(true); onHint(); }
   }
 
-  // list: só serve com a lista na tela (os números do menu aparecem antes dela).
-  // maxAge: se a página foi aberta há mais tempo que isso, recarrega antes de ler.
+  // list: only valid with the list on the page (the menu numbers appear before it).
+  // maxAge: if the page was opened longer ago than this, reload before reading.
   self.read = async (url = home(), { list = false, maxAge = 0 } = {}) => {
     if (!(await self.status()) || !url) throw new SourceError('auth', `Entre ${fem ? "na" : "no"} ${name} em Contas.`);
     if (!self.health.ok) throw new SourceError('api', `A página ${dname} parou de responder (${self.health.why}). O Flare está tentando de novo sozinho.`);
@@ -173,18 +173,18 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     if (win.isVisible()) throw new SourceError('network', `A janela ${dname} está aberta. Os avisos voltam quando você fechar.`);
     if (!fresh && (wanted !== url || (maxAge && loadedAt && Date.now() - loadedReal > maxAge))) load(url);
     let last = '', steady = Date.now();
-    const end = Date.now() + (list ? 45000 : 30000); // espera em tempo real (o relógio do vigia pode ser outro nos testes)
+    const end = Date.now() + (list ? 45000 : 30000); // real-time wait (the watchdog clock may differ in tests)
     while (Date.now() < end) {
-      if (!loadedAt && domAt && Date.now() - domAt > 12000) landed(); // o conteúdo já está aí; um pedaço lento (anúncio, contador) não segura a leitura
+      if (!loadedAt && domAt && Date.now() - domAt > 12000) landed(); // the content is already there; a slow part (ad, counter) doesn't hold up the read
       const since = loadedAt ? Date.now() - loadedReal : 0;
       if (loadedAt && since > 2500) {
         const r = await scan();
         if (r && r.loggedOut) { await out(); throw new SourceError('auth', `${fem ? "A" : "O"} ${name} pediu para entrar de novo. Abra em Contas.`); }
-        // Conversas: espera a lista parar de mudar, porque ela chega aos poucos.
+        // Conversations: wait until the list stops changing, since it arrives in pieces.
         const keys = r && r.items[0]?.dm ? r.items.map((i) => i.key).join('|') : '', same = !keys || keys === last;
         if (!same) steady = Date.now();
         last = keys;
-        // O chat mostra primeiro a lista guardada e só depois busca o que chegou: dá tempo para isso.
+        // The chat shows the saved list first and only then fetches what arrived: allow time for that.
         const calm = !keys || (same && since > 7000 && Date.now() - steady > 1500);
         if (r && calm && (r.items.length || r.locked || (!list && r.badges.length) || since > (!list || r.inbox ? 12000 : r.shape ? 35000 : 20000))) {
           if (r.items.length || r.badges.length) healthy();
@@ -203,9 +203,9 @@ function createSite({ id, name, site, icon, onChange, onHint, onPin = () => {}, 
     if (!alive()) ensure(url); else load(url);
     if (ghost) { win.setOpacity(0); win.showInactive(); } else { win.show(); win.focus(); }
   };
-  // Leitura feita: fecha a página e devolve a memória. À mostra, fica como está.
+  // Read done: close the page and release the memory. While visible, it stays.
   self.rest = () => { if (alive() && !win.isVisible() && !pin) drop(); };
-  self.finish = () => { if (self.visible()) { win.hide(); self.rest(); } }; // entrou: a janela sai da frente
+  self.finish = () => { if (self.visible()) { win.hide(); self.rest(); } }; // signed in: the window gets out of the way
   self.visible = () => alive() && win.isVisible();
   self.close = () => drop();
   self.logout = async () => { drop(); await ses().clearStorageData(); self.user = null; setLogin(false); };

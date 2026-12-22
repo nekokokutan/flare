@@ -1,4 +1,4 @@
-// Janela do VGen: guarda o login, lê as notificações e escuta o chat. Só existe se houver aviso do VGen.
+// VGen window: keeps the login, reads the notifications and listens to the chat. Only exists if there is a VGen alert.
 const { BrowserWindow, session } = require('electron');
 const { SourceError } = require('./core/http');
 const { readChatFrame, readChannels, listOf } = require('./sources/vgen');
@@ -8,14 +8,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log }) {
   let win = null, clientId = null, quitting = false, cookiesReady = false, reading = false;
-  let page = {}; // o que já aconteceu na página aberta: { loaded, api, chat, list } (horas) e lists (conversas baixando)
+  let page = {}; // what already happened on the open page: { loaded, api, chat, list } (times) and lists (conversations downloading)
   const alive = () => !!(win && !win.isDestroyed());
   const until = async (test, ms) => { const end = Date.now() + ms; while (alive() && !test() && Date.now() < end) await sleep(250); };
   const self = { loggedIn: store.state.vgen.loggedIn ?? (store.state.vgen.initialized ? true : null) };
-  const setLogin = (v) => { if (self.loggedIn !== v) { self.loggedIn = v; store.state.vgen.loggedIn = v; store.saveState(); onChange(); } }; // lembrado: a página só abre na hora de conferir
+  const setLogin = (v) => { if (self.loggedIn !== v) { self.loggedIn = v; store.state.vgen.loggedIn = v; store.saveState(); onChange(); } }; // remembered: the page only opens when it is time to check
 
-  // O login do VGen vem num cookie "de sessão", que o Electron joga fora ao fechar o app.
-  // Damos 30 dias de validade a ele, como o navegador faz em "continuar de onde parei".
+  // VGen's login is a session cookie, which Electron discards when the app closes.
+  // It gets a 30-day expiry, as browsers do in "continue where you left off".
   function keepLogin(ses) {
     if (cookiesReady) return;
     cookiesReady = true;
@@ -33,14 +33,14 @@ function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log
     if (win && !win.isDestroyed()) return win;
     const ses = session.fromPartition('persist:vgen');
     keepLogin(ses);
-    // Escondida, a página não precisa de fotos, vídeos nem fontes.
+    // While hidden, the page doesn't need pictures, videos or fonts.
     ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: /^(image|media|font)$/.test(d.resourceType) && !!win && !win.isDestroyed() && !win.isVisible() }));
     ses.setUserAgent(ses.getUserAgent().replace(/\s?Electron\/\S+/, '').replace(/\s?(vgen-notifier|VGen Notifier|Avisante|Vigia|Flare)\/\S+/gi, ''));
     win = new BrowserWindow({ width: 1100, height: 800, show: false, title: 'VGen', icon, autoHideMenuBar: true, webPreferences: { partition: 'persist:vgen', backgroundThrottling: false, contextIsolation: true, sandbox: true } });
     const wc = win.webContents;
     wc.setAudioMuted(true);
     win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); self.status().then(() => { self.rest(); onClosed(); }); } });
-    // Com a janela à mostra, confere o login a cada 2 s: quem entra vê o "deu certo" sem clicar em nada.
+    // With the window visible, checks the login every 2 s: signing in is confirmed without any click.
     let poll = null;
     win.on('show', () => { clearInterval(poll); poll = setInterval(() => { if (!win || win.isDestroyed() || !win.isVisible()) return clearInterval(poll); self.status(); }, 2000); });
     win.on('hide', () => clearInterval(poll));
@@ -50,14 +50,14 @@ function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log
     win.on('page-title-updated', (e) => e.preventDefault());
     wc.on('will-prevent-unload', (e) => e.preventDefault());
     wc.on('render-process-gone', (_e, d) => { log('A página do VGen caiu:', d.reason); setTimeout(() => win && !win.isDestroyed() && win.loadURL(URL_HOME).catch(() => {}), 5000); });
-    // Login por Google ou Discord abre em janela filha, e só com a janela à mostra.
+    // Google or Discord login opens in a child window, and only with the window visible.
     wc.setWindowOpenHandler(({ url }) => (win.isVisible() && /^https:/.test(url)
       ? { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: { partition: 'persist:vgen', sandbox: true } } } : { action: 'deny' }));
     attach(wc);
     win.loadURL(URL_HOME).catch(() => {});
     return win;
   }
-  // O que chegou com a página fechada: primeiro pelas conversas (com nome e texto); sem elas, vale o total de não lidas.
+  // What arrived while the page was closed: first from the conversations (with name and text); without them, the unread total.
   let batch = null, bodies = [];
   const flush = () => { const b = batch; batch = null; bodies = []; if (b) (b.named.length ? b.named.slice(-10) : b.total ? [b.total] : []).forEach(onMessage); };
   function attach(wc) {
@@ -91,16 +91,16 @@ function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log
   async function ask() {
     const js = `fetch(${JSON.stringify(API + '/user/notifications/latest?notificationCategory=ALL')},{credentials:'include',headers:${JSON.stringify(clientId ? { 'v-client-id': clientId } : {})}})
       .then(async r=>({status:r.status,body:await r.json().catch(()=>null)})).catch(e=>({status:-1}))`;
-    // Pelo quadro da página: o outro jeito espera a página inteira parar de carregar.
+    // Through the page frame: the other way waits for the whole page to finish loading.
     return Promise.race([(async () => win.webContents.mainFrame.executeJavaScript(js, true))().catch(() => ({ status: -1 })), sleep(30000).then(() => ({ status: -1 }))]);
   }
   self.notifications = async () => { reading = true; try { return await read(); } finally { reading = false; } };
-  // O VGen demora para abrir: até 90 s pelo HTML, 45 s pelo site começar a trabalhar e 20 s pelo chat. Cada espera acaba assim que dá.
+  // VGen is slow to open: up to 90 s for the HTML, 45 s for the site to start working and 20 s for the chat. Each wait ends as soon as possible.
   async function read() {
     const fresh = !alive();
     batch = { named: [], total: null }; bodies = [];
     ensure();
-    const inUse = win.isVisible(); // não recarrega enquanto a pessoa está usando
+    const inUse = win.isVisible(); // no reload while the user is using it
     if (!inUse) {
       const done = new Promise((res, rej) => {
         const wc = win.webContents;
@@ -112,11 +112,11 @@ function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log
       });
       if (!fresh) win.loadURL(URL_HOME).catch(() => {});
       await done.catch((e) => { batch = null; throw e; });
-      // Pronto = o site fez a primeira chamada dele, ou carregou tudo e passaram 6 s.
+      // Ready = the site made its first call, or everything loaded and 6 s passed.
       await until(() => page.api || (page.loaded && Date.now() - page.loaded > 6000), 45000);
     }
     let r = await ask();
-    // Resposta ruim logo na abertura pode ser só o site ainda renovando o login: insiste antes de dizer que caiu.
+    // A bad answer right at the start may just be the site renewing the login: insist before calling it signed out.
     for (let i = 0; i < 2 && r.status !== 200 && !inUse && alive(); i++) { await sleep(r.status === -1 ? 3000 : 6000); if (alive()) r = await ask(); }
     if (r.status === 200 && !inUse) {
       await until(() => (page.chat && page.list && !page.lists) || (!page.lists && Math.min(page.chat || Infinity, page.list || Infinity) < Date.now() - 6000), 20000);
@@ -135,7 +135,7 @@ function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log
   self.status = async () => {
     if (!alive() || !win.webContents.mainFrame.url.startsWith('http') || (win.webContents.isLoading() && !win.isVisible())) return self.loggedIn;
     const r = await ask();
-    // "Não" só vale com a página parada e fora de uma leitura: no meio da abertura o login ainda pode estar sendo renovado.
+    // "No" only counts with the page idle and outside a read: while opening, the login may still be renewing.
     if (r.status === 200) setLogin(true); else if ((r.status === 401 || r.status === 403) && !reading && alive() && !win.webContents.isLoading()) setLogin(false);
     return self.loggedIn;
   };

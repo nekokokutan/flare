@@ -1,6 +1,6 @@
-// Twitch sem Client ID.
-// Live de qualquer canal: a página pública do canal diz, nos dados para buscadores (schema.org), se está ao vivo.
-// Seguidor, inscrição, bits e raid do seu canal: o feed de atividades do painel, aberto com o seu login.
+// Twitch without a Client ID.
+// Live status of any channel: the public channel page tells it in its search engine data (schema.org).
+// Followers, subscriptions, bits and raids of your channel: the dashboard activity feed, opened with your login.
 const { SourceError, request, decode } = require('../core/http');
 const { pickNew, classify } = require('./scan');
 
@@ -39,7 +39,7 @@ module.exports = {
   async resolve(input, ctx) {
     const login = loginOf(input);
     if (!login) throw new SourceError('input', 'Digite o nome do canal ou cole o link.');
-    // Canal que não existe também volta 200, só que sem og:title. Às vezes a Twitch manda uma página incompleta: tenta 3 vezes.
+    // A channel that doesn't exist also returns 200, just without og:title. Twitch sometimes sends an incomplete page: try 3 times.
     let r, name = '';
     for (let i = 0; i < 3 && !name; i++) {
       if (i) await new Promise((ok) => setTimeout(ok, 1200));
@@ -72,7 +72,7 @@ module.exports = {
         if (event === 'other') odd++;
         out.push({ event, id: n.key, key: 'tw:' + n.key, title: n.title, text: n.text, avatar: n.avatar, url: n.url || source.target.url, quiet: n.quiet });
       }
-      if (odd) ctx.log?.(`Twitch: ${odd} atividade(s) com texto que não reconheci.`); // só a conta, sem nomes nem textos
+      if (odd) ctx.log?.(`Twitch: ${odd} atividade(s) com texto que não reconheci.`); // only the count, no names or texts
     } catch (e) { ctx.fail(own, e); }
     return out;
   },

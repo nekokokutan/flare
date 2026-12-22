@@ -1,4 +1,4 @@
-// Código de verificação nunca sai do PC: mensagem que fala em código ou senha perde os números e os links.
+// Verification codes never leave the PC: a message that mentions a code or password loses its numbers and links.
 const HINT = /c[óo]dig|\bcode\b|senha|password|passcode|passwort|contraseñ|verifi|\botp\b|\b2fa\b|two[- ]factor|dois fatores|\bpin\b|log[- ]?in|sign[- ]?in|autentic|authentic|token/i;
 function hideCodes(text, about = '') {
   const s = String(text || '');

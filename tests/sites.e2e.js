@@ -1,11 +1,11 @@
-// Testa a leitura genérica e o vigia das guias, com páginas de mentira e com uma página real que muda sozinha.
-// Uso: electron tests/sites.e2e.js
+// Tests the generic reader and the page watchdog, with fake pages and with a real page that changes by itself.
+// Usage: electron tests/sites.e2e.js
 const { app, session, BrowserWindow, webContents } = require('electron');
-process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // erro no teste: só no console, nunca janela na tela
+process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // test error: console only, never a window on screen
 const fs = require('fs'), os = require('os'), path = require('path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'avisante-sites-')));
 app.commandLine.appendSwitch('mute-audio');
-app.on('window-all-closed', () => {}); // a janela de teste fecha; o app segue
+app.on('window-all-closed', () => {}); // the test window closes; the app goes on
 const nets = require('../src/sources');
 const { createSite } = require('../src/site-window');
 const { scanPage, unread, classify, pickNew, ageOf } = require('../src/sources/scan');
@@ -13,7 +13,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(() => { console.log('FALHOU: demorou demais'); app.exit(1); }, 235000);
 const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
 
-// Três sites com visuais bem diferentes, nenhum com seletor conhecido pelo app.
+// Three sites with very different looks, none with a selector the app knows.
 const nav = '<nav><a href="/home">Início</a><a href="/notifications">Notificações <span>4</span></a><a href="/messages" aria-label="Mensagens">Mensagens <span>2</span></a></nav>';
 const xCell = (i, t) => `<div class="css-1dbjc4n r-${i % 3}"><article><img src="https://pbs.twimg.com/p/${i}.jpg"><a href="https://x.com/ana">Ana</a> ${t} <a href="https://x.com/ana/status/17${i}000000"><time datetime="2026-12-20T20:00:00Z">${i} h</time></a></article></div>`;
 const X = `<title>(4) Notificações / X</title>${nav}<main><section><div>${[1, 2, 3, 4].map((i) => xCell(i, i === 1 ? 'respondeu: que legal!' : 'seguiu você')).join('')}</div></section></main>`;
@@ -22,7 +22,7 @@ const TW = `<title>Feed de atividades</title><div id="root"><div class="scroll">
 const IG = `<title>Instagram</title><div role="navigation"><a href="/direct/inbox/"><svg aria-label="Direct"></svg><span>3</span></a><a href="#" role="link" aria-label="Notificações"><span>1</span></a></div><main><p>Feed</p></main>`;
 
 app.whenReady().then(async () => {
-  // 1) Leitura genérica em páginas de mentira
+  // 1) Generic reader on fake pages
   const w = new BrowserWindow({ show: false, width: 1000, height: 800 });
   const scan = async (html) => { await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<meta charset=utf-8>' + html)); return w.webContents.executeJavaScript(`(${scanPage})()`); };
   const rx = await scan(X);
@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
   ok(unread(ri).message === 3 && unread(ri).other === 1, 'Instagram: separa mensagens do resto');
   ok((await scan('<form><input type=password></form>')).loggedOut, 'tela de senha = saiu da conta');
 
-  // Hora por extenso, de relógio ou data não muda a identidade; hora dita na conversa continua nela.
+  // A written-out time, clock time or date doesn't change the identity; a time said in the conversation stays in it.
   {
     const names = ['Ana seguiu você', 'Bia seguiu você', 'Caio seguiu você'], list = (f) => scan(`<div>${names.map((x) => `<div class="r">${f(x)}</div>`).join('')}</div>`);
     const keys = async (f) => (await list(f)).items.map((i) => i.key).join('|'), want = names.join('|');
@@ -55,7 +55,7 @@ app.whenReady().then(async () => {
     ok(['Ana é sua nova seguidora', 'Ana começou a seguir você', 'Bia: Tier 1', 'Meta de seguidores: 100', 'Hype Train nível 2', 'Ana é a primeira aqui'].map(c).join() === 'follow,follow,sub,other,other,other', 'Twitch: textos novos reconhecidos, sem confundir meta e hype train');
   }
 
-  // Caixa de mensagens do X: servida no endereço de verdade, por um protocolo local.
+  // X inbox: served at the real address through a local protocol.
   {
     const s2 = session.fromPartition('caixa'); let html = '';
     s2.protocol.handle('https', () => new Response('<meta charset=utf-8>' + html, { headers: { 'content-type': 'text/html' } }));
@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
     ok(r.items.map((i) => `${i.title}|${i.text.split('\n').pop()}|${i.url.split('/').pop()}`).join() === 'Nina|oi|11-22,Ana|tudo bem|11-33', 'DM sem nenhuma marca conhecida e com o link vazio por cima: ainda lê nome e texto');
     v.destroy();
   }
-  // X sem depender de uma marca só, e uma parte que falha não cala a outra.
+  // X without relying on a single mark, and one part failing doesn't silence the other.
   {
     const data = {}, fails = [], row = (o) => ({ dm: true, title: 'Nina', text: 'oi', url: 'https://x.com/i/chat/1-2', key: 'k', unread: false, ...o });
     const p = (n, items, bad) => nets.x.poll({}, { sites: { x: { read: async (u) => { if (bad === (u ? 'dm' : 'sino')) throw Object.assign(new Error('x'), { kind: 'api' }); return u ? { items } : { items: [], badges: n ? [{ n, label: 'chat' }] : [] }; } } }, events: ['dm', 'like'], data, seen: () => false, fail: (k, e) => fails.push(k.join() + e.kind) });
@@ -92,7 +92,7 @@ app.whenReady().then(async () => {
     ok((await p(3, [g('chegou?')])).length === 0 && (await p(3, [g('outra')])).length === 1, 'X: troca para a leitura genérica não repete a mensagem conhecida');
   }
 
-  // Chat novo do X, com a mesma estrutura do código publicado por eles: tudo dentro de shadow roots, um dentro do outro.
+  // X's new chat, with the same structure as their published code: everything inside nested shadow roots.
   {
     const px = session.fromPartition('persist:x'); let rows = [], locked = true, badge = 0;
     const line = ({ id, name, text, age, un, typing }) => `<div data-testid="dm-conversation-item-${id}" aria-description="${name}, @${name}, ${age}" data-index="0"><div data-inbox-row=""><a href="/i/chat/${id}" aria-labelledby="c${id}" style="position:absolute"></a><div>${name[0]}</div><div id="c${id}"><div><div>${name}</div><div><span>${age}</span></div></div><div><div>${typing ? '<i data-testid="dm-typing-indicator">…</i>' : `<span>${text}</span>`}</div><div>${un ? '<span data-inbox-row-dot="unread"><svg data-icon="icon-circle-fill" width="8" height="8"></svg></span>' : ''}</div></div></div></div></div>`;
@@ -131,7 +131,7 @@ app.whenReady().then(async () => {
     s.quit(); s.close(); px.protocol.unhandle('https'); await px.clearStorageData();
   }
 
-  // Telegram: mesma estrutura do site oficial (código aberto). O login não usa cookie.
+  // Telegram: same structure as the official site (open source). The login doesn't use a cookie.
   {
     const pt = session.fromPartition('persist:telegram'); let inside = false, fresh = false, broken = false, rows = [];
     const bare = ({ id, name, text, time, n }) => `<li><a href="#${id}"><div>${name}</div><div>${text}</div></a><i>${time}</i>${n ? `<b>${n}</b>` : ''}</li>`;
@@ -155,7 +155,7 @@ app.whenReady().then(async () => {
     const old = rows, none = (dados, pane) => nets.telegram.poll({}, { sites: { telegram: { read: async () => ({ items: [], pane }) } }, events: ['dm'], data: dados, seen: () => false }).then((r) => r.length, (e) => e.kind);
     ok(await none({}, true) === 0, 'Telegram: conta nova, sem conversa nenhuma, não é erro');
     ok(await none(data, true) === 'api', 'Telegram: as conversas conhecidas sumiram todas: erro visível');
-    // Visual novo: nenhuma marca antiga, só o link #número de cada conversa.
+    // New layout: none of the old marks, only each conversation's #number link.
     fresh = true; rows = old.map((r) => (r.id === 11 ? { ...r, text: 'mudou tudo', n: 4, mine: false } : r)); await draw();
     const f = await poll();
     ok(f.map((x) => `${x.title}|${x.text}`).join() === 'Caio mandou uma mensagem|mudou tudo', 'Telegram: visual novo continua lendo nome e texto, e a silenciada segue quieta: ' + JSON.stringify(f.map((x) => x.title)));
@@ -167,14 +167,14 @@ app.whenReady().then(async () => {
     s.quit(); s.close(); pt.protocol.unhandle('https'); await pt.clearStorageData();
   }
 
-  // 2) Página real, que muda sozinha: Mudanças recentes da Wikipédia.
+  // 2) Real page that changes by itself: Wikipedia's recent changes.
   await w.loadURL('https://pt.wikipedia.org/wiki/Especial:Mudan%C3%A7as_recentes?hidebots=1&limit=50&days=1&enhanced=0').catch(() => {});
   await sleep(2500);
   const real = await w.webContents.executeJavaScript(`(${scanPage})()`);
   ok(real.items.length >= 20 && real.items.every((i) => i.key.length > 10), `página real: achou a lista sozinho (${real.items.length} itens)`);
   w.destroy();
 
-  // 3) Login e vigia, com o site servido por um protocolo local e um relógio de mentira
+  // 3) Login and watchdog, with the site served by a local protocol and a fake clock
   let loads = 0, hints = 0, freeze = false, fake = Date.now();
   const ses = session.fromPartition('persist:x');
   ses.protocol.handle('https', () => { loads++; return new Response('<meta charset=utf-8>' + (freeze ? '<title>x</title>' : X), { headers: { 'content-type': 'text/html' } }); });
@@ -190,7 +190,7 @@ app.whenReady().then(async () => {
   await tick();
   ok(hints === 1, 'novidade na página: confere na hora, sem recarregar');
   const before = loads;
-  fake += 31 * 60000; // meia hora sem sinal de vida
+  fake += 31 * 60000; // half an hour without a sign of life
   await tick(); await sleep(1500);
   ok(loads === before + 1 && site.testHooks.state().fails === 1, 'parou de dar sinal de vida: recarrega sozinho');
   await tick(); ok(loads === before + 1, 'não recarrega em loop: espera antes de tentar de novo');

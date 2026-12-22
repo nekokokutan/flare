@@ -1,8 +1,8 @@
-// Onde o aviso aparece: contas puras, sem Electron, para dar para testar.
-const POS = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'], STAYS = [4, 6, 10, 20, 0]; // 0 = fica até dispensar
-const isScale = (n) => Number.isInteger(n) && n >= 70 && n <= 200; // tamanho, em %
-const W = 464, H = 350; // com folga para o brilho em volta do aviso
-// Monitor escolhido; se foi desligado, vale o principal.
+// Where the alert appears: pure functions, no Electron, so they can be tested.
+const POS = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'], STAYS = [4, 6, 10, 20, 0]; // 0 = stays until dismissed
+const isScale = (n) => Number.isInteger(n) && n >= 70 && n <= 200; // size, in %
+const W = 464, H = 350; // with room for the glow around the alert
+// Chosen monitor; if it was unplugged, the primary one.
 function pickDisplay(screenCfg, { all, primary, cursor }) {
   if (screenCfg.monitor === 'cursor') return cursor || primary;
   return all.find((d) => String(d.id) === String(screenCfg.monitor)) || primary;

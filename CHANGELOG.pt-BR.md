@@ -2,6 +2,42 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.18.2 (22/12/2026)
+
+- Mensagens mais claras quando falta o link do site ou do canal do Discord.
+- Com o aviso na tela desligado, os controles dele ficam apagados.
+
+## 2.18.1 (22/12/2026)
+
+- Instalador novo, igual ao dos nossos outros apps: mostra o andamento em %, oferece a versão mais nova e, se algo falhar, deixa tentar de novo.
+- Na janela pequena, voltaram o botão Testar dos canais e o aviso de Não perturbe ligado. O menu usa as mesmas explicações do resto do app.
+- Na primeira abertura aparece só a boas-vindas do Flare. A conta se oferece na próxima vez.
+- Na conta, apagar, sair e começar do zero pedem uma confirmação mais segura, e a janela acompanha a troca de idioma.
+
+## 2.18.0 (22/12/2026)
+
+- Leve tudo para outro PC: em Ajustes, exporte seus avisos, canais e opções para um arquivo e importe onde quiser. Os logins das redes não vão.
+- A prévia do aviso agora mostra o nome e a foto de um perfil seu.
+- Botão "Enviar feedback" em Sobre: mande ideias, problemas ou elogios direto para o nosso Discord, sem precisar de conta.
+
+## 2.17.0 (22/12/2026)
+
+- Conta 7ZONE, opcional: seus avisos, canais e opções ficam guardados e voltam em qualquer PC.
+- Entre com um código enviado ao seu e-mail, sem senha. Entrou uma vez, vale para todos os nossos apps neste PC.
+- Seus ajustes são trancados no seu PC antes de subir. Nem nós conseguimos ler. Os logins das redes nunca vão.
+- Guarde o código de recuperação que aparece: sem ele e sem outro PC conectado, a cópia não abre.
+- Usa dois PCs? Escolha qual deles manda para o Discord, para o aviso não chegar repetido.
+- As janelinhas agora ficam centralizadas.
+- Conheça nossos outros apps em Ajustes: pare o mouse num ícone para ver o que ele faz.
+- Prefere sem conta? O Flare funciona igual sem ela.
+
+## 2.16.0 (22/12/2026)
+
+- O recado de "salvo" não some mais quando a janela fecha.
+- Os links dos canais do Discord agora ficam guardados cifrados neste PC.
+- Se você voltar para uma versão anterior do Flare, cole de novo os links dos canais.
+- Desinstalar com "Apagar também meus ajustes e login" agora apaga também a cópia de segurança e os arquivos temporários.
+
 ## 2.15.0 (21/12/2026)
 
 - Flare agora está em beta.

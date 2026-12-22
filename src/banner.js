@@ -1,5 +1,5 @@
-// Aviso na tela: entra pela borda do monitor escolhido, some sozinho e não rouba o teclado.
-// Janela própria: funciona mesmo com as notificações do Windows desligadas.
+// On-screen alert: slides in from the edge of the chosen monitor, leaves by itself and never takes keyboard focus.
+// Its own window: works even with Windows notifications turned off.
 const { BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('path');
 const { pickDisplay, box } = require('./core/place');
@@ -9,11 +9,11 @@ function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, 
   let win = null, ready = null, seq = 0, bye = null, moved = false;
   const urls = new Map(), shown = new Map();
   const base = { show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, icon, title: 'Flare' };
-  let secret = false; // durante a live: a pessoa vê, a gravação e a live não
+  let secret = false; // while live: the user sees it, the recording and the stream don't
   const lock = (w) => {
     w.setContentProtection(secret);
     w.setAlwaysOnTop(true, 'screen-saver');
-    w.setIgnoreMouseEvents(true, { forward: true }); // o clique passa para o que está embaixo
+    w.setIgnoreMouseEvents(true, { forward: true }); // clicks go through to what is underneath
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
   };
@@ -23,8 +23,8 @@ function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, 
   function ensure() {
     clearTimeout(bye);
     if (win && !win.isDestroyed()) {
-      // Seguindo o monitor em uso, o que já está na tela não pula de um para o outro.
-      if (!(win.isVisible() && cfg().monitor === 'cursor' && !moved)) { const b = place(); win.setBounds(b); win.setBounds(b); } // duas vezes: ao trocar para um monitor com outra escala, o Windows refaz o tamanho
+      // When following the monitor in use, what is already on screen doesn't jump between monitors.
+      if (!(win.isVisible() && cfg().monitor === 'cursor' && !moved)) { const b = place(); win.setBounds(b); win.setBounds(b); } // twice: when moving to a monitor with another scale, Windows recalculates the size
       moved = false;
       return ready;
     }
@@ -34,32 +34,32 @@ function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, 
     return ready = w.loadFile(path.join(__dirname, 'ui', 'banner.html'));
   }
   const from = (e) => win && !win.isDestroyed() && e.sender === win.webContents;
-  // Com jogo na frente o aviso é intangível: mouse e clique passam direto, sem pausar nem mostrar botões.
-  // Confere enquanto há aviso na tela, para valer também quando o jogo abre com o aviso já aparecendo.
+  // With a game in front the alert is intangible: mouse and clicks go straight through, no pausing and no buttons.
+  // Checked while an alert is on screen, so it also applies when the game opens after the alert.
   let game = false, watch = null;
   const setGame = (on) => {
     if (!win || win.isDestroyed()) return;
     if (on !== game) { game = on; win.webContents.send('banner-game', on); }
     if (on) win.setIgnoreMouseEvents(true);
   };
-  const look = () => { clearInterval(watch); watch = setInterval(() => { if (!win || win.isDestroyed() || !win.isVisible()) return clearInterval(watch); try { setGame(!!gaming()); } catch { /* sem como saber: fica como está */ } if (!game) win.setIgnoreMouseEvents(!over, { forward: true }); }, 700); };
+  const look = () => { clearInterval(watch); watch = setInterval(() => { if (!win || win.isDestroyed() || !win.isVisible()) return clearInterval(watch); try { setGame(!!gaming()); } catch { /* unknown: leave as is */ } if (!game) win.setIgnoreMouseEvents(!over, { forward: true }); }, 700); };
   let over = false;
   ipcMain.on('banner-over', (e, on) => { if (!from(e)) return; over = !!on; if (game) return win.setIgnoreMouseEvents(true); win.setIgnoreMouseEvents(!on, { forward: true }); });
   ipcMain.on('banner-later', (e, id) => { if (from(e) && shown.has(id)) { onLater(shown.get(id)); shown.delete(id); urls.delete(id); } });
   ipcMain.on('banner-open', (e, id) => { if (from(e) && urls.has(id)) { const u = urls.get(id); urls.delete(id); onOpen(u); } });
-  // Sem nada na tela, a janela some; um tempo depois, devolve a memória.
+  // With nothing to show, the window hides; a while later it releases the memory.
   ipcMain.on('banner-empty', (e) => { if (!from(e)) return; win.hide(); clearTimeout(bye); bye = setTimeout(() => { if (win && !win.isDestroyed()) win.destroy(); }, 60000); });
 
-  // Borda e brilho: a cor própria da rede, se a pessoa escolheu; senão a geral; vazia = a da rede.
+  // Border and glow: the network's own color if the user picked one, else the general one; empty = the network default.
   const fxColor = (k, network) => { const o = cfg().nets?.[network]?.[k]; return HEX.test(o || '') ? o : cfg()[k].color; };
   async function show({ title, text = '', label = '', network = '', avatar = '', url = '', color = '', example = false, go = '', sound: own }, { quiet = false, only = false } = {}) {
     try {
       if (quiet !== secret) { secret = quiet; if (win && !win.isDestroyed()) win.setContentProtection(quiet); }
       await ensure();
       if (!win || win.isDestroyed()) return;
-      const noise = quiet ? null : sound(own); // na live o som também iria junto
+      const noise = quiet ? null : sound(own); // while live, the sound would be streamed too
       if (noise) win.webContents.send('banner-sound', noise);
-      if (only) { clearTimeout(bye); if (!win.isVisible()) bye = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.destroy(); }, 60000); return; } // só o som
+      if (only) { clearTimeout(bye); if (!win.isVisible()) bye = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.destroy(); }, 60000); return; } // sound only
       const id = ++seq;
       urls.set(id, go || url); shown.set(id, { title, text, label, network, avatar, url, color, example, go, sound: own });
       for (const k of [...shown.keys()].slice(0, -60)) { shown.delete(k); urls.delete(k); }
@@ -68,7 +68,7 @@ function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, 
       win.webContents.send('banner', { id, example, pos: cfg().pos, scale: cfg().scale, stay: cfg().stay, border: { ...cfg().border, color: fxColor('border', network) }, title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 300), label, network, color: HEX.test(color) ? color : FLARE, link: /^https?:/.test(url || ''), avatar: /^https:/.test(avatar || '') ? avatar : '' });
     } catch (e) { log('Aviso na tela não abriu:', e.message); }
   }
-  // Brilho nas bordas do monitor: dois pulsos suaves, bem abaixo do ritmo que faz mal a quem é sensível a luz.
+  // Glow on the monitor edges: two soft pulses, well below the rate that affects photosensitive people.
   let glow = null;
   function flash(color, { quiet = false, network = '' } = {}) {
     secret = quiet;

@@ -1,5 +1,5 @@
-// Levar para outro PC: um arquivo .flare com avisos, canais (com os links), cores e ajustes.
-// Logins, fotos, som próprio, histórico e estado ficam. O arquivo pode ter sido mexido: nada dele entra sem conferir.
+// Move to another PC: a .flare file with alerts, channels (with their links), colors and settings.
+// Logins, pictures, custom sound, history and state stay. The file may have been tampered with: nothing is used unchecked.
 const networks = require('../sources');
 const { WEBHOOK_RE, parseMention, checkName } = require('./discord');
 const { newId } = require('./store');
@@ -13,7 +13,7 @@ const MAX = { size: 4 * 1024 * 1024, channels: 200, sources: 500, marks: 500, ap
 const bad = (m) => { throw Object.assign(new Error(m), { kind: 'input' }); };
 const NOT_OURS = 'Este arquivo não é do Flare.';
 
-// ---- leitura desconfiada: só campo próprio, só do tipo certo
+// ---- untrusted reading: own fields only, right type only
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const get = (o, k) => (isObj(o) && Object.hasOwn(o, k) ? o[k] : undefined);
 const arr = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
@@ -26,7 +26,7 @@ function web(v, start = '') {
   try { const u = new URL(v); return /^https?:$/.test(u.protocol) && !u.username && !u.password && u.href.startsWith(start) ? u.href.replace(/['"<>`\\]/g, encodeURIComponent) : ''; } catch { return ''; }
 }
 
-// ---- perfil: cada rede só aceita o id no formato dela, e o link sai do id
+// ---- profile: each network only accepts ids in its own format, and the link is built from the id
 const OWN = { instagram: 'https://www.instagram.com/', x: 'https://x.com/notifications', telegram: 'https://web.telegram.org/a/', vgen: 'https://vgen.co/' };
 const TARGET = {
   youtube: (t) => /^UC[\w-]{22}$/.test(t.id) && { url: `https://www.youtube.com/channel/${t.id}` },
@@ -52,7 +52,7 @@ const cleanFx = (raw, was, none) => ({
   level: int(get(raw, 'level'), 25, 200, was.level), size: int(get(raw, 'size'), 50, 200, was.size), opacity: int(get(raw, 'opacity'), 10, 100, was.opacity),
 });
 
-// ---- exportar
+// ---- export
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, structuredClone(o[k])]));
 function pack(config, version) {
   const c = config, { soundName, ...screen } = c.screen;
@@ -62,9 +62,9 @@ function pack(config, version) {
     sources: c.sources.map((s) => ({ ...pick(s, ['id', 'network', 'enabled', 'pc', 'filter', 'group']), ...(s.sound && s.sound !== 'own' ? { sound: s.sound } : {}),
       target: pick(s.target, ['id', 'name', 'handle', 'avatar', 'url']),
       events: Object.fromEntries(Object.entries(s.events).map(([k, e]) => [k, pick(e, ['on', 'channelId', 'mention', 'through'])])) })),
-    colors: { ...c.colors }, screen: { ...structuredClone(screen), sound: screen.sound === 'own' ? 'sino' : screen.sound }, // o som próprio é um arquivo daqui
+    colors: { ...c.colors }, screen: { ...structuredClone(screen), sound: screen.sound === 'own' ? 'sino' : screen.sound }, // the custom sound is a file on this PC
     quiet: pick(c.quiet, ['game', 'obs', 'hours', 'times', 'apps']), marks: c.marks.map((m) => pick(m, ['key', 'name'])),
-    loginAlert: pick(c.loginAlert, ['on', 'channelId', 'mention']), discord: { name: c.discord?.name || '' },
+    loginAlert: pick(c.loginAlert, ['on', 'channelId', 'mention']), discord: { name: c.discord?.name || '', ...(c.discord?.credit === false ? { credit: false } : {}) },
     intervalMinutes: c.intervalMinutes, vgenMinutes: c.vgenMinutes,
   };
 }
@@ -73,7 +73,7 @@ function parse(text) {
   try { return JSON.parse(text.replace(/^\ufeff/, '')); } catch { bad(NOT_OURS); }
 }
 
-// ---- importar: { config, skipped }. Troca tudo, menos o que é deste PC. `monitors`: ids das telas daqui.
+// ---- import: { config, skipped }. Replaces everything except what belongs to this PC. `monitors`: ids of the local displays.
 function unpack(obj, current, version, monitors = []) {
   const ver = (v) => (typeof v === 'string' ? /^(\d{1,4})\.(\d{1,4})\.\d{1,4}$/.exec(v) : null);
   const from = ver(get(obj, 'version')), here = ver(version);
@@ -82,7 +82,7 @@ function unpack(obj, current, version, monitors = []) {
   if (!Array.isArray(get(obj, 'channels')) || !Array.isArray(get(obj, 'sources'))) bad(NOT_OURS);
   let skipped = Math.max(0, obj.channels.length - MAX.channels) + Math.max(0, obj.sources.length - MAX.sources);
 
-  // Ids sempre daqui: o mesmo canal ou perfil guarda o id que já tinha, o resto ganha um novo.
+  // Ids are always local: the same channel or profile keeps the id it had, the others get a new one.
   const channels = [], ids = new Map();
   for (const x of arr(obj.channels, MAX.channels)) {
     const url = get(x, 'webhookUrl'), id = get(x, 'id');
@@ -112,9 +112,11 @@ function unpack(obj, current, version, monitors = []) {
   for (const id of ['', ...Object.keys(networks)]) { const c = get(rawColors, id); if (typeof c === 'string' && isColor(c) && c.toLowerCase() !== defaultColor(id)) colors[id] = c.toLowerCase(); }
 
   const s = get(obj, 'screen'), was = current.screen, mon = get(s, 'monitor'), snd = get(s, 'sound');
-  const screen = { ...structuredClone(was),
+  const nets = {}; // border and glow of a single network
+  for (const id of Object.keys(networks)) for (const k of ['border', 'glow']) { const c = get(get(get(s, 'nets'), id), k); if (typeof c === 'string' && isColor(c)) (nets[id] ??= {})[k] = c.toLowerCase(); }
+  const { nets: _, ...rest } = structuredClone(was), screen = { ...rest, ...(Object.keys(nets).length ? { nets } : {}),
     on: bool(get(s, 'on'), was.on), flash: bool(get(s, 'flash'), was.flash), windows: bool(get(s, 'windows'), was.windows),
-    monitor: mon === 'cursor' || (typeof mon === 'string' && monitors.map(String).includes(mon)) ? mon : '', // tela que não existe aqui: a principal
+    monitor: mon === 'cursor' || (typeof mon === 'string' && monitors.map(String).includes(mon)) ? mon : '', // display that doesn't exist here: the primary one
     pos: one(get(s, 'pos'), POS, was.pos), scale: isScale(get(s, 'scale')) ? s.scale : was.scale, stay: one(get(s, 'stay'), STAYS, was.stay),
     border: cleanFx(get(s, 'border'), was.border, true), glow: cleanFx(get(s, 'glow'), was.glow, false),
     sound: snd === '' || snd === 'none' ? '' : one(snd, SOUNDS, was.sound), volume: int(get(s, 'volume'), 5, 100, was.volume) };
@@ -134,7 +136,7 @@ function unpack(obj, current, version, monitors = []) {
   const l = get(obj, 'loginAlert');
   return { skipped, config: { ...structuredClone(current), channels, sources, colors, screen, quiet, marks: [...marks.values()],
     loginAlert: { on: bool(get(l, 'on'), true), channelId: channelOf(get(l, 'channelId')), mention: cleanMention(get(l, 'mention')) },
-    discord: { name: cleanName(get(get(obj, 'discord'), 'name')), photo: current.discord?.photo || '' },
+    discord: { name: cleanName(get(get(obj, 'discord'), 'name')), photo: current.discord?.photo || '', credit: get(get(obj, 'discord'), 'credit') === false ? false : current.discord?.credit !== false }, // keep "Sent with Flare" off if it was off
     intervalMinutes: one(get(obj, 'intervalMinutes'), MINUTES, current.intervalMinutes), vgenMinutes: one(get(obj, 'vgenMinutes'), MINUTES, current.vgenMinutes) } };
 }
 module.exports = { pack, parse, unpack, MAX };

@@ -1,9 +1,9 @@
-/* Dica — explicação sob demanda (sem dependências). Mesmo visual e comportamento do balão do Nowbar.
-   Parar o mouse ~0,5 s, focar pelo teclado ou segurar o clique/dedo ~0,5 s mostra o texto de data-dica.
-   Segurar nunca aciona o elemento. Uso: <button data-dica="...">  +  Dica.iniciar()  (uma vez). */
+/* Tooltip on demand (no dependencies). Same look and behavior as Nowbar's.
+   Resting the mouse, focusing with the keyboard or holding a click/touch for ~0.5 s shows the data-dica text.
+   Holding never triggers the element. Usage: <button data-dica="...">  +  Dica.iniciar()  (once). */
 (function (raiz) {
   'use strict';
-  var cfg = { atraso: 500, segurar: 500 };
+  var cfg = { atraso: 500, segurar: 500, margem: 8 };
   var balao = null, alvo = null, pendente = null, timer = 0, segurado = false, iniciado = false;
   var xy = null, obs = null;
   var SEM_SEGURAR = 'input[type=range], input[type=text], input[type=search], input:not([type]), textarea, select, [contenteditable]';
@@ -35,18 +35,18 @@
   }
 
   function posicionar() {
-    var a = alvo.getBoundingClientRect(), M = 8, G = 6, b = balao;
+    var a = alvo.getBoundingClientRect(), M = cfg.margem, G = 6, b = balao;
     var W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
     var w = b.offsetWidth, h = b.offsetHeight;
     var cx = xy ? xy.x : a.left + a.width / 2;
     var x = Math.max(M, Math.min(W - w - M, cx - w / 2));
-    var y = a.bottom + G;                                   // embaixo, como no Nowbar
-    if (y + h > H - M) y = Math.max(M, a.top - G - h);       // sem espaço: em cima
-    // Nunca cobrir o ponteiro.
+    var y = a.bottom + G;                                   // below, as in Nowbar
+    if (y + h > H - M) y = Math.max(M, a.top - G - h);       // no room: above
+    // Never cover the pointer.
     if (xy && xy.x >= x - 4 && xy.x <= x + w + 4 && xy.y >= y - 4 && xy.y <= y + h + 4)
       y = xy.y + 20 + h <= H - M ? xy.y + 20 : Math.max(M, xy.y - 14 - h);
     b.style.left = '0px'; b.style.top = '0px';
-    var o = b.getBoundingClientRect();                      // compensa contêiner com transform (sem popover)
+    var o = b.getBoundingClientRect();                      // compensates for a container with transform (without popover)
     b.style.left = (x - o.left) + 'px'; b.style.top = (y - o.top) + 'px';
   }
 
@@ -77,6 +77,7 @@
     op = op || {};
     if (op.atraso != null) cfg.atraso = op.atraso;
     if (op.segurar != null) cfg.segurar = op.segurar;
+    if (op.margem != null) cfg.margem = op.margem;
     if (iniciado) return; iniciado = true;
     var d = document;
     d.querySelectorAll('[data-dica][title]').forEach(semTitle);

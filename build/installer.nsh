@@ -1,9 +1,9 @@
-# Instalador do Flare (padrão 7ZONE): uma tela para instalar; já instalado: Reparar/Atualizar, Instalação limpa, Desinstalar.
-# Incluído pelo electron-builder antes dos modelos dele. As funções ficam dentro das macros de página
-# porque as chaves do registro (UNINSTALL_REGISTRY_KEY etc.) só existem depois.
+# Flare installer (7ZONE standard): one screen to install; when already installed: Repair/Update, Clean install, Uninstall.
+# Included by electron-builder before its own templates. The functions live inside the page macros
+# because the registry keys (UNINSTALL_REGISTRY_KEY etc.) only exist later.
 #
-# Atualização pelo app: "--updated /S --force-run" continua igual: sem tela, mantém os dados, abre o app no fim.
-# Se a instalação falhar, a versão anterior volta (ela fica guardada em "<pasta>.anterior" até o fim).
+# In-app update: "--updated /S --force-run" is unchanged: no screen, keeps the data, opens the app at the end.
+# If the installation fails, the previous version is restored (kept in "<folder>.anterior" until the end).
 
 !include LogicLib.nsh
 !include WinMessages.nsh
@@ -14,11 +14,11 @@
 XPStyle on
 ManifestDPIAware true
 
-# Só o que é do app. O teste troca estes nomes antes de incluir este arquivo.
+# Only what belongs to the app. The test replaces these names before including this file.
 !define /ifndef FLARE_DATA_DIRNAME "VGen Notifier"     ; %APPDATA%\VGen Notifier (app.setPath('userData') em src/main.js)
 !define /ifndef FLARE_TEMP_DIRNAME "Flare-update"      ; %TEMP%\Flare-update (src/core/updater.js)
 !define /ifndef FLARE_PUBLISHER "7ZONE"
-!define /ifndef FLARE_SENTENCE "Avisos das suas redes, cada um no seu canal do Discord."
+!define /ifndef FLARE_SENTENCE "Avisa no PC ou no Discord quando algo acontece nas suas redes."
 !define FL_MARK ".flare-anterior"                       ; marca a cópia guardada da versão anterior
 
 Var fl_mode      ; install | repair | clean | uninstall
@@ -32,8 +32,8 @@ Var fl_chk
 Var fl_lblGo
 Var fl_lblStay
 Var fl_error
-# Tela escura: o próprio app (Flare.exe --setup) mostra as telas; o NSIS trabalha calado e conta o andamento em estado.txt.
-# Se a tela não abrir, ficam as telas do nsDialogs abaixo.
+# Dark screen: the app itself (Flare.exe --setup) shows the screens; NSIS works silently and reports progress in estado.txt.
+# If that screen does not open, the nsDialogs screens below are used.
 Var fl_tela         ; 1 = a tela escura está guiando (o instalador roda em modo calado)
 Var fl_uiDir        ; $PLUGINSDIR\tela, com app (cópia do app), estado.txt, escolha.txt, pronto e dados
 Var fl_uiProc       ; handle do processo da tela
@@ -54,7 +54,29 @@ Var fl_extra
   Var fl_wasInstalled
 !endif
 
-# ---------------------------------------------------------------- ajudas
+# "--after=<pid>": opened by another installer that is closing. Waits for it, because two can't be open at the same time.
+!macro FL_AFTER
+  Push $R0
+  Push $R1
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "--after=" $R1
+  ${IfNot} ${Errors}
+    System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i R1)p.R0'
+    ${If} $R0 P<> 0
+      System::Call 'kernel32::WaitForSingleObject(p R0, i 60000)'
+      System::Call 'kernel32::CloseHandle(p R0)'
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  Pop $R1
+  Pop $R0
+!macroend
+!macro preInit
+  !insertmacro FL_AFTER
+!macroend
+
+# ---------------------------------------------------------------- helpers
 
 !macro FL_ATTR PATH OUT
   System::Call 'kernel32::GetFileAttributesW(w "${PATH}")i.s'
@@ -80,7 +102,7 @@ Var fl_extra
   ${NSD_OnClick} $0 ${FUNC}
 !macroend
 
-# Botão vermelho com o verbo: rótulo clicável (botão comum do Windows não fica vermelho).
+# Red button with the verb: a clickable label (a standard Windows button can't be red).
 !macro FL_RED X Y W H TXT FUNC
   nsDialogs::CreateControl STATIC ${WS_VISIBLE}|${WS_CHILD}|${SS_CENTER}|${SS_NOTIFY}|0x200 0 ${X} ${Y} ${W} ${H} "${TXT}"
   Pop $0
@@ -89,7 +111,7 @@ Var fl_extra
   ${NSD_OnClick} $0 ${FUNC}
 !macroend
 
-# Cartão = "command link" do Windows (título + uma linha).
+# Card = Windows "command link" (title + one line).
 !macro FL_CARD STYLE Y TITLE NOTE FUNC
   nsDialogs::CreateControl BUTTON ${WS_VISIBLE}|${WS_CHILD}|${WS_TABSTOP}|${STYLE} 0 16u ${Y} -32u 34u "${TITLE}"
   Pop $0
@@ -98,7 +120,7 @@ Var fl_extra
   ${NSD_OnClick} $0 ${FUNC}
 !macroend
 
-# Andamento para a tela escura (só quando ela guia).
+# Progress for the dark screen (only when it is in charge).
 !macro FL_STEP PFX STEP
   ${If} $fl_tela == 1
     StrCpy $fl_uiStep "${STEP}"
@@ -106,11 +128,11 @@ Var fl_extra
   ${EndIf}
 !macroend
 
-# Funções usadas pelo instalador e pelo desinstalador (PFX = "" ou "un.").
+# Functions used by the installer and the uninstaller (PFX = "" or "un.").
 !macro FL_SHARED PFX
 
-# --- tela escura
-# estado.txt: "chave=valor" por linha, UTF-16. Troca o arquivo inteiro para a tela nunca ler pela metade.
+# --- dark screen
+# estado.txt: one "key=value" per line, UTF-16. The whole file is replaced so the screen never reads half of it.
 Function ${PFX}flUiWrite
   Push $R3
   FileOpen $R3 "$fl_uiDir\estado.tmp" w
@@ -122,6 +144,8 @@ Function ${PFX}flUiWrite
   FileWriteUTF16LE $R3 "botao=$fl_uiKind$\r$\n"
   FileWriteUTF16LE $R3 "pasta=$INSTDIR$\r$\n"
   FileWriteUTF16LE $R3 "exe=${APP_EXECUTABLE_FILENAME}$\r$\n"
+  FileWriteUTF16LE $R3 "instalador=$EXEPATH$\r$\n"
+  FileWriteUTF16LE $R3 "desinstalador=${UNINSTALL_FILENAME}$\r$\n"
   FileWriteUTF16LE $R3 "dadosPasta=$APPDATA\${FLARE_DATA_DIRNAME}$\r$\n"
   FileWriteUTF16LE $R3 "modo=$fl_mode$\r$\n"
   FileWriteUTF16LE $R3 "dados=$fl_delData$\r$\n"
@@ -137,7 +161,7 @@ Function ${PFX}flUiWrite
   Pop $R3
 FunctionEnd
 
-# Abre a tela (app em $fl_uiDir\app) e espera ela aparecer. $R0 = 1 abriu, 0 não (usa as telas antigas).
+# Opens the screen (app in $fl_uiDir\app) and waits for it to appear. $R0 = 1 opened, 0 not (uses the old screens).
 Function ${PFX}flUiLaunch
   StrCpy $fl_uiPhase "escolha"
   StrCpy $fl_uiStep ""
@@ -151,7 +175,7 @@ Function ${PFX}flUiLaunch
     StrCpy $R0 0
     Return
   ${EndIf}
-  # o StdUtils devolve "hProc:000004F4": vira número
+  # StdUtils returns "hProc:000004F4": convert it to a number
   StrCpy $R2 $R1 6
   ${If} $R2 != "hProc:"
     StrCpy $fl_uiPhase "sair"         ; sem o handle não dá para acompanhar: a tela fecha sozinha
@@ -180,8 +204,8 @@ Function ${PFX}flUiLaunch
   StrCpy $R0 0
 FunctionEnd
 
-# Espera a escolha. $R0 = install | repair | clean | uninstall, ou "" (a janela fechou sem escolher). $R1 = 1 apagar dados.
-# $R4 = idioma escolhido para o app (pt | en | "" = deixa como está).
+# Waits for the choice. $R0 = install | repair | clean | uninstall, or "" (window closed without choosing). $R1 = 1 delete data.
+# $R4 = language chosen for the app (pt | en | "" = leave as is).
 Function ${PFX}flUiWaitChoice
   StrCpy $R0 ""
   StrCpy $R1 0
@@ -218,7 +242,7 @@ Function ${PFX}flUiWaitChoice
   ${EndIf}
 FunctionEnd
 
-# Espera a tela fechar (no fim ela fecha sozinha ou com "Fechar") e os processos dela soltarem os arquivos.
+# Waits for the screen to close (by itself at the end, or with "Close") and for its processes to release the files.
 Function ${PFX}flUiWaitExit
   StrCmp $fl_uiProc "" fl_weEnd
   Push $R3
@@ -255,8 +279,8 @@ Function ${PFX}flUiFail
   Call ${PFX}flUiWaitExit
 FunctionEnd
 
-# O app está aberto? $R0 = 1 sim, 0 não. Rápido: um .exe em uso não abre para escrita
-# (todos os processos do Electron usam o mesmo .exe).
+# Is the app open? $R0 = 1 yes, 0 no. Fast: a running .exe can't be opened for writing
+# (all Electron processes use the same .exe).
 Function ${PFX}flIsRunning
   StrCpy $R0 0
   ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
@@ -270,18 +294,19 @@ Function ${PFX}flIsRunning
   ${EndIf}
 FunctionEnd
 
-# Encerra os processos que rodam de dentro da pasta do programa (menos este instalador).
+# Ends the processes that run from inside the program folder (except this installer).
+# One stuck while closing has no ExecutablePath and still holds the .exe: it is found by its command line.
 Function ${PFX}flKill
   System::Call 'kernel32::GetCurrentProcessId()i.r9'
   System::Call 'kernel32::SetEnvironmentVariable(t "FLARE_DIR", t "$INSTDIR\")'
   System::Call 'kernel32::SetEnvironmentVariable(t "FLARE_SELF", t "$9")'
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "if ($$env:FLARE_DIR.Length -lt 8 -or -not $$env:FLARE_DIR.EndsWith('\')) { exit 2 }; Get-CimInstance Win32_Process | ? { $$_.ProcessId -ne [int]$$env:FLARE_SELF -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase') } | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "if ($$env:FLARE_DIR.Length -lt 8 -or -not $$env:FLARE_DIR.EndsWith('\')) { exit 2 }; Get-CimInstance Win32_Process | ? { $$_.ProcessId -ne [int]$$env:FLARE_SELF -and (($$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase')) -or (-not $$_.ExecutablePath -and $$_.CommandLine -and $$_.CommandLine.TrimStart([char]34).StartsWith($$env:FLARE_DIR, 'OrdinalIgnoreCase'))) } | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
   Pop $R0                     ; sem PowerShell não encerra nada pelo nome (poderia ser outra cópia): pede para fechar
 FunctionEnd
 
-# Fecha o app. Atualização pelo app: ele já está saindo sozinho, então espera até 15 s.
-# O Flare fica na bandeja e não atende pedido de fechar janela, então depois da espera é encerrado.
-# Os arquivos dele são gravados por troca (tmp + rename), então isso não corrompe nada. $R0 = 0 fechou, 1 não.
+# Closes the app. In-app update: it is already quitting, so wait up to 15 s.
+# Flare lives in the tray and ignores window close requests, so after the wait it is ended.
+# Its files are written by swap (tmp + rename), so this corrupts nothing. $R0 = 0 closed, 1 not.
 Function ${PFX}flCloseApp
   Call ${PFX}flIsRunning
   StrCmp $R0 1 0 fl_done
@@ -311,7 +336,7 @@ Function ${PFX}flCloseApp
   StrCpy $R0 0
 FunctionEnd
 
-# Apaga uma pasta sem seguir atalhos de pasta (junction/symlink): o RMDir /r do NSIS 3.04 segue e apaga o destino.
+# Deletes a folder without following folder links (junction/symlink): RMDir /r in NSIS 3.04 follows them and deletes the target.
 Function ${PFX}flDelTree
   Exch $R5
   Push $R6
@@ -345,7 +370,7 @@ Function ${PFX}flDelTree
   Pop $R5
 FunctionEnd
 
-# Apaga um caminho (arquivo ou pasta) se existir. Atalho de pasta: só o atalho.
+# Deletes a path (file or folder) if it exists. For a folder link, only the link.
 Function ${PFX}flRemove
   Exch $R5
   Push $R8
@@ -366,8 +391,8 @@ Function ${PFX}flRemove
   Pop $R5
 FunctionEnd
 
-# A pasta do programa pode ser apagada? Absoluta, não é raiz nem pasta do sistema/usuário, não é atalho.
-# Entrada: pilha = caminho. Saída: $R0 = 1 pode, 0 não.
+# Can the program folder be deleted? Absolute, not a root nor a system/user folder, not a link.
+# Input: stack = path. Output: $R0 = 1 yes, 0 no.
 Function ${PFX}flPathOk
   Exch $R5
   Push $R6
@@ -416,8 +441,8 @@ Function ${PFX}flPathOk
   Pop $R5
 FunctionEnd
 
-# Ajustes, login e dados do Flare: só os nomes abaixo, dentro de %APPDATA%\<pasta do Flare>.
-# Arquivos que a pessoa pôs lá ficam (e aí a pasta também fica).
+# Flare settings, login and data: only the names below, inside %APPDATA%\<Flare folder>.
+# Files the user put there stay (and so does the folder).
 Function ${PFX}flWipeData
   Push $R9
   StrCpy $R9 "$APPDATA\${FLARE_DATA_DIRNAME}"
@@ -436,13 +461,13 @@ Function ${PFX}flWipeData
   Pop $R9
 FunctionEnd
 
-# "Iniciar com o Windows": o valor que o app grava com app.setLoginItemSettings (nome = AppUserModelId = appId).
+# "Start with Windows": the value the app writes with app.setLoginItemSettings (name = AppUserModelId = appId).
 Function ${PFX}flDropRun
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_ID}"
 FunctionEnd
 
-# Cópia do instalador guardada pelo electron-builder e downloads do atualizador. Só ao desinstalar.
+# Installer copy kept by electron-builder and updater downloads. Only when uninstalling.
 Function ${PFX}flDropCaches
   !ifdef APP_INSTALLER_STORE_FILE
     ${If} "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}" != "$EXEPATH"
@@ -458,7 +483,7 @@ Function ${PFX}flDropCaches
   ${EndIf}
 FunctionEnd
 
-# Esconde (0) ou mostra (5) o cabeçalho e os botões de baixo da janela.
+# Hides (0) or shows (5) the window header and the bottom buttons.
 Function ${PFX}flFrame
   Exch $R0
   Push $R1
@@ -477,7 +502,7 @@ Function ${PFX}flFrame
   Pop $R0
 FunctionEnd
 
-# Página que ocupa a janela toda, fundo branco.
+# Page that fills the whole window, white background.
 Function ${PFX}flNewPage
   ${If} $fl_fTitle == ""
     CreateFont $fl_fTitle "Segoe UI" 15 700
@@ -513,7 +538,7 @@ Function ${PFX}flGo
   SendMessage $HWNDPARENT 0x408 1 0
 FunctionEnd
 
-# --- tela "o app está aberto"
+# --- "the app is open" screen
 Function ${PFX}flRunningPre
   Call ${PFX}flIsRunning
   StrCmp $R0 1 +2
@@ -532,7 +557,7 @@ Function ${PFX}flRunningLeave
   Call ${PFX}flFrame
 FunctionEnd
 
-# --- tela de confirmação (Instalação limpa / Desinstalar)
+# --- confirmation screen (Clean install / Uninstall)
 Function ${PFX}flConfirmLists
   ${If} $fl_mode == "clean"
     StrCpy $R0 "•  Ajustes e canais$\r$\n•  Login das redes$\r$\n•  Histórico e registros$\r$\n•  Iniciar com o Windows"
@@ -609,7 +634,7 @@ FunctionEnd
 
 !macroend
 
-# Itens da pasta de dados ($R9). Arquivos do Flare (src/core/store.js, src/main.js) e do Electron/Chromium.
+# Items in the data folder ($R9). Files from Flare (src/core/store.js, src/main.js) and from Electron/Chromium.
 !macro FL_DATA_ITEM PFX NAME
   Push "$R9\${NAME}"
   Call ${PFX}flRemove
@@ -658,6 +683,16 @@ FunctionEnd
   !insertmacro FL_DATA_ITEM "${PFX}" "blob_storage"
   !insertmacro FL_DATA_ITEM "${PFX}" "shared_proto_db"
   !insertmacro FL_DATA_ITEM "${PFX}" "Shared Dictionary"
+  !insertmacro FL_DATA_ITEM "${PFX}" "backup"
+  !insertmacro FL_DATA_ITEM "${PFX}" "Cache"
+  !insertmacro FL_DATA_ITEM "${PFX}" "Code Cache"
+  !insertmacro FL_DATA_ITEM "${PFX}" "GPUCache"
+  !insertmacro FL_DATA_ITEM "${PFX}" "GPUPersistentCache"
+  !insertmacro FL_DATA_ITEM "${PFX}" "DawnGraphiteCache"
+  !insertmacro FL_DATA_ITEM "${PFX}" "DawnWebGPUCache"
+  !insertmacro FL_DATA_ITEM "${PFX}" "GrShaderCache"
+  !insertmacro FL_DATA_ITEM "${PFX}" "ShaderCache"
+  !insertmacro FL_DATA_ITEM "${PFX}" "Extension State"
   !insertmacro FL_DATA_ITEM "${PFX}" "Extension State"
   !insertmacro FL_DATA_ITEM "${PFX}" "VideoDecodeStats"
   !insertmacro FL_DATA_ITEM "${PFX}" "Dictionaries"
@@ -674,11 +709,11 @@ FunctionEnd
   !insertmacro FL_DATA_ITEM "${PFX}" "ShaderCache"
 !macroend
 
-# ---------------------------------------------------------------- instalador
+# ---------------------------------------------------------------- installer
 
 !ifndef BUILD_UNINSTALLER
 
-# Roda antes da seção de instalação do electron-builder (índice 0; a dela é 1, conferido em customInstall).
+# Runs before electron-builder's install section (index 0; theirs is 1, checked in customInstall).
 Section "-flare"
   SetAutoClose true
   Call flPreSection
@@ -689,7 +724,7 @@ SectionEnd
   Call flUiInit
 !macroend
 
-# Sempre "só para mim" (pasta do usuário, sem administrador): pula a tela de escolha.
+# Always current user only (user folder, no administrator): skips the scope page.
 !macro customInstallMode
   StrCpy $isForceCurrentInstall "1"
 !macroend
@@ -726,8 +761,8 @@ SectionEnd
 !macro customWelcomePage
   !insertmacro FL_SHARED ""
 
-  # Instalação interrompida (ex.: Cancelar no meio): volta a versão guardada.
-  # Antes de apagar a pasta pela metade, fecha o app que roda dela; não fechou: não mexe (a cópia guardada fica).
+  # Interrupted installation (e.g. Cancel midway): restores the saved version.
+  # Before deleting the half-installed folder, close the app running from it; if it didn't close, touch nothing (the saved copy stays).
   Function flRecover
     ${If} ${FileExists} "$INSTDIR.anterior\${FL_MARK}"
       SetOutPath "$TEMP"
@@ -765,8 +800,8 @@ SectionEnd
     ${EndIf}
   FunctionEnd
 
-  # Antes de mexer: fecha o app e guarda a versão instalada ao lado ("<pasta>.anterior").
-  # Não deu para fechar o app: avisa (na tela escura ou numa caixa) e sai sem mexer em nada.
+  # Before any change: close the app and keep the installed version next to it ("<folder>.anterior").
+  # The app could not be closed: warn (on the dark screen or in a box) and leave without changing anything.
   Function flCantClose
     ${If} $fl_tela == 1
       StrCpy $fl_errCode "fechar"
@@ -800,8 +835,8 @@ SectionEnd
     ${If} $R0 != 1
       Return
     ${EndIf}
-    # Já existe "<pasta>.anterior": ou não é nossa, ou é a cópia que flRecover não conseguiu pôr de volta.
-    # Nos dois casos ela fica como está e a instalação segue sem cópia nova.
+    # "<folder>.anterior" already exists: either it isn't ours, or it is the copy flRecover could not put back.
+    # In both cases it stays as it is and the installation continues without a new copy.
     ${If} ${FileExists} "$INSTDIR.anterior\*.*"
       DetailPrint "Já existe $INSTDIR.anterior: fica como está."
       Return
@@ -858,7 +893,7 @@ SectionEnd
       Push "$fl_backup"
       Call flRemove
     ${EndIf}
-    # "Aplicativos instalados": editor, e "Modificar" abre esta tela (cópia do instalador guardada pelo electron-builder)
+    # "Installed apps": publisher, and "Modify" opens this screen (installer copy kept by electron-builder)
     WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" Publisher "${FLARE_PUBLISHER}"
     !ifdef APP_INSTALLER_STORE_FILE
       ${If} ${FileExists} "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
@@ -866,7 +901,7 @@ SectionEnd
         WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" ModifyPath '"$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"'
       ${EndIf}
     !endif
-    # quem apagou o atalho da área de trabalho não ganha outro ao atualizar ou reparar
+    # if the user deleted the desktop shortcut, updating or repairing doesn't create another
     ${If} $fl_wasInstalled == 1
     ${AndIf} $fl_hadDesktop == 0
     ${AndIf} $fl_mode != "clean"
@@ -875,7 +910,7 @@ SectionEnd
     ${EndIf}
   FunctionEnd
 
-  # Falhou: tira o que ficou pela metade e põe a versão anterior de volta.
+  # Failed: remove the partial files and put the previous version back.
   Function flRollback
     DetailPrint "Falhou: $fl_error"
     SetOutPath "$PLUGINSDIR"
@@ -920,7 +955,7 @@ SectionEnd
     ${EndIf}
   FunctionEnd
 
-  # Desinstalar pela tela do instalador: roda o desinstalador instalado (calado, mantém dados) e completa.
+  # Uninstall from the installer screen: runs the installed uninstaller (silent, keeps data) and finishes the job.
   Function flDoUninstall
     Call flCloseApp
     ${If} $R0 == 1
@@ -943,7 +978,7 @@ SectionEnd
       CopyFiles /SILENT "$R0" "$PLUGINSDIR\desinstalar.exe"
       ExecWait '"$PLUGINSDIR\desinstalar.exe" /S /currentuser _?=$INSTDIR' $R2
     ${EndIf}
-    # o que sobrou (desinstalador ausente ou antigo)
+    # leftovers (missing or old uninstaller)
     SetOutPath "$PLUGINSDIR"
     ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
       Push "$INSTDIR"
@@ -990,7 +1025,7 @@ SectionEnd
     SectionSetFlags 1 $R0
   FunctionEnd
 
-  # --- tela inicial
+  # --- start screen
   Function flPick
     Pop $0
     ${If} $0 == $R7
@@ -1015,7 +1050,7 @@ SectionEnd
     Call flNewPage
     System::Call 'kernel32::GetModuleHandleW(p 0)p.r4'
     ${If} $fl_instVer == ""
-      # primeira instalação: ícone, nome, uma frase e "Instalar"
+      # first installation: icon, name, one sentence and "Install"
       IntOp $5 $2 - 64
       IntOp $5 $5 / 2
       ${NSD_CreateIcon} $5 34u 64 64 ""
@@ -1087,9 +1122,9 @@ SectionEnd
     SendMessage $HWNDPARENT 0x408 -1 0
   FunctionEnd
 
-  # --- tela escura: antes de qualquer mudança, tira o app numa pasta temporária e abre "Flare.exe --setup".
-  # Escolheu: o instalador segue calado com o mesmo caminho das telas antigas, contando o andamento à tela.
-  # Fechou sem escolher: sai sem mexer em nada. A tela não abriu: telas antigas (nsDialogs).
+  # --- dark screen: before any change, extracts the app to a temporary folder and opens "Flare.exe --setup".
+  # Choice made: the installer goes on silently through the same path as the old screens, reporting progress to the screen.
+  # Closed without choosing: leaves without changes. Screen didn't open: old screens (nsDialogs).
   Function flUiInit
     StrCpy $fl_tela 0
     StrCpy $fl_lang ""
@@ -1122,7 +1157,7 @@ SectionEnd
       InitPluginsDir
       StrCpy $fl_uiDir "$PLUGINSDIR\tela"
       CreateDirectory "$fl_uiDir\app"
-      # o mesmo pacote que a seção de instalação usa (o NSIS guarda os bytes uma vez só)
+      # the same package the install section uses (NSIS stores the bytes only once)
       !ifdef COMPRESS
         SetCompress off
       !endif
@@ -1173,7 +1208,7 @@ SectionEnd
     !endif
   FunctionEnd
 
-  # Fim com a tela escura: mostra "pronto" ou o erro, espera a janela fechar e abre o app.
+  # End with the dark screen: shows "done" or the error, waits for the window to close and opens the app.
   Function .onInstSuccess
     ${If} $fl_tela == 1
       StrCpy $fl_uiStep ""
@@ -1207,7 +1242,7 @@ SectionEnd
   Page custom flRunningPre flRunningLeave
 !macroend
 
-# Barra de progresso: título certo quando a tela inicial foi "Desinstalar".
+# Progress bar: correct title when "Uninstall" was picked on the start screen.
 !macro customPageAfterChangeDir
   Function flInstShow
     ${If} $fl_mode == "uninstall"
@@ -1219,7 +1254,7 @@ SectionEnd
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW flInstShow
 !macroend
 
-# Fim: deu certo → abre o app e fecha o instalador; desinstalou ou falhou → uma tela curta.
+# End: success opens the app and closes the installer; uninstall or failure shows a short screen.
 !macro customFinishPage
   Function flDonePre
     ${If} $fl_mode != "uninstall"
@@ -1252,11 +1287,12 @@ SectionEnd
 
 !endif
 
-# ---------------------------------------------------------------- desinstalador
+# ---------------------------------------------------------------- uninstaller
 
 !ifdef BUILD_UNINSTALLER
 
 !macro customUnInit
+  !insertmacro FL_AFTER
   StrCpy $fl_mode "uninstall"
   StrCpy $fl_delData 0
   StrCpy $fl_error ""
@@ -1307,7 +1343,7 @@ SectionEnd
   ${EndIf}
 !macroend
 
-# No lugar do RMDir /r do modelo: confere a pasta e não segue atalhos de pasta.
+# Replaces the template's RMDir /r: checks the folder and doesn't follow folder links.
 !macro customRemoveFiles
   SetOutPath $TEMP
   Call un.flRemoveInstDir
@@ -1330,7 +1366,7 @@ SectionEnd
       Return
     ${EndIf}
     ${If} ${isUpdated}
-      # atualização pelo modelo antigo: tudo ou nada (arquivo em uso → não apaga nada)
+      # update through the old template: all or nothing (file in use: deletes nothing)
       ClearErrors
       Rename "$INSTDIR" "$INSTDIR.apagar"
       ${If} ${Errors}
@@ -1344,8 +1380,8 @@ SectionEnd
     ${EndIf}
   FunctionEnd
 
-  # --- tela escura (Desinstalar em "Aplicativos instalados"): copia o app instalado para uma pasta temporária,
-  # abre a confirmação dele e segue calado. A tela não abriu: telas antigas.
+  # --- dark screen (Uninstall in "Installed apps"): copies the installed app to a temporary folder,
+  # opens its confirmation and goes on silently. Screen didn't open: old screens.
   Function un.flUiInit
     StrCpy $fl_tela 0
     StrCpy $fl_uiProc ""

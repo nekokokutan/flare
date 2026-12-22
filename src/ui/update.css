@@ -1,4 +1,4 @@
-/* Pop-up de versão nova: janela própria, no meio da tela, sem depender das notificações do Windows */
+/* New version pop-up: its own window, centered on screen, independent of Windows notifications */
 body { display: flex; flex-direction: column; padding: 26px 24px 20px; background: var(--sheet); border: 1px solid var(--edge); border-radius: 8px; animation: in .42s var(--spring); }
 body.out { opacity: 0; transform: translateY(8px); transition: opacity .16s ease-in, transform .16s ease-in; }
 @keyframes in { from { opacity: 0; transform: translateY(14px); } }

@@ -8,12 +8,12 @@ const crypt = { encrypt: (s) => Buffer.from(s).toString('base64'), decrypt: (s) 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'avisante-'));
 const H1 = 'https://discord.com/api/webhooks/1/aaa', H2 = 'https://discord.com/api/webhooks/2/bbb';
 
-// Discord de mentira, mas por HTTP de verdade: registra o que chegou em cada webhook.
+// Fake Discord over real HTTP: records what reached each webhook.
 async function discord() {
   const got = []; const script = [];
   const srv = http.createServer((q, s) => { let b = ''; q.on('data', (c) => (b += c)); q.on('end', () => { const r = script.shift() || [204]; got.push({ url: q.url, status: r[0], body: JSON.parse(b || 'null') }); s.writeHead(r[0], { 'content-type': 'application/json' }); s.end(r[0] === 204 ? undefined : JSON.stringify(r[1] || {})); }); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  srv.unref(); // teste que falha não segura o processo aberto
+  srv.unref(); // a failing test doesn't keep the process open
   const base = 'http://127.0.0.1:' + srv.address().port;
   return { got, script, close: () => srv.close(), ok: () => got.filter((g) => g.status === 204), fetch: (routes) => async (u, o) => {
     if (u.startsWith('https://discord.com')) return fetch(base + new URL(u).pathname, o);

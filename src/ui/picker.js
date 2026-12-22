@@ -1,8 +1,8 @@
-// Seletor de cor do Flare: cores prontas, ajuste livre, código HEX e o botão que volta ao padrão, sempre à vista.
+// Flare color picker: ready colors, free adjustment, HEX code and the reset button, always visible.
 const SWATCHES = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#30b0ff', '#5e5ce6', '#bf5af2', '#ff2d92', '#f7941d', '#b8ff26', '#7ee8fa', '#9146ff', '#ffffff', '#8e8e93', '#000000'];
 const hsvHex = (h, s, v) => { const f = (n) => { const k = (n + h / 60) % 6; return Math.round((v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255).toString(16).padStart(2, '0'); }; return '#' + f(5) + f(3) + f(1); };
 const hexHsv = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), v = Math.max(r, g, b), d = v - Math.min(r, g, b); return [!d ? 0 : (v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60, v ? d / v : 0, v]; };
-// value: cor de agora; base: a cor padrão; onMove a cada mexida, onSave(cor, ou '' para o padrão) ao soltar.
+// value: current color; base: the default color; onMove on every change, onSave(color, or '' for the default) on release.
 function openColor(anchor, { value, base, isBase, label = T('Padrão'), onMove, onSave }) {
   document.querySelector('#color')?.remove();
   const p = document.createElement('div');
@@ -36,7 +36,7 @@ function openColor(anchor, { value, base, isBase, label = T('Padrão'), onMove, 
   hex.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); p.hidePopover(); } });
   p.addEventListener('click', (e) => { const b = e.target.closest('.sq'); if (b) { set(b.dataset.c); save(); } else if (e.target.closest('.base')) { set(base); std = true; paint(); save(); } });
   p.addEventListener('toggle', (e) => { if (e.newState === 'closed') setTimeout(() => p.remove(), 250); });
-  (anchor.closest('dialog') || document.body).append(p); // dentro da folha: fora dela, nada responde
+  (anchor.closest('dialog') || document.body).append(p); // inside the sheet: outside it, nothing responds
   p.showPopover(); paint();
   const a = anchor.getBoundingClientRect(), w = p.offsetWidth, t = p.offsetHeight;
   p.style.left = Math.max(10, Math.min(innerWidth - w - 10, a.right - w)) + 'px';

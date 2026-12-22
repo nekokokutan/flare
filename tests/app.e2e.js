@@ -1,15 +1,15 @@
-// Abre o app de verdade, escondido e mudo, e usa a tela por cliques.
-// Uso: electron tests/app.e2e.js <pasta-de-saida>
-// O Discord é um servidor local; YouTube e Bluesky são os sites reais.
+// Opens the real app, hidden and muted, and drives the screen with clicks.
+// Usage: electron tests/app.e2e.js <output-folder>
+// Discord is a local server; YouTube and Bluesky are the real sites.
 const { app, BrowserWindow, nativeTheme, Tray } = require('electron');
-process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // erro no teste: só no console, nunca janela na tela
+process.on('uncaughtException', (e) => { console.log('ERRO', e.stack || String(e)); process.exit(1); }); // test error: console only, never a window on screen
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const out = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'flare-fotos-'));
 fs.mkdirSync(out, { recursive: true });
 process.env.AVISANTE_TEST = '1';
 process.env.VGEN_NOTIFIER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'avisante-e2e-'));
 app.commandLine.appendSwitch('mute-audio');
-nativeTheme.themeSource = 'light'; // Windows claro: o app tem que continuar escuro
+nativeTheme.themeSource = 'light'; // light Windows: the app must stay dark
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const got = [], patched = [];
 const dead = new Set();
@@ -45,8 +45,8 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     for (let i = 0; ; i++) try { return await win.webContents.capturePage(undefined, { stayHidden: true }); } catch (e) { if (i > 8) throw e; await sleep(120); }
   }
   async function shot(name, w = 960, h = 760) {
-    win.setContentSize(w + 48, h + 48); // + a folga da sombra da moldura
-    // Janela escondida só desenha quando é capturada: capturas extras deixam a animação terminar.
+    win.setContentSize(w + 48, h + 48); // + the room for the frame shadow
+    // A hidden window only draws when captured: extra captures let the animation finish.
     await sleep(150);
     for (let i = 0; i < 4; i++) { await cap(); await sleep(170); }
     const over = await js(`(()=>{const o=[];for(const e of document.querySelectorAll('body *')){const r=e.getBoundingClientRect();if(!r.width||e.closest('#toast,.switch')||e.matches('.demo,canvas.fx'))continue;if(e.classList.contains('line')&&e.querySelector('.switch'))continue; /* área de clique da chave */ if(r.right>innerWidth+1)o.push(e.className||e.tagName);if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible'&&e.clientWidth&&!['SPAN','svg'].includes(e.tagName))o.push('vaza:'+(e.className||e.tagName))}return [...new Set(o)]})()`);
@@ -58,7 +58,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await until(`document.querySelector('.empty')`, 'tela vazia');
   await shot('vazio');
   ok(await js(`matchMedia('(prefers-color-scheme: dark)').matches`), 'escuro mesmo com o Windows claro');
-  // Estado de fábrica, sem nenhum aviso: tudo do aviso na tela já está à vista
+  // Factory state, without alerts: everything about the on-screen alert is already visible
   await click('[data-page=naTela]'); await sleep(400);
   ok(await js(`!S.settings.screen.on&&!!document.querySelector('.mini')&&document.querySelectorAll('.spot').length===9*S.settings.displays.length&&['[data-chg=scale]','[data-chg=stay]','[data-chg=fxKind][data-k=border]','[data-chg=fxKind][data-k=glow]','[data-k=windows]','[data-chg=sound]','.demo canvas.fx'].every(q=>document.querySelector(q))&&document.querySelectorAll('.well[data-id]:not([data-net])').length===S.networks.length`), 'de fábrica, desligado: monitor, posição, tamanho, duração e todas as cores à vista');
   await shot('natela-fabrica'); await shot('natela-estreito', 640, 520); await shot('natela-largo', 1600, 900); win.setContentSize(1008, 808);
@@ -71,13 +71,13 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await js(`call('settings',{screen:{pos:'top',on:false}})`); await sleep(200); await js(`call('settings',{screen:{on:false}})`); await until('!S.settings.screen.on', 'volta ao de fábrica'); await click('[data-page=avisos]'); await until(`document.querySelector('.empty')`, 'vazio');
   await click('[data-act=add]'); await until(`document.querySelector('.grid')`, 'redes');
   await shot('redes');
-  // Primeiro uso: escolhe o YouTube sem ter canal nenhum
+  // First use: picks YouTube without any channel
   await click('[data-act=pick][data-id=youtube]'); await until(`document.querySelector('[name=q]')`, 'busca');
   ok(await js(`document.activeElement.name==='q'`), 'o campo de busca já vem com foco');
   await type('[name=q]', '@canal-que-nao-existe-918273'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent`, 'erro de busca');
   await shot('busca-erro');
   await type('[name=q]', '@YouTube'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'tipos de aviso');
-  // Sem Discord nenhum: já vem pronto para avisar na tela, e dá para testar antes de salvar
+  // Without Discord: ready to alert on screen, and can be tested before saving
   ok(await js(`document.querySelector('[data-act=wherePc]').getAttribute('aria-checked')==='true'&&document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='false'`), 'sem Discord: o aviso já vem na tela do PC');
   await shot('novo-sem-discord');
   const pageOf = (f) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(f));
@@ -87,7 +87,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await click('[data-act=wherePc]'); await click('[data-act=saveSource]'); await until(`document.querySelector('section.card')&&!document.querySelector('#sheet').open`, 'salvo sem Discord');
   await until(`S.sources[0].pc&&S.settings.screen.on&&S.sources[0].status?.ok`, 'lida', 15000); ok(true, 'aviso criado e lido sem nenhum canal do Discord'); await shot('lista-so-tela');
   await js(`(()=>{const x=S.sources[0];window.__id=x.id})()`);
-  // Ligar o Discord sem ter canal: já leva a colar o link
+  // Turning on Discord without a channel: leads to pasting the link
   await click('section.card [data-act=edit]'); await until(`document.querySelector('[data-act=whereDc]')`, 'editar'); await click('[data-act=whereDc]'); await until(`document.querySelector('[name=url]')`, 'novo canal');
   await shot('novo-canal');
   await click('[data-act=back]'); await until(`document.querySelector('[data-act=whereDc]')`, 'volta'); ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='false'`), 'voltar sem colar: Discord continua desligado'); await click('[data-act=whereDc]'); await until(`document.querySelector('[name=url]')`, 'novo canal');
@@ -95,9 +95,9 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await type('[name=url]', base + '/videos'); await type('[name=name]', 'vídeos'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta aos tipos');
   ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='true'&&document.querySelector('[data-chg=dcChannel]').selectedOptions[0].textContent==='vídeos'`), 'canal criado já vem ligado e escolhido');
   ok(await js(`document.querySelectorAll('#sheet select:not([data-chg=evSound])').length===1`), 'um canal só para o aviso inteiro'); await shot('editar-dois-lugares');
-  // Ajustar monitor, posição e tamanho sem sair do aviso
+  // Adjust monitor, position and size without leaving the alert
   await click('[data-act=screenPage]'); await until(`document.querySelector('#sheet .mini')`, 'ajustar'); await shot('ajustar-no-aviso'); await shot('ajustar-no-aviso-estreito', 640, 520); win.setContentSize(1008, 808); await click('#sheet .spot.bottom'); await until(`S.settings.screen.pos==='bottom'&&document.querySelector('#sheet .mini.bottom')`, 'muda ali'); await click('.sf .main'); await until(`document.querySelector('[data-chg=dcChannel]')`, 'volta ao aviso'); ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='true'`), 'ajustar a tela e voltar não perde nada do aviso'); await js(`call('settings',{screen:{pos:'top'}})`);
-  // Um canal para cada tipo
+  // One channel for each type
   await click('[data-act=split]'); await until(`document.querySelector('[data-chg=evChannel][data-ev=short]')`, 'separado');
   await choose('[data-chg=evChannel][data-ev=short]', 'Novo canal…'); await until(`document.querySelector('[name=url]')`, 'segundo canal');
   await type('[name=url]', base + '/shorts'); await type('[name=name]', 'shorts'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta 2');
@@ -109,26 +109,26 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await click('[data-act=saveSource]'); await until(`document.querySelector('section.card')&&!document.querySelector('#sheet').open`, 'aviso na lista');
   await until(`S.sources[0].events.short.channelId===S.channels[1].id&&S.sources[0].events.video.channelId===S.channels[0].id&&S.sources[0].events.short.mention==='everyone'&&S.sources[0].pc`, 'salvar por tipo'); ok(true, 'cada tipo salvo no seu canal'); const first = got.splice(0);
   ok(got.length === 0, 'adicionar não dispara avisos antigos');
-  // Segunda rede real
+  // Second real network
   await click('[data-act=add]'); await click('[data-act=pick][data-id=bluesky]'); await type('[name=q]', 'bsky.app'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'bluesky');
   ok(await js(`document.querySelector('[data-chg=dcChannel]').selectedOptions[0].textContent==='vídeos'&&document.querySelector('[data-act=wherePc]').getAttribute('aria-checked')==='true'`), 'segundo aviso: já vem com o canal e a tela usados antes'); await click('[data-act=saveSource]'); await until(`document.querySelectorAll('section.card').length===2&&!document.querySelector('#sheet').open`, 'dois avisos');
   await sleep(2500);
   ok(await js(`S.sources.every(s=>s.status&&s.status.ok)`), 'as duas redes reais foram lidas');
-  // Reabrir para editar mostra a separação por tipo
+  // Reopening to edit shows the split by type
   await click('section.card:last-of-type [data-act=edit]'); await until(`document.querySelector('[data-chg=evChannel][data-ev=short]')`, 'separação guardada'); ok(await js(`document.querySelector('[data-chg=evChannel][data-ev=short]').selectedOptions[0].textContent==='shorts'`), 'editar mostra um canal por tipo');
   await js(`document.querySelector('[data-chg=evChannel][data-ev=video]').scrollIntoView({block:'center'})`); await js(`document.querySelector('[data-chg=evChannel][data-ev=video]').showPicker()`); await shot('menu'); await js(`document.activeElement.blur(); document.querySelectorAll('select').forEach(s=>s.matches(':open')&&s.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})))`);
   await click('[data-act=close]'); await sleep(3200);
   ok(!(await js(`!!document.querySelector('#page select')`)), 'a lista só mostra');
   await shot('avisos'); await shot('avisos-estreito', 640, 520); await shot('avisos-largo', 1600, 900);
   win.setContentSize(1008, 808);
-  // Webhook apagado
+  // Deleted webhook
   dead.add('/shorts');
   await click('[data-page=canais]'); await click('#page .row.chan:nth-of-type(2) [data-act=channel]'); await until(`document.querySelector('#sheet [data-act=testChannel]')`, 'folha do canal'); await click('#sheet [data-act=testChannel]'); await until(`S.channels.some(c=>c.error)`, 'canal com erro');
   await click('[data-act=close]'); await sleep(3200); await shot('contas-canais');
   await js(`S.channels.filter(c=>c.error).length`);
   await click('[data-page=atividade]'); await shot('atividade');
   await click('[data-page=contas]'); await shot('contas');
-  // Aviso de conta desconectada: canal e marcação próprios
+  // Disconnected account alert: its own channel and mention
   await choose('[data-chg=loginChannel]', 'vídeos'); await click('[data-act=marks][data-login]'); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markFlip][data-key2=here]'); await click('.sf .main'); await until(`S.settings.loginAlert.channelId===S.channels[0].id&&S.settings.loginAlert.mention==='here'`, 'salva o aviso de login');
   let c0 = got.length; await click('[data-act=loginTest]'); while (got.length === c0) await sleep(30);
   ok(got.at(-1).url === '/videos' && !got.at(-1).body.content, 'teste do aviso de login chega no canal escolhido, sem marcar');
@@ -147,7 +147,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   ok(await js(`document.querySelector('.sf .err').textContent===''`), 'logado: some o "desconectou" e mostra Conectado');
   await click('[data-act=disconnect]'); await click('#alert [value=y]'); await until('!S.accounts.x', 'desconecta');
   await click('[data-act=close]'); await sleep(250);
-  // Entrar numa rede a partir de "Novo aviso": a janela fecha sozinha e a tela segue para o próximo passo
+  // Signing in from "New alert": the window closes by itself and the screen goes to the next step
   { const xwin = () => BrowserWindow.getAllWindows().find((w) => w !== win && w.isVisible() && w.getTitle() === 'X');
     await click('[data-page=avisos]'); await click('[data-act=add]'); await click('[data-act=pick][data-id=x]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'entrar'); await click('[data-act=siteOpen]');
     for (let i = 0; i < 60 && !xwin(); i++) await sleep(50); ok(xwin(), 'abre a janela do X');
@@ -159,15 +159,15 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await click('[data-page=ajustes]'); await shot('ajustes');
   await click('[data-act=pause]'); await until('S.paused', 'pausa'); await click('[data-page=avisos]'); await shot('pausado');
   await click('[data-act=resume]'); await until('!S.paused', 'retoma');
-  // Conta que caiu: a tela mostra onde reconectar
+  // Disconnected account: the screen shows where to reconnect
   await js(`(()=>{const r0=render;window.undo=()=>{render=r0};render=()=>{const s=S;s.sources[0].status={ok:false,kind:'auth',error:'O acesso à Twitch venceu. Conecte de novo em Contas.'};s.sources[0].network='twitch';s.accounts.twitch={label:'lony'};r0()};render()})()`);
   await shot('conta-caiu'); ok(await js(`!!document.querySelector('.foot [data-act=account][data-id=twitch]')`), 'aviso parado mostra Reconectar');
   await click('.foot [data-act=account]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'reconectar'); await shot('reconectar'); await click('[data-act=close]'); await js('undo()'); await js(`call('snapshot').then(s=>{S=s;render()})`); await sleep(250);
-  // Remover pede confirmação
+  // Removing asks for confirmation
   await click('section.card [data-act=edit]'); await sleep(200); await click('[data-act=removeSource]'); await until(`document.querySelector('#alert').open`, 'confirmação'); await shot('remover');
   await click('#alert [value=n]'); await sleep(300); ok((await js('S.sources.length')) === 2, 'cancelar não remove');
   await click('[data-act=removeSource]'); await sleep(200); await click('#alert [value=y]'); await until('S.sources.length===1', 'remove'); ok(true, 'confirmar remove');
-  // Colar um link: o app descobre a rede sozinho (Twitch real, sem Client ID)
+  // Pasting a link: the app detects the network by itself (real Twitch, no Client ID)
   await click('[data-act=add]'); await type('#sheet [name=q]', 'https://www.twitch.tv/lirik'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'twitch pelo link', 15000);
   await shot('twitch-tipos');
   ok(await js(`document.querySelector('.sh h3').textContent==='LIRIK'&&!document.querySelector('[data-ev=follow]')`), 'link colado vira o perfil certo; seguidores só aparecem no seu canal');
@@ -175,17 +175,17 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await until(`S.sources.find(s=>s.network==='twitch').status?.ok`, 'twitch lida de verdade', 15000); ok(true, 'Twitch lida de verdade, sem chave');
   await click('[data-act=add]'); await type('#sheet [name=q]', 'qualquer coisa'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent.includes('Escolha a rede')`, 'link desconhecido'); ok(true, 'link que não reconhece: explica o que fazer');
   await click('[data-act=close]'); await sleep(250);
-  // Nome e foto no Discord, e "Ver mais"
+  // Name and picture on Discord, and "See more"
   await click('[data-page=canais]'); await until(`document.querySelector('[data-chg=lookName]')`, 'nome no discord');
   await type('[data-chg=lookName]', 'Discord Bot'); await js(`document.querySelector('[data-chg=lookName]').dispatchEvent(new Event('change',{bubbles:true}))`);
   await until(`document.querySelector('#toast').textContent.includes('Clyde')`, 'nome proibido explica'); ok(true, 'nome que o Discord recusa: explica na hora');
   await type('[data-chg=lookName]', 'Vigia Bot'); await js(`document.querySelector('[data-chg=lookName]').dispatchEvent(new Event('change',{bubbles:true}))`); await until(`S.look.name==='Vigia Bot'`, 'nome salvo');
-  // Foto em pé (retângulo): a pessoa escolhe o recorte arrastando e com zoom
+  // Portrait picture (rectangle): the user picks the crop by dragging and zooming
   const tall = path.join(os.tmpdir(), 'vigia-foto-em-pe.png');
   fs.writeFileSync(tall, require('electron').nativeImage.createFromPath(path.join(__dirname, '../build/icon.png')).resize({ width: 200, height: 420 }).toPNG());
   const p0 = patched.length; await js(`window.__testPhoto=${JSON.stringify(tall)}`); await click('[data-act=photo]');
   await until(`document.querySelector('.crop-view .crop-img')?.naturalWidth`, 'recorte aberto'); await sleep(700);
-  // A janela de teste fica escondida, então as animações não andam: mede o layout (offset), que não depende delas.
+  // The test window is hidden, so animations don't run: measure the layout (offset), which doesn't depend on them.
   ok(await js(`(()=>{const v=document.querySelector('.crop-view'),i=document.querySelector('.crop-view .crop-img');return i.offsetWidth===240&&i.offsetHeight>v.offsetHeight})()`), 'foto em pé cobre o círculo e sobra para arrastar');
   const r0 = await js(`new DOMMatrix(getComputedStyle(document.querySelector('.crop-view .crop-img')).transform).f`);
   await sleep(500); const [cx, cy] = await js(`(()=>{const r=document.querySelector('.crop-view').getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+40)]})()`);
@@ -210,8 +210,8 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await click('[data-act=close]'); await sleep(300);
   const g1 = got.length; await js(`call('channelTest',{id:'${vid}'})`); while (got.length === g1) await sleep(30);
   ok(got.at(-1).body.username === 'Lives', 'canal com nome próprio usa o dele');
-  // Marcar uma pessoa
-  // Marcar pela lista: nomes e ID na mesma linha; o ID de cada pessoa só é pedido uma vez
+  // Mention a user
+  // Mention from the list: names and ID on the same row; each user's ID is asked only once
   await click('[data-page=avisos]'); await sleep(300);
   const edit = async () => { await click('section.card:last-of-type [data-act=edit]'); await until(`document.querySelector('#sheet [data-act=marks]')`, 'editar'); if (await js(`document.querySelector('[data-act=split]')?.getAttribute('aria-checked')==='true'`)) await click('[data-act=split]'); }, mk = '#sheet [data-act=marks]:not([data-ev])';
   const save = async () => { await click('.sf .main'); await until(`document.querySelector('[data-act=saveSource]')`, 'volta'); await click('[data-act=saveSource]'); await until(`!document.querySelector('#sheet').open`, 'salva'); await sleep(250); };
@@ -228,7 +228,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await until(`${men}==='u:123456789012345678,u:223456789012345678'`, 'pelo nome'); ok(true, 'depois da primeira vez, basta o nome');
   await edit(); await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markDrop][data-key2="u:223456789012345678"]'); await click('#alert [value=y]'); await until(`S.marks.length===2`, 'removida'); await save();
   ok(await js(`!JSON.stringify(S.sources).includes('223456789012345678')`), 'remover a pessoa tira de todos os avisos');
-  // Aviso no topo da tela
+  // Alert at the top of the screen
   {
     await click('[data-page=naTela]'); await sleep(300); await click('[data-act=screenSet][data-k=on]'); await until(`!S.settings.screen.on`, 'desliga');
     for (const k of ['on', 'windows']) { await click(`[data-act=screenSet][data-k=${k}]`); await until(`S.settings.screen.${k}`, k); } await js(`call('settings',{screen:{flash:true,border:{fx:'simples'},glow:{fx:'simples'}}})`);
@@ -238,10 +238,11 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     const b = page('banner.html'); if (b.webContents.isLoading()) await new Promise((r) => b.webContents.once('did-finish-load', r));
     b.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') problems.push('banner: ' + e.message); });
     const bj = (c) => b.webContents.executeJavaScript(c); await sleep(700);
-    ok(await bj(`document.querySelectorAll('.slot.in').length===1&&document.querySelector('.ban b').textContent==='Ana mandou uma mensagem'`), 'aviso desce no topo da tela');
+    const demo = JSON.parse(await js(`JSON.stringify({title:demoWho().title,color:net(demoOf()).color,real:!!S.preview.by[demoOf()]})`)); ok(demo.real, 'o exemplo usa um perfil já adicionado: ' + demo.title);
+    ok(await bj(`document.querySelectorAll('.slot.in').length===1&&document.querySelector('.ban b').textContent===${JSON.stringify(demo.title)}`), 'aviso desce no topo da tela');
     ok(!b.isFocusable() && b.getBounds().y === require('electron').screen.getPrimaryDisplay().workArea.y, 'no topo do monitor principal, sem roubar o teclado');
     ok(!!page('flash.html'), 'as bordas brilham');
-    ok(await bj(`getComputedStyle(document.querySelector('.ban')).getPropertyValue('--c').trim()==='#e7e9ea'&&!!document.querySelector('.ban canvas.fx')`) && /color=%23e7e9ea/i.test(page('flash.html').webContents.getURL()), 'aviso e brilho na cor padrão da rede, com efeito');
+    ok(await bj(`getComputedStyle(document.querySelector('.ban')).getPropertyValue('--c').trim()==='${demo.color}'&&!!document.querySelector('.ban canvas.fx')`) && page('flash.html').webContents.getURL().toLowerCase().includes('color=%23' + demo.color.slice(1).toLowerCase()), 'aviso e brilho na cor padrão da rede, com efeito');
     for (let i = 0; i < 4; i++) await js(`call('screenTest')`);
     await sleep(600); ok(await bj(`document.querySelectorAll('.slot:not(.out)').length<=3&&document.body.scrollWidth<=innerWidth`), 'no máximo três de uma vez');
     for (let i = 0; i < 3; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(120); }
@@ -249,8 +250,8 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     await bj(`document.querySelector('.slot:not(.out) .x').click()`); await sleep(400);
     const t0 = Date.now(); while (Date.now() - t0 < 25000 && await bj(`document.querySelectorAll('.slot').length`)) await sleep(200);
     ok(await bj(`!document.querySelector('.slot')`), 'some sozinho');
-    // Monitor, posição, tamanho e duração
-    { const frames = async () => { for (let i = 0; i < 8; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(100); } }; // janela escondida só anima quando é fotografada
+    // Monitor, position, size and duration
+    { const frames = async () => { for (let i = 0; i < 8; i++) { await b.webContents.capturePage(undefined, { stayHidden: true }); await sleep(100); } }; // a hidden window only animates when captured
       const scr = require('electron').screen, ds = scr.getAllDisplays(), last = ds.at(-1), prim = scr.getPrimaryDisplay();
       const n = await js(`document.querySelectorAll('.mon').length`); ok(n === ds.length && await js(`document.querySelectorAll('.spot[aria-checked=true]').length===1&&document.querySelector('.spot[aria-checked=true]').dataset.pos==='top'`), 'mapa mostra os monitores, no topo de fábrica');
       const id = last.id === prim.id ? '' : String(last.id);
@@ -270,7 +271,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
       await js(`(()=>{S.settings.displays=[{id:'1',main:true,x:0,y:0,width:2560,height:1440}];repaint()})()`); await sleep(200); ok(await js(`document.querySelectorAll('.mon').length===1&&!document.querySelector('[data-act=follow]')`), 'com um monitor só, sem opção de monitor'); await shot('mapa-um');
       await js(`(()=>{S.settings.displays=[{id:'2',main:false,x:-1080,y:-400,width:1080,height:1920},{id:'1',main:true,x:0,y:0,width:2560,height:1440},{id:'3',main:false,x:2560,y:200,width:1920,height:1080}];repaint()})()`); await sleep(200); await shot('mapa-tres', 640, 520); win.setContentSize(1008, 808);
       await bj(`document.querySelectorAll('.slot .x').forEach((x)=>x.click())`); await js(`call('settings',{})`); await sleep(900); }
-    // Cor de cada rede: abre o seletor, mexe, volta ao padrão
+    // Color of each network: open the picker, change it, restore the default
     const well = '.well[data-id=youtube]', hexTo = (v) => js(`(()=>{const i=document.querySelector('#color .hex');i.value='${v}';i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
     await js(`document.querySelector('#main').scrollTop=0`); ok(await js(`document.querySelector('${well}').style.getPropertyValue('--c')==='#ff0000'&&!document.querySelector('[data-act=colorReset]')`), 'cada rede já vem com a sua cor');
     await js(`document.querySelector('${well}').scrollIntoView({block:'center'})`); await click(well); await until(`document.querySelector('#color:popover-open')`, 'seletor'); ok(await js(`document.querySelector('#color .base').getAttribute('aria-pressed')==='true'&&(()=>{const r=document.querySelector('#color').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})()`), 'seletor cabe na janela e mostra que está no padrão');
@@ -281,7 +282,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     await hexTo('#12ab34'); await until(`document.querySelector('[data-act=colorReset][data-id=youtube]')`, 'de novo'); await js(`document.querySelector('#color').hidePopover()`); await click('[data-page=canais]'); await sleep(200); ok(await js(`getComputedStyle(document.querySelector('.dc-embed')).borderLeftColor==='rgb(18, 171, 52)'`), 'a prévia do Discord mostra a cor nova'); await click('[data-page=naTela]'); await sleep(200);
     await js(`document.querySelector('[data-key=cores]').scrollIntoView({block:'center'})`); await shot('cores'); await shot('cores-estreito', 640, 520); win.setContentSize(1008, 808);
     await click('[data-act=colorReset][data-id=youtube]'); await until(`!document.querySelector('[data-act=colorReset]')&&S.networks.find(n=>n.id==='youtube').color==='#ff0000'`, 'volta à cor padrão'); ok(true, 'Padrão na lista volta à cor da rede');
-    // Borda e brilho: cada efeito, cada ajuste, e desligar
+    // Border and glow: each effect, each setting, and turning them off
     for (const [k, label] of [['border', 'borda'], ['glow', 'brilho']]) {
       for (const fx of ['fade', 'aura', 'raio', 'neve', 'fogo', 'simples']) { await js(`(()=>{const e=document.querySelector('[data-chg=fxKind][data-k=${k}]');e.value='${fx}';e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.screen.${k}.fx==='${fx}'`, fx); }
       for (const [f, v] of [['level', 150], ['size', 80], ['opacity', 60]]) { await js(`(()=>{const e=document.querySelector('[data-chg=fxNum][data-k=${k}][data-p=${f}]');e.value=${v};e.dispatchEvent(new Event('input',{bubbles:true}));window.__live=JSON.parse(document.querySelector('${k === 'glow' ? '.stage' : '.demo'}').dataset.fx).${f};e.dispatchEvent(new Event('change',{bubbles:true}))})()`); ok(await js(`window.__live===${v}`), `${label}: ${f} muda no exemplo enquanto arrasta`); await until(`S.settings.screen.${k}.${f}===${v}`, f); }
@@ -289,9 +290,9 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
       await click(`.well[data-k=${k}]`); await until(`document.querySelector('#color:popover-open')`, 'cor'); await click('#color .sq'); await until(`S.settings.screen.${k}.color==='#ff3b30'`, 'cor própria'); await js(`document.querySelector('#color').hidePopover()`); await sleep(200); await click(`[data-act=fxNetColor][data-k=${k}]`); await until(`S.settings.screen.${k}.color===''`, 'da rede'); await sleep(300); ok(true, `${label}: cor própria e de volta à da rede`);
     }
     await js(`(()=>{const e=document.querySelector('[data-chg=fxKind][data-k=border]');e.value='';e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.screen.border.fx==='nenhuma'&&!document.querySelector('.well[data-k=border]')&&document.querySelector('.demo.bare')`, 'sem borda'); ok(true, 'sem borda: some os ajustes dela'); await shot('sem-borda'); await js(`call('settings',{screen:{border:{fx:'simples'}}})`);
-    // Som
+    // Sound
     await js(`(()=>{window.__s=[];const p=playSound;playSound=(...a)=>{__s.push(a);return Promise.resolve()}})()`); await js(`(()=>{const e=document.querySelector('[data-chg=sound]');e.value='gota';e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.screen.sound==='gota'&&__s.length===1&&document.querySelector('[data-chg=volume]')`, 'som'); ok(await js(`__s[0][0]==='gota'`), 'escolher o som já toca e mostra o volume'); await js(`(()=>{const e=document.querySelector('[data-chg=sound]');e.value='';e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await until(`S.settings.screen.sound===''&&!document.querySelector('[data-chg=volume]')`, 'sem som');
-    // Não perturbe
+    // Do not disturb
     const none = () => bj(`!document.querySelector('.slot')`), clean = async () => { await bj(`document.querySelectorAll('.slot .x:not(.later)').forEach((x)=>x.click())`); await sleep(450); }, titles = () => bj(`[...document.querySelectorAll('.slot:not(.out) .ban b')].map(x=>x.textContent).join()`);
     await click('[data-page=quieto]'); await sleep(300); await shot('quieto'); ok(await js(`document.querySelector('[data-chg=quietGame]').value==='wait'&&document.querySelector('[data-act=quiet][data-k=now]').getAttribute('aria-checked')==='false'`), 'de fábrica: cala só na tela cheia');
     global.__flareGame = true; for (let i = 1; i <= 2; i++) global.__flareShow({ title: 'Jogo ' + i, network: 'x' });
@@ -312,17 +313,17 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     await click('[data-act=quiet][data-k=hours]'); await until(`document.querySelectorAll('.time').length===2`, 'horários'); ok(await js(`document.querySelectorAll('.time')[0].querySelectorAll('.day[aria-pressed=true]').length===6&&document.querySelectorAll('.time')[1].querySelector('[data-p=to]').value==='10:00'`), 'horário: segunda a sábado num padrão, domingo em outro');
     { const d = new Date(), hm = (m) => { const x = new Date(d.getTime() + m * 60000); return `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; }; await js(`call('quietSet',{times:[{days:[0,1,2,3,4,5,6],from:'${hm(-5)}',to:'${hm(20)}'}]})`); global.__flareShow({ title: 'De noite', network: 'x' }); await sleep(500); ok(await none(), 'no horário, nada aparece'); await shot('quieto-horario'); await shot('quieto-estreito', 640, 520); win.setContentSize(1008, 808); }
     await click('[data-act=quiet][data-k=hours]'); await sleep(900); ok((await titles()) === 'De noite', 'sem horário: aparece'); await js(`call('quietSet',{times:[{days:[1,2,3,4,5,6],from:'22:00',to:'08:00'},{days:[0],from:'22:00',to:'10:00'}]})`);
-    // Lembrar em 10 min
+    // Remind in 10 min
     await bj(`document.querySelector('.slot:not(.out) .later').click()`); await sleep(450); ok(await none(), 'Lembrar em 10 min: some'); await sleep(1500); ok((await titles()) === 'De noite', 'e volta depois'); await clean();
     await js(`document.querySelector('[data-act=through]')?.scrollIntoView()`); { const q = '[data-act=through][data-ev=video]'; if (await js(`!!document.querySelector('${q}')`)) { await click(q); await until(`S.sources.some(s=>s.events.video?.through)`, 'furar'); ok(true, 'escolher o que fura é um clique'); await click(q); } }
     await click('[data-page=naTela]'); await sleep(200); await js(`call('settings',{screen:{flash:false}})`);
     for (const k of ['on', 'windows']) await click(`[data-act=screenSet][data-k=${k}]`);
     b.destroy();
   }
-  // Versão nova: pop-up próprio (sem notificação do Windows) e Ajustes > Sobre
+  // New version: own pop-up (no Windows notification) and Settings > About
   {
     const exe = Buffer.from('instalador de mentira');
-    // Versão assinada com uma chave criada só para o teste
+    // Version signed with a key created only for the test
     const { sigMessage } = require('../src/core/updater'), kp = require('crypto').generateKeyPairSync('ed25519');
     process.env.AVISANTE_TEST_SIGKEY = kp.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
     const signEntry = (e) => ({ ...e, sig_key: 'teste', sig: require('crypto').sign(null, sigMessage('vigia', e), kp.privateKey).toString('base64') });
@@ -332,7 +333,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     process.env.AVISANTE_TEST_UPDATE = up.base + '/version.json';
     await click('[data-act=updateCheck]'); await until(`document.querySelector('#toast').textContent.includes('mais nova')`, 'já é a mais nova'); ok(true, 'sem versão nova, diz que já é a mais nova');
     ok(await js(`document.querySelector('[data-act=autoupdate]').getAttribute('aria-checked')==='true'`), 'Atualizar sozinho vem ligado');
-    // Ligado: instala sem perguntar, uma vez por versão. O instalador de mentira não abre, então na próxima ele pergunta.
+    // On: installs without asking, once per version. The fake installer doesn't open, so next time it asks.
     up.v = '98.0.0'; await global.__vigiaCheck(); await sleep(1200);
     const log = () => fs.readFileSync(path.join(process.env.VGEN_NOTIFIER_DATA, 'avisante.log'), 'utf8');
     ok(/Atualização falhou/.test(log()), 'ligado: tenta instalar sozinho'); ok(!require('electron').BrowserWindow.getAllWindows().some((w) => w.webContents.getURL().includes('update.html')), 'ligado: sem pop-up');
@@ -353,7 +354,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     global.__vigiaCheck(true); while (!pops().length || pops()[0].webContents.isLoading()) await sleep(50); await sleep(300); await press(pops()[0], 'skip'); while (pops().length) await sleep(30);
     await global.__vigiaCheck(true); await sleep(300); ok(!pops().length && await js(`!!document.querySelector('[data-act=updateShow]')`), 'Pular: o pop-up some de vez, mas Sobre ainda deixa atualizar');
     up.v = '99.1.0'; global.__vigiaCheck(true); while (!pops().length) await sleep(50); ok(true, 'a versão seguinte à pulada volta a avisar'); pops()[0].destroy(); await sleep(300);
-    // Atualizar agora: baixa ali mesmo, com a porcentagem, e dá para esconder
+    // Update now: downloads right there, with the percentage, and can be hidden
     global.__flareFront = true; await click('[data-act=updateShow]'); await until(`document.querySelector('#up').open`, 'folha'); await click('[data-up=install]');
     await until(`document.querySelector('#up.going .bar:not([hidden])')&&document.querySelector('#up .ub .btn').textContent==='Esconder'`, 'andamento'); await shot('baixando');
     ok(await js(`document.querySelector('#up .up p').textContent.includes('continuar usando')`), 'Atualizar agora: mostra o andamento e deixa continuar usando');
@@ -361,13 +362,13 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
     await click('#up .ub .btn'); await until(`!document.querySelector('#up').open`, 'esconder'); ok(true, 'Esconder fecha o quadro'); global.__flareFront = false;
     up.close(); delete process.env.AVISANTE_TEST_UPDATE; delete process.env.AVISANTE_TEST_SIGKEY;
   }
-  // Canal removido: o aviso continua, e diz o que falta se não sobrou lugar
+  // Removed channel: the alert stays, and says what is missing if no destination is left
   {
     await js(`call('settings',{screen:{on:false,flash:false,windows:false}})`); for (const id of await js('S.channels.map(c=>c.id)')) await js(`call('channelRemove',{id:'${id}'})`);
     await click('[data-page=avisos]'); await until(`document.querySelector('.foot [data-act=edit]')`, 'sem lugar'); await shot('sem-lugar'); ok(await js(`document.querySelector('.foot .err').textContent==='Escolha onde avisar.'`), 'aviso sem lugar diz o que falta, e abre no clique');
     await click('.foot [data-act=edit]'); await click('[data-act=wherePc]'); await click('[data-act=saveSource]'); await until(`S.settings.screen.on&&!document.querySelector('#sheet').open`, 'volta a avisar'); ok(true, 'ligar "Na tela do PC" no aviso liga o aviso na tela');
   }
-  // Botões da janela: mesma ordem e mesmo papel em todos os apps
+  // Window buttons: same order and same role in every app
   {
     ok(await js(`[...document.querySelectorAll('#win .wb')].map(b=>b.dataset.v).join()==='min,max,close'&&document.querySelector('#win').getBoundingClientRect().right===document.body.getBoundingClientRect().right-10`), 'minimizar, maximizar e fechar, a 10 px do canto');
     await click('[data-page=ajustes]'); await sleep(200); await click('[data-act=whatsNew]'); await until(`document.querySelector('#up').open`, 'o que mudou'); await click('[data-up=seen]'); await sleep(400);

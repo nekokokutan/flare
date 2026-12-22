@@ -1,6 +1,6 @@
-// Pilha de até 3 avisos, o mais novo em cima. Passar o mouse segura; clicar abre; X ou arrastar para cima dispensa.
+// Stack of up to 3 alerts, newest on top. Hovering holds it; clicking opens; X or dragging up dismisses.
 const MAX = 3;
-let stay = 6500, down = false; // down: o aviso mora embaixo e sai por baixo
+let stay = 6500, down = false; // down: the alert sits at the bottom and leaves from there
 const stack = document.querySelector('#stack'), waiting = [];
 let over = false, zoom = 1;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -8,7 +8,7 @@ const live = () => [...stack.children].filter((s) => !s.classList.contains('out'
 
 function face(x) {
   const w = el('span', 'who plain');
-  w.innerHTML = logo(x.network); // só o desenho da rede, nunca texto de fora
+  w.innerHTML = logo(x.network); // only the network's drawing, never outside text
   if (x.avatar) {
     const img = new Image();
     img.referrerPolicy = 'no-referrer'; img.alt = '';
@@ -36,7 +36,7 @@ function add(x) {
   card.append(face(x), body, later, close); clip.append(card); slot.append(clip);
   slot._x = x; slot._fx = flareFx(card, { ...b, color: b.color || x.color, rest: 30 });
   stack.prepend(slot);
-  slot.getBoundingClientRect(); // garante que a entrada parta de fora da tela
+  slot.getBoundingClientRect(); // ensures the entrance starts outside the screen
   slot.classList.add('in');
   if (!over) arm(slot);
   let y0 = null, dy = 0;
@@ -58,11 +58,11 @@ function hover(on) {
 document.addEventListener('mousemove', (e) => hover(!!e.target.closest?.('.ban')));
 document.documentElement.addEventListener('mouseleave', () => hover(false));
 window.banner.sound(alertSound);
-// Jogo na frente: some com os botões e não pausa ao passar o mouse.
+// Game in front: hides the buttons and doesn't pause on hover.
 window.banner.game((on) => { document.body.classList.toggle('game', on); if (on && over) hover(false); });
 window.banner.on((x) => {
-  if (x.example) live().filter((s) => s._x.example).forEach(leave); // um exemplo por vez
+  if (x.example) live().filter((s) => s._x.example).forEach(leave); // one sample at a time
   zoom = x.scale / 100; stack.style.zoom = zoom; const ms = x.stay * 1000 && x.stay * 1000 + 500, other = ms !== stay; stay = ms; down = x.pos.startsWith('bottom'); document.body.classList.toggle('down', down); document.body.classList.toggle('mid', !/^(top|bottom)/.test(x.pos));
-  if (other && !over) live().forEach((s) => arm(s)); // a duração nova vale para o que já está na tela
+  if (other && !over) live().forEach((s) => arm(s)); // the new duration also applies to what is already on screen
   if (live().length >= MAX) { waiting.push(x); if (waiting.length > 10) waiting.shift(); if (!over) arm(live().at(-1), 400); } else add(x);
 });
