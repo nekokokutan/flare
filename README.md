@@ -21,9 +21,8 @@
 
 <br>
 
-<p align="center"><img src="media/alert-215.gif" alt="Alerts drop down right on your screen, each in its network's color" width="100%"></p>
 <p align="center"><img src="media/game-2182.gif" alt="Game mode: you play with nothing on top, then leave the game and the alerts that were waiting show up on your desktop" width="100%"></p>
-<p align="center"><sub>Sample data. In the first clip, the window behind the alerts is just an example. Game clip: <a href="https://www.youtube.com/watch?v=jq0Mp5ZscS4">CS2 with RTX On</a>, by stanley murasakie.</sub></p>
+<p align="center"><sub>Sample data. Game clip: <a href="https://www.youtube.com/watch?v=jq0Mp5ZscS4">CS2 with RTX On</a>, by stanley murasakie.</sub></p>
 <p align="center"><img src="media/screen-215.gif" alt="Put it anywhere: pick the monitor, the spot and the size" width="100%"></p>
 <p align="center"><img src="media/add-215.gif" alt="Add an alert in seconds" width="100%"></p>
 
