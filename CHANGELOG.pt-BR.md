@@ -6,6 +6,7 @@ O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In Engli
 
 - Configurar ficou mais fácil: o passo a passo para pegar o link do canal do Discord e o ID de uma pessoa ou cargo aparece dentro do app, sem precisar abrir o site.
 - A tela de avisos vazia explica em uma frase o que o Flare faz.
+- Em Sobre, o Flare agora diz que é grátis e que o código fica visível para conferir, com a licença nova.
 
 ## 2.18.2 (22/12/2026)
 

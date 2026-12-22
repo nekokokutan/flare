@@ -10,7 +10,7 @@
     "dist": "electron-builder --win"
   },
   "author": "Neko_Kokutan (7ZONE)",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "commonjs",
   "devDependencies": {
     "electron": "^45.7.0",
@@ -27,6 +27,9 @@
       "build/icon-ui.png",
       "CHANGELOG.md",
       "CHANGELOG.pt-BR.md",
+      "LICENSE",
+      "LICENSE.pt-BR.md",
+      "THIRD_PARTY_NOTICES.md",
       "package.json"
     ],
     "directories": {

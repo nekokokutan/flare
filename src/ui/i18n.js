@@ -69,7 +69,7 @@
     'Pausar avisos': 'Pause alerts', 'Iniciar com o Windows': 'Start with Windows', 'Idioma': 'Language', 'No Discord': 'On Discord', 'Conferir a cada': 'Check every', 'Redes e sites': 'Networks and sites',
     'Frequência das redes': 'Network check interval', 'Frequência do VGen': 'VGen check interval', '{m} min': '{m} min', 'Atualização': 'Updates', 'Atualizar sozinho': 'Update automatically',
     'Versão': 'Version', ', a {v} já saiu': ', {v} is out', 'Ver…': 'View…', 'Buscar atualizações': 'Check for updates', 'Sobre': 'About', 'Criado por nekokokutan': 'Made by nekokokutan',
-    'Grátis e de código aberto': 'Free and open source', 'O que mudou': "What's new", 'Pasta de dados': 'Data folder', 'Sair do Flare': 'Quit Flare', 'Você já tem a versão mais nova': "You're up to date",
+    'Grátis, com código visível para conferir': 'Free, source available', 'O que mudou': "What's new", 'Pasta de dados': 'Data folder', 'Sair do Flare': 'Quit Flare', 'Você já tem a versão mais nova': "You're up to date",
     'Nome da rede': 'Network name', 'Nome': 'Name', 'Foto': 'Photo', 'Foto atual': 'Current photo', 'Prévia no Discord': 'Discord preview',
     'Novo vídeo no canal': 'New video on the channel', 'Assista agora.': 'Watch now.', 'Ver mais': 'See more', 'Novidade': 'Update',
     'Foto trocada no Discord': 'Photo updated on Discord',

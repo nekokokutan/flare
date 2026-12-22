@@ -6,6 +6,7 @@ What changed in each version of Flare, newest first. Dates are day/month/year. [
 
 - Easier setup: the steps to get a Discord channel link and the ID of a person or role now show inside the app, no need to open the website.
 - The empty alerts screen explains in one line what Flare does.
+- About now says Flare is free and its source is available to check, under the new license.
 
 ## 2.18.2 (22/12/2026)
 
