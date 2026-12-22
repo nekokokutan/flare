@@ -77,8 +77,8 @@ What changed in every version is in the [changelog](CHANGELOG.md).
 
 ## ✦ Get started
 
-1. Download the `.exe` from **[Releases](../../releases/latest)** and open it. Pick your language, then install. Run it again later to repair, do a clean install or uninstall.
-2. The first time, Flare walks you through it. Later, go to **Alerts**, click **New alert**, then paste a profile link or pick a network. If it needs your login, Flare opens the real site in a window for you.
+1. Download the `.exe` from **[Releases](../../releases/latest)** and open it. Pick your language, then install. Run it again later to repair, do a clean install or uninstall. An old installer offers you the newest version, and if something fails, you can try again.
+2. The first time, a short welcome walks you through it. The optional account only comes up the next time you open it. Later, go to **Alerts**, click **New alert**, then paste a profile link or pick a network. If it needs your login, Flare opens the real site in a window for you.
 3. Pick where to alert (on screen, on Discord, or both) and what to alert about. **Test** shows you one before you save.
 
 **Want it on Discord too?** You need a server where you can edit channels. Open the channel, go to Edit Channel → Integrations → Webhooks → New Webhook and copy its URL. Paste it in Flare when it asks. A webhook is just a link that lets Flare post in that channel. DM alerts post the message there too, so use a channel only you can see for those.
