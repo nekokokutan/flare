@@ -42,7 +42,7 @@ What changed in every version is in the [changelog](CHANGELOG.md).
 
 ## ✦ What it does
 
-<p align="center"><img src="media/highlights.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. One channel per alert, ping who you want, log in with a window, stays on your PC, login codes stay hidden, free and open source." width="100%"></p>
+<p align="center"><img src="media/highlights-217.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. One channel per alert, ping who you want, log in with a window, stays on your PC, login codes stay hidden, free and open source." width="100%"></p>
 
 <p align="center"><img src="media/add-215.gif" alt="Add an alert in seconds" width="100%"></p>
 
