@@ -30,25 +30,27 @@
 
 What changed in every version is in the [changelog](CHANGELOG.md).
 
+<p align="center"><img src="media/alert-215.gif" alt="Alerts drop down right on your screen, each in its network's color" width="100%"></p>
 <p align="center"><img src="media/game-215.gif" alt="Game mode: alerts show up on top of a fullscreen game without taking the mouse, while Discord gets them too" width="100%"></p>
 <p align="center"><sub>Alerts are Flare's own, with sample data. Game clip: <a href="https://www.youtube.com/watch?v=jq0Mp5ZscS4">CS2 with RTX On</a>, by stanley murasakie.</sub></p>
-<p align="center"><img src="media/screen.gif" alt="Put it anywhere: pick the monitor, the spot, the size and the colors" width="100%"></p>
+<p align="center"><img src="media/screen-215.gif" alt="Put it anywhere: pick the monitor, the spot, the size and the colors" width="100%"></p>
 
 ## ✦ What it does
 
 <p align="center"><img src="media/highlights.png" alt="Works with VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest and sites or blogs. One channel per alert, ping who you want, log in with a window, stays on your PC, login codes stay hidden, free and open source." width="100%"></p>
 
-<p align="center"><img src="media/add.gif" alt="Add an alert in seconds" width="100%"></p>
+<p align="center"><img src="media/add-215.gif" alt="Add an alert in seconds" width="100%"></p>
 
 <details>
-<summary><b>More clips</b>: the app's pages, and your name on Discord</summary>
+<summary><b>More clips</b>: the app's pages, your name on Discord, and search</summary>
 
-<p align="center"><img src="media/pages.gif" alt="Alerts, on screen, history and accounts" width="100%"></p>
-<p align="center"><img src="media/look.gif" alt="Your name on Discord" width="100%"></p>
+<p align="center"><img src="media/pages-215.gif" alt="Alerts, on screen, Discord, do not disturb and history" width="100%"></p>
+<p align="center"><img src="media/look-215.gif" alt="Your name on Discord" width="100%"></p>
+<p align="center"><img src="media/history-215.gif" alt="Find any alert: search your history and filter by network" width="100%"></p>
 
 </details>
 
-<p align="center"><sub>Recorded with the app's real interface and sample data. Most of these clips are from an earlier version, in Portuguese. New ones are on the way.</sub></p>
+<p align="center"><sub>Recorded with the app's real interface and sample data.</sub></p>
 
 ## ✦ What it watches
 
