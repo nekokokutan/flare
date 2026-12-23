@@ -8,12 +8,13 @@ const { FLARE } = require('./core/colors'), HEX = /^#[0-9a-f]{6}$/i;
 function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, gaming = () => false }) {
   let win = null, ready = null, seq = 0, bye = null, moved = false;
   const urls = new Map(), shown = new Map();
+  const HOVER = 40; // ms between looks at the mouse, only while an alert is on screen
   const base = { show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, icon, title: 'Flare' };
   let secret = false; // while live: the user sees it, the recording and the stream don't
   const lock = (w) => {
     w.setContentProtection(secret);
     w.setAlwaysOnTop(true, 'screen-saver');
-    w.setIgnoreMouseEvents(true, { forward: true }); // clicks go through to what is underneath
+    w.setIgnoreMouseEvents(true); // clicks go through to what is underneath
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.webContents.on('will-navigate', (e) => e.preventDefault());
   };
@@ -42,9 +43,20 @@ function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, 
     if (on !== game) { game = on; win.webContents.send('banner-game', on); }
     if (on) win.setIgnoreMouseEvents(true);
   };
-  const look = () => { clearInterval(watch); watch = setInterval(() => { if (!win || win.isDestroyed() || !win.isVisible()) return clearInterval(watch); try { setGame(!!gaming()); } catch { /* unknown: leave as is */ } if (!game) win.setIgnoreMouseEvents(!over, { forward: true }); }, 700); };
-  let over = false;
-  ipcMain.on('banner-over', (e, on) => { if (!from(e)) return; over = !!on; if (game) return win.setIgnoreMouseEvents(true); win.setIgnoreMouseEvents(!on, { forward: true }); });
+  const look = () => { clearInterval(watch); watch = setInterval(() => { if (!win || win.isDestroyed() || !win.isVisible()) return clearInterval(watch); try { setGame(!!gaming()); } catch { /* unknown: leave as is */ } }, 700);
+    clearInterval(eye); eye = setInterval(aim, HOVER); aim();
+  };
+  // Is the mouse over an alert? Asked to Windows, not to the page: a click-through window gets no mouse at all,
+  // and the system hook that forwards it can stop without warning, which left alerts that couldn't be clicked.
+  let over = false, eye = null, last = '';
+  function aim() {
+    if (!win || win.isDestroyed() || !win.isVisible()) { clearInterval(eye); last = ''; return; }
+    if (game) return;
+    const c = screen.getCursorScreenPoint(), b = win.getBounds(), at = c.x >= b.x && c.y >= b.y && c.x < b.x + b.width && c.y < b.y + b.height ? { x: c.x - b.x, y: c.y - b.y } : null;
+    if (!at && !last) return; // far away, and the page already knows
+    last = at ? 'in' : ''; win.webContents.send('banner-aim', at);
+  }
+  ipcMain.on('banner-over', (e, on) => { if (!from(e)) return; over = !!on; win.setIgnoreMouseEvents(game || !over); });
   ipcMain.on('banner-later', (e, id) => { if (from(e) && shown.has(id)) { onLater(shown.get(id)); shown.delete(id); urls.delete(id); } });
   ipcMain.on('banner-open', (e, id) => { if (from(e) && urls.has(id)) { const u = urls.get(id); urls.delete(id); onOpen(u); } });
   // With nothing to show, the window hides; a while later it releases the memory.
@@ -65,7 +77,7 @@ function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, 
       for (const k of [...shown.keys()].slice(0, -60)) { shown.delete(k); urls.delete(k); }
       setGame(!!gaming()); look();
       if (!hidden && !win.isVisible()) win.showInactive();
-      win.webContents.send('banner', { id, example, pos: cfg().pos, scale: cfg().scale, stay: cfg().stay, theme: cfg().theme || '', border: { ...cfg().border, color: fxColor('border', network) }, title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 300), label, network, color: HEX.test(color) ? color : FLARE, link: !!go || /^https?:/.test(url || ''), long, avatar: /^https:/.test(avatar || '') ? avatar : '' });
+      win.webContents.send('banner', { id, example, pos: cfg().pos, scale: cfg().scale, stay: cfg().stay, theme: cfg().theme || '', border: { ...cfg().border, color: fxColor('border', network) }, title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 300), label, network, color: HEX.test(color) ? color : FLARE, link: !example || !!go || /^https?:/.test(url || ''), long, avatar: /^https:/.test(avatar || '') ? avatar : '' });
     } catch (e) { log('Aviso na tela não abriu:', e.message); }
   }
   // Glow on the monitor edges: two soft pulses, well below the rate that affects photosensitive people.

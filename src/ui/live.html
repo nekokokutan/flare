@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Flare</title>
+<!-- OBS browser source: transparent page, one alert at a time with the user's own art. Text is set with textContent only. -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
+  #box { position: fixed; left: 24px; bottom: 24px; display: flex; align-items: center; gap: 18px; max-width: calc(100vw - 48px); padding: 16px 26px 16px 16px;
+    background: rgba(20, 20, 24, .88); border-radius: 18px; border-left: 6px solid var(--c, #f7941d); color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    opacity: 0; transform: translateY(30px); transition: opacity .35s ease, transform .35s ease; }
+  #box.on { opacity: 1; transform: none; }
+  #art { width: 96px; height: 96px; object-fit: contain; flex: none; }
+  #art[hidden] { display: none; }
+  #t { font-size: 30px; font-weight: 700; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #l { font-size: 18px; opacity: .75; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (prefers-reduced-motion: reduce) { #box { transition: none; } }
+</style></head>
+<body><div id="box"><img id="art" alt="" hidden><div><div id="t"></div><div id="l"></div></div></div>
+<script>
+  const box = document.getElementById('box'), art = document.getElementById('art'), queue = [];
+  let busy = false;
+  const STAY = 6000;
+  function next() {
+    if (busy || !queue.length) return;
+    busy = true;
+    const x = queue.shift();
+    document.getElementById('t').textContent = x.title || '';
+    document.getElementById('l').textContent = x.label || '';
+    box.style.setProperty('--c', /^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '#f7941d');
+    // A new image each time: a GIF starts from the first frame.
+    if (x.art) { art.src = location.pathname.replace(/\/$/, '') + '/art?' + Date.now(); art.hidden = false; } else art.hidden = true;
+    box.classList.add('on');
+    setTimeout(() => { box.classList.remove('on'); setTimeout(() => { busy = false; next(); }, 500); }, STAY);
+  }
+  const es = new EventSource(location.pathname.replace(/\/$/, '') + '/events');
+  es.addEventListener('alert', (e) => { try { queue.push(JSON.parse(e.data)); if (queue.length > 20) queue.shift(); next(); } catch {} });
+</script>
+</body></html>

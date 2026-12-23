@@ -3,7 +3,7 @@ const { people } = require('./filter');
 const { hideCodes } = require('./privacy');
 const MIN = 3, INSIDE = 50;
 // These always arrive one by one. A deadline, a client waiting or an artist opening is about one person: never "3 alerts".
-const NEVER = new Set(['commission', 'message', 'dm', 'group', 'live', 'video', 'short', 'due', 'waiting', 'open']);
+const NEVER = new Set(['commission', 'message', 'dm', 'group', 'live', 'video', 'short', 'due', 'waiting', 'open', 'price', 'change']); // a watched page's changes always come one by one, with the page name
 // Every alert type of each network. null: never grouped.
 const PLURAL = {
   youtube: { video: null, short: null, live: null, comment: 'comentários novos' },
@@ -16,6 +16,7 @@ const PLURAL = {
   bluesky: { post: 'publicações novas' },
   vgen: { commission: null, message: null, due: null, waiting: null, open: null, shop: 'novidades da loja', other: 'notificações novas' },
   rss: { post: 'publicações novas' },
+  page: { price: null, change: null },
 };
 const LIST = { x: 'https://x.com/notifications' }; // where to see them all when each has its own link
 const REPOST = /repost|republic|retweet/i;
@@ -30,7 +31,7 @@ function join(names, rest = 0) {
   const top = names.slice(0, 2);
   return `${top.join(', ')} e mais ${names.length - top.length + rest}`;
 }
-const CHANNEL = /^post$/; // the author is always the same: show the titles
+const CHANNEL = /^(post|price|change)$/; // the author is always the same: show the titles
 function summary(list, event) {
   if (!CHANNEL.test(event)) {
     const found = list.map((i) => people(i).names), names = [...new Set(found.flat())];

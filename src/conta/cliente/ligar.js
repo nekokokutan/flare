@@ -9,7 +9,7 @@ function ligarConta({ client, win, lang, letras, title, feedbackAs, session, lat
   const state = () => { const s = client.status(); return { email: s.email || '', name: s.name || '', pic: s.pic || '', expired: s.state === 'expired' || s.state === 'locked', state: s.state, lang: lang() }; };
   const push = (hello) => { idioma(lang()); const w = alive(); if (w) w.webContents.send('conta-canto', { ...state(), hello: !!hello }); };
   async function open() { await abrir({ client, lang: lang(), parent: alive() || undefined, show, session }); push(); onChange(client.status()); return {}; }
-  const calls = { get: () => { shown(); clickOutside(alive()); return { ...state(), letras }; }, open, name: (t) => client.setName(String(t).slice(0, 400)), pic: (p) => client.setPic(p),
+  const calls = { get: () => { shown(); clickOutside(alive()); return { ...state(), letras }; }, open, remind: () => { const r = later() ? null : client.remind(); return r && { ...r, app: client.app, lang: lang() }; }, name: (t) => client.setName(String(t).slice(0, 400)), pic: (p) => client.setPic(p),
     feedback: (f) => (f ? client.feedback({ as: feedbackAs, version: app.getVersion(), lang: lang(), kind: String(f.kind), text: String(f.text).slice(0, 4000) }) : { app: title || app.getName(), version: app.getVersion(), lang: lang() }) }; // empty: what goes along, shown in the box
   ipcMain.handle('conta-canto', async (e, fn, arg) => { const w = alive(); if (!w || e.sender !== w.webContents || !Object.hasOwn(calls, fn)) return { error: 'net' }; try { return await calls[fn](arg); } catch { return { error: 'net' }; } });
   // later(): true while the app's own welcome is on screen; the offer then waits for the next time the app opens.

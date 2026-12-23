@@ -316,3 +316,16 @@ test('onde avisar: só na tela, só no Discord, nos dois, e conta caída sem Dis
 test('quem já usava: avisos na tela continuam como estavam', () => {
   for (const on of [true, false]) { const dir = tmp(); writeJson(path.join(dir, 'avisante.json'), { screen: { on }, channels: [], sources: [{ id: 's', network: 'rss', events: {} }] }); assert.equal(createStore(dir, crypt).config.sources[0].pc, on); }
 });
+
+// ---------------------------------------------------------------- state file locked by another program
+test('state file locked: the alert still goes out and the state is written once it is free', async (t) => {
+  const dir = tmp(), store = createStore(dir, crypt), real = fs.renameSync; let locked = true, told = 0;
+  t.after(() => { fs.renameSync = real; });
+  store.onFail = () => told++;
+  fs.renameSync = (a, b) => { if (locked && b.endsWith('estado.json')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); return real(a, b); };
+  store.state.x = 1; assert.doesNotThrow(() => store.saveState()); assert.equal(told, 1);
+  locked = false; await new Promise((r) => setTimeout(r, 2300));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'avisante-estado.json'), 'utf8')).x, 1);
+  let n = 0; fs.renameSync = (a, b) => { if (n++ < 3) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); return real(a, b); };
+  store.state.x = 2; store.saveState(); assert.equal(told, 1, 'a short lock is not even noticed'); assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'avisante-estado.json'), 'utf8')).x, 2);
+});

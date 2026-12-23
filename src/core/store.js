@@ -4,17 +4,25 @@ const path = require('path');
 const crypto = require('crypto');
 const { DEFAULT_TIMES } = require('./hush');
 const { cleanTheme } = require('./theme');
+const { cleanLive } = require('./live');
 const newId = () => crypto.randomBytes(6).toString('hex');
 
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+// Another program (antivirus, backup) may be reading the file at that instant: Windows refuses the swap for a moment. Tries for up to 0.3 s.
+const nap = new Int32Array(new SharedArrayBuffer(4));
+function swap(from, to) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(from, to); } catch (e) { if (i >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; Atomics.wait(nap, 0, 0, 15); }
+  }
 }
 // Writes to a temporary file and swaps: if the PC shuts down midway, the old file stays intact.
 function writeJson(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2));
-  fs.renameSync(tmp, file);
+  swap(tmp, file);
 }
 
 const DEFAULT_CONFIG = { version: 2, paused: false, intervalMinutes: 2, vgenMinutes: 5, autoStart: true, autoUpdate: true, channels: [], sources: [], colors: {},
@@ -26,6 +34,7 @@ const DEFAULT_CONFIG = { version: 2, paused: false, intervalMinutes: 2, vgenMinu
   // Do not disturb: only silences the PC, never Discord. obs: 'hide' (no alert), 'me' (the user sees it, the stream doesn't) or 'show'.
   // away: what arrives while nobody is at the PC waits and becomes a single summary.
   quiet: { now: false, away: true, game: true, obs: 'hide', hours: false, times: DEFAULT_TIMES, apps: [] },
+  live: { on: false, moved: 0, token: '', port: 0, art: '' }, // alert inside the stream (OBS browser source): off until turned on; token and port belong to this PC
   desk: { on: false, hours: 5, lead: 2, artists: [] }, // VGen commissions page: off until turned on, hours without an answer, days before a deadline, artists to catch open: { id, name, handle, avatar }
   marks: [], // users and roles already used in mentions: { key: 'u:<id>' or '<id>', name }
   discord: { name: '', photo: '' }, // how alerts appear on Discord; each channel can have its own (channel.discord)
@@ -47,7 +56,7 @@ function createStore(dir, crypt) {
   }
   if (old && config.screen && !('sound' in config.screen)) config.screen.sound = ''; // existing users stay without sound until they pick one
   if (old && !config.quiet) config.quiet = { game: config.screen?.game !== false }; // 2.14: game mode became part of Do not disturb
-  config = { ...structuredClone(DEFAULT_CONFIG), ...config, desk: { ...structuredClone(DEFAULT_CONFIG.desk), ...(config.desk || {}) }, quiet: { ...structuredClone(DEFAULT_CONFIG.quiet), ...(config.quiet || {}) }, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) }, screen: { ...DEFAULT_CONFIG.screen, ...(config.screen || {}), border: { ...DEFAULT_CONFIG.screen.border, ...(config.screen?.border || {}) }, glow: { ...DEFAULT_CONFIG.screen.glow, ...(config.screen?.glow || {}) } } };
+  config = { ...structuredClone(DEFAULT_CONFIG), ...config, desk: { ...structuredClone(DEFAULT_CONFIG.desk), ...(config.desk || {}) }, live: cleanLive(config.live), quiet: { ...structuredClone(DEFAULT_CONFIG.quiet), ...(config.quiet || {}) }, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) }, screen: { ...DEFAULT_CONFIG.screen, ...(config.screen || {}), border: { ...DEFAULT_CONFIG.screen.border, ...(config.screen?.border || {}) }, glow: { ...DEFAULT_CONFIG.screen.glow, ...(config.screen?.glow || {}) } } };
   { const { borders, ...rest } = config.screen; config.screen = { ...rest, ...cleanTheme(config.screen) }; }
   state = { ...DEFAULT_STATE, ...structuredClone(DEFAULT_STATE), ...(state || {}) };
 
@@ -91,10 +100,19 @@ function createStore(dir, crypt) {
   for (const m of [config.loginAlert.mention, ...config.sources.flatMap((s) => Object.values(s.events || {}).map((e) => e.mention))].flatMap((x) => String(x || '').split(','))) {
     if (/^(u:)?\d{15,22}$/.test(m) && !config.marks.some((k) => k.key === m)) config.marks.push({ key: m, name: '' });
   }
+  // What Flare already saw and the history. A failed write never stops an alert: it stays in memory and is written again shortly.
+  let again = null, failing = false;
+  function saveState() {
+    clearTimeout(again); again = null;
+    try { writeJson(files.state, state); failing = false; } catch (e) {
+      if (!failing) store.onFail?.(e);
+      failing = true; again = setTimeout(saveState, 2000); again.unref?.();
+    }
+  }
   const store = {
     dir, config, state, secrets, migrated,
     saveConfig: () => writeJson(files.config, onDisk()),
-    saveState: () => writeJson(files.state, state),
+    saveState,
     saveSecrets: () => writeJson(files.secrets, { data: crypt.encrypt(JSON.stringify(secrets)) }),
     channel: (id) => config.channels.find((c) => c.id === id) || null,
   };
@@ -125,4 +143,4 @@ function migrateV1(c, s) {
     },
   };
 }
-module.exports = { createStore, newId, writeJson, readJson };
+module.exports = { createStore, newId, writeJson, swap, readJson };

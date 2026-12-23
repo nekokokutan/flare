@@ -218,7 +218,7 @@ test('sample alert: real profile, photo first, own account shows who last wrote'
   const list = [src('a', 'x', 'Minha conta', undefined, 'dm'), src('b', 'youtube', 'Sem foto', undefined, 'video'), src('c', 'youtube', 'Canal da Bia', 'https://e.com/b.png', 'live')];
   const p = samples(list, {}, nets);
   assert.equal(p.first, 'youtube'); assert.equal(p.by.x, undefined, 'nothing arrived yet: no name to show');
-  assert.deepEqual(p.by.youtube, { title: 'Canal da Bia', avatar: 'https://e.com/b.png', label: 'Entrou ao vivo' });
+  assert.deepEqual(p.by.youtube, { title: 'Canal da Bia', avatar: 'https://e.com/b.png', label: 'Entrou ao vivo', url: 'https://www.youtube.com/' });
   const q = samples(list, { a: { face: { title: 'Bia mandou uma mensagem', label: 'Mensagens diretas (DM)', avatar: 'https://e.com/x.png' } } }, nets);
   assert.equal(q.by.x.title, 'Bia mandou uma mensagem'); assert.equal(q.first, 'x');
   assert.equal(samples([src('a', 'x', 'Ana', 'javascript:1', 'dm')], {}, nets).by.x.avatar, '');

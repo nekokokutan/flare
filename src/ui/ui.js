@@ -70,6 +70,7 @@ const ICONS = {
   erro: G('<path d="M8 2.300 14.300 13.200H1.700zM8 6.400v3.200"/><circle cx="8" cy="11.300" r=".5" fill="currentColor"/>'),
   certo: G('<circle cx="8" cy="8" r="6"/><path d="m5.400 8.200 1.800 1.800 3.400-3.800"/>'),
   espera: G('<circle cx="8" cy="8" r="6"/><path d="M8 4.700V8l2.100 1.300"/>'),
+  live: G('<circle cx="8" cy="8" r="1.600"/><path d="M5.300 5.300a3.800 3.800 0 0 0 0 5.400M10.700 5.300a3.800 3.800 0 0 1 0 5.400M3.200 3.200a6.800 6.800 0 0 0 0 9.600M12.800 3.200a6.800 6.800 0 0 1 0 9.600"/>'),
 };
 const broken = new Set(); // images that failed to load: show only the network logo
 const who = (n, t) => (/^https:/.test(t.avatar || '') && !broken.has(t.avatar)
@@ -240,6 +241,17 @@ const looks = () => {
   <h2 data-key="t-som">${T('Som')}</h2><div class="card" data-key="som">${row('som', T('Som'), `${c.sound ? `<button class="btn" data-act="soundPlay">${T('Ouvir')}</button>` : ''}<select data-chg="sound" aria-label="${T('Som do aviso')}">${soundOpts(c.sound, [['', T('Nenhum')]])}</select>`)}${c.sound ? row('volume', T('Volume'), range(T('Volume'), c.volume, 5, 100, 5, 'data-chg="volume"')) : ''}</div>`;
 };
 const screenCards = () => placeCard() + looks();
+// Alert inside the stream: a local link for an OBS browser source. Off by default; says what never shows.
+const liveCard = () => {
+  const l = S.settings.live;
+  // Which alerts go there now: the choice is made in each alert, so the card lists them and opens them.
+  const going = S.sources.filter((s) => s.enabled).map((s) => ({ s, evs: net(s.network).events.filter((e) => inUse(e) && e.pub && s.events[e.key]?.on && s.events[e.key].live && !s.events[e.key].calm) })).filter((x) => x.evs.length);
+  const which = going.length ? going.map(({ s, evs }) => `<div class="line" data-key="vai-${s.id}">${logo(s.network)}<div class="grow"><div class="t one">${esc(titleOf(net(s.network), s.target))}</div><div class="s one">${esc(evs.map((e) => e.label).join(', '))}</div></div><button class="btn" data-act="edit" data-id="${s.id}">${T('Editar…')}</button></div>`).join('') : `<p class="s">${T('Nenhum aviso vai para a live ainda. Ligue “Na live (OBS)” em Onde avisar, no aviso que quiser.')}</p>`;
+  // The saved port was taken: the link in OBS stopped working. Stays until OBS opens the new one or the user says OK.
+  const moved = l.moved ? `<div class="row" data-key="porta"><span class="ico warn">${ICONS.erro}</span><div class="grow"><div class="t">${T('O link mudou')}</div><div class="s">${T('A porta {a} estava ocupada por outro programa, então o Flare usou outra. O link antigo parou de funcionar no OBS: cole o novo lá.', { a: l.moved })}</div></div><button class="btn" data-act="liveMovedOk">${T('Entendi')}</button></div>` : '';
+  const more = l.on ? `${moved}<div class="ev" data-key="vao"><div class="row"><div class="grow t">${T('Vão para a live')}</div></div><div class="sub">${which}</div></div>${row('link', T('Link para o OBS'), `<input class="inline wide" readonly value="${esc(l.link)}" aria-label="${T('Link para o OBS')}" data-key="live-link" spellcheck="false"><button class="btn" data-act="liveCopy">${T('Copiar')}</button>`)}<div class="row" data-key="como"><div class="grow s">${T('No OBS: Fontes › + › Navegador. Cole o link, largura 800 e altura 200. Só funciona neste PC.')}</div></div><div class="row" data-key="arte">${l.hasArt ? (l.art ? `<img class="app art" src="${esc(l.art)}" alt="${T('Arte escolhida')}">` : `<span class="app art" role="img" aria-label="${T('Arte escolhida')}">${ICONS.tela}</span>`) : ''}<div class="grow t">${T('Arte (imagem ou GIF)')}</div>${l.hasArt ? `<button class="btn" data-act="liveArtClear">${T('Tirar')}</button>` : ''}<button class="btn" data-act="liveArt">${l.hasArt ? T('Trocar…') : T('Escolher…')}</button></div><div class="row" data-key="acoes"><div class="grow s">${l.viewers ? T('Aberto no OBS agora') : T('Ainda não aberto no OBS')}</div><button class="btn" data-act="liveRenew">${T('Novo link')}</button><button class="btn" data-act="liveTest">${T('Testar')}</button></div>` : '';
+  return `<h2 data-key="t-live">${T('Na live (OBS)')}</h2><div class="card" data-key="live"><div class="row"><div class="grow"><div class="t">${T('Aviso dentro da live')}</div><div class="s">${T('Cada aviso escolhe se vai para a live, em Onde avisar. Seguidores, inscrições, bits e raids da sua conta já vêm ligados. Aparece só o título, com a sua arte. Mensagens privadas, DMs e e-mails nunca aparecem.')}</div></div>${sw(l.on, 'liveOn', '', T('Aviso dentro da live'))}</div>${more}</div>`;
+};
 // ---------------------------------------------------------------- do not disturb
 const WHY = { now: 'Ligado', obs: 'Ligado agora: OBS ao vivo ou gravando', hours: 'Ligado agora: horário', game: 'Ligado agora: jogo ou vídeo em tela cheia', apps: 'Ligado agora: app da lista aberto', me: 'OBS ao vivo ou gravando: só você vê os avisos' };
 let why = '';
@@ -252,7 +264,7 @@ const quietPage = () => {
   const clock = (t, i, p, label) => `<input type="time" value="${t[p]}" data-chg="time" data-i="${i}" data-p="${p}" aria-label="${label}">`;
   const times = q.times.map((t, i) => `<div class="time" data-key="h${i}"><div class="days">${[1, 2, 3, 4, 5, 6, 0].map((d) => day(t, i, d)).join('')}</div><div class="hours">${clock(t, i, 'from', T('Começa'))}<span>${T('até')}</span>${clock(t, i, 'to', T('Termina'))}<button type="button" class="undo" data-act="timeDrop" data-i="${i}" aria-label="${T('Remover horário')}" data-dica="${T('Remover')}">${ICONS.fechar}</button></div></div>`).join('');
   const apps = q.apps.map((a) => `<div class="line" data-key="${esc(a.exe)}">${a.icon ? `<img class="app" src="${esc(a.icon)}" alt="">` : ''}<span class="grow t one">${esc(a.name)}</span><button type="button" class="undo" data-act="appDrop" data-exe="${esc(a.exe)}" aria-label="${T('Remover {a}', { a: esc(a.name) })}" data-dica="${T('Remover')}">${ICONS.fechar}</button></div>`).join('');
-  return `<div class="card" data-key="agora"><div class="row"><div class="grow"><div class="t">${T('Ligar agora')}</div><div class="s">${T('Nada aparece no PC. O Discord continua.')}</div></div>${sw(q.now, 'quiet', 'data-k="now"', T('Ligar o Não perturbe agora'), false, true)}</div></div>
+  return `<div class="card" data-key="agora"><div class="row"><div class="grow"><div class="t">${T('Ligar agora')}</div><div class="s" data-key="agora-s">${S.settings.live.on ? T('Nada aparece no PC. O Discord e o aviso na live (OBS) continuam.') : T('Nada aparece no PC. O Discord continua.')}</div></div>${sw(q.now, 'quiet', 'data-k="now"', T('Ligar o Não perturbe agora'), false, true)}</div></div>
   <h2 data-key="t-so">${T('Ligar sozinho')}</h2><div class="card" data-key="quando">${row('jogo', T('Em jogo ou vídeo em tela cheia'), `<select data-chg="quietGame" aria-label="${T('Em jogo ou vídeo em tela cheia')}">${opts([['wait', T('Guardar para depois')], ['over', T('Mostrar por cima, sem atrapalhar')]], q.game ? 'wait' : 'over')}</select>`)}${row('obs', T('Em live ou gravando no OBS'), `<select data-chg="obs" aria-label="${T('Em live ou gravando no OBS')}">${opts([['hide', T('Não avisar')], ['me', T('Só eu vejo')], ['show', T('Avisar normal')]], q.obs)}</select>`)}${row('longe', T('Longe do PC'), `<select data-chg="quietAway" aria-label="${T('Longe do PC')}">${opts([['sum', T('Juntar num resumo')], ['now', T('Avisar na hora')]], q.away === false ? 'now' : 'sum')}</select>`)}<div class="ev" data-key="apps"><div class="row"><div class="grow t">${T('Com certos apps abertos')}</div><button class="btn" data-act="apps">${T('Escolher…')}</button></div>${apps ? `<div class="sub">${apps}</div>` : ''}</div><div class="ev" data-key="horario"><div class="row"><div class="grow t">${T('Em certos horários')}</div>${sw(q.hours, 'quiet', 'data-k="hours"', T('Em certos horários'))}</div>${q.hours ? `<div class="sub">${times}<button type="button" class="link addtime" data-act="timeAdd">${T('Adicionar horário')}</button></div>` : ''}</div></div>
   ${on.length ? `<h2 data-key="t-furam">${T('Avisar mesmo assim')}</h2><div class="card" data-key="furam">${on.map((s) => `<div class="row wrap" data-key="f-${s.id}">${logo(s.network)}<span class="t one name">${esc(titleOf(net(s.network), s.target))}</span><div class="chips">${chips(s, 'through')}</div></div>`).join('')}</div>` : ''}`;
 };
@@ -281,16 +293,18 @@ const view = {
     return paused + back + S.sources.map((s) => {
       const n = net(s.network), on = n.events.filter((e) => inUse(e) && s.events[e.key]?.on), name = titleOf(n, s.target);
       const chans = S.channels.filter((c) => on.some((e) => !s.events[e.key].calm && s.events[e.key].channelId === c.id)), quiet = on.length && on.every((e) => s.events[e.key].calm);
-      const where = quiet ? `<span>${T('Só no histórico')}</span>` : `${s.pcOn ? `<span>${ICONS.tela}${T('Tela')}</span>${Object.values(s.events).some((e) => e.on && e.through && !e.calm) ? `<span>${T('Urgente')}</span>` : ''}` : ''}${chans.map((c) => (c.error ? `<button class="dead" data-act="channel" data-id="${c.id}" data-dica="${esc(c.error)}">${ICONS.erro}${esc(c.name)}</button>` : `<span># ${esc(c.name.replace(/^#\s*/, ''))}</span>`)).join('')}`;
+      const onLive = S.settings.live.on && on.some((e) => e.pub && s.events[e.key].live && !s.events[e.key].calm);
+      const where = quiet ? `<span>${T('Só no histórico')}</span>` : `${s.pcOn ? `<span>${ICONS.tela}${T('Tela')}</span>${Object.values(s.events).some((e) => e.on && e.through && !e.calm) ? `<span>${T('Urgente')}</span>` : ''}` : ''}${onLive ? `<span data-key="na-live">${ICONS.live}${T('Live')}</span>` : ''}${chans.map((c) => (c.error ? `<button class="dead" data-act="channel" data-id="${c.id}" data-dica="${esc(c.error)}">${ICONS.erro}${esc(c.name)}</button>` : `<span># ${esc(c.name.replace(/^#\s*/, ''))}</span>`)).join('')}`;
       const f = s.filter, sieve = f && (f.only?.length || f.never?.length) ? `<span data-key="filtro" data-dica="${esc([f.only?.length ? T('Só avisar com') + ': ' + f.only.join(', ') : '', f.never?.length ? T('Nunca avisar com') + ': ' + f.never.join(', ') : ''].filter(Boolean).join('\n'))}">${ICONS.filtro}${T('Com filtro')}</span>` : '';
       const st = s.enabled ? s.status : null;
       const foot = st?.ok === false
         ? `<div class="row in foot" data-key="erro">${errLine(st.error)}${st.kind === 'auth' ? `<button class="btn" data-act="account" data-id="${n.id}">${T('Reconectar…')}</button>` : st.kind === 'where' ? `<button class="btn" data-act="edit" data-id="${s.id}">${T('Escolher…')}</button>` : ''}</div>`
-        : st?.note ? `<div class="row in foot" data-key="recado"><div class="grow s">${esc(st.note.text)}</div><button class="btn" data-act="chatOpen" data-id="${n.id}">${T('Abrir…')}</button></div>` : '';
+        : st?.note ? `<div class="row in foot" data-key="recado"><div class="grow s">${esc(st.note.text)}</div>${n.login ? `<button class="btn" data-act="chatOpen" data-id="${n.id}">${T('Abrir…')}</button>` : ''}</div>` : '';
       return `<section class="card ${s.enabled ? '' : 'off'}" data-key="${s.id}"><div class="row top"><span class="fade">${who(s.network, s.target)}</span><div class="grow fade"><div class="t one">${esc(name)}</div><div class="s one">${esc(on.map((e) => e.label).join(', '))}</div>${where || sieve ? `<div class="where">${where}${sieve}</div>` : ''}</div><button class="btn" data-act="srcTest" data-id="${s.id}" aria-label="${T('Testar {a}', { a: esc(name) })}">${T('Testar')}</button><button class="btn" data-act="edit" data-id="${s.id}" aria-label="${T('Editar {a}', { a: esc(name) })}">${T('Editar…')}</button>${sw(s.enabled, 'toggle', `data-id="${s.id}"`, T('Avisos de {a}', { a: name }), false, true)}</div>${foot}</section>`;
     }).join('') + idle().map((n) => `<section class="card" data-key="livre-${n.id}"><div class="row top"><span class="who plain">${logo(n.id)}</span><div class="grow"><div class="t one">${esc(n.name)}</div><div class="s">${T('Conectado, sem aviso')}</div></div>${make(n)}</div></section>`).join('');
   },
-  naTela: () => screenCards(),
+  // The stream card comes first: short while off, and found without scrolling by someone who never saw the app.
+  naTela: () => liveCard() + placeCard() + looks(),
   quieto: () => quietPage(),
   atividade() {
     if (!S.activity.length) return empty(ICONS.atividade, T('Nada enviado ainda'));
@@ -401,6 +415,15 @@ const visibleEvents = () => net(sheet.net).events.filter((e) => (!e.own || sheet
 const LEVELS = { '': ['Normal', 'Em jogo ou no Não perturbe, espera.'], alta: ['Urgente', 'Aparece mesmo em jogo ou no Não perturbe.'], calma: ['Só no histórico', 'Não aparece na tela nem no Discord.'] };
 const levelPick = (e, v) => { const cur = v.calm ? 'calma' : v.through && sheet.pc ? 'alta' : ''; return `<select class="level" data-chg="evLevel" data-ev="${e.key}" aria-label="${T('Prioridade de {a}', { a: esc(e.label) })}"><button><selectedcontent></selectedcontent></button>${Object.entries(LEVELS).filter(([k]) => k !== 'alta' || sheet.pc).map(([k, [t, s]]) => `<option value="${k}" ${k === cur ? 'selected' : ''}><span class="lv"><b>${T(t)}</b><small>${T(!k && !sheet.pc ? 'Chega no Discord na hora.' : s)}</small></span></option>`).join('')}</select>`; };
 
+// "On stream (OBS)" in Where to alert: only with the feature on and for alerts with a public type. Below it, which of the types that are on go there.
+const livePubs = () => visibleEvents().filter((e) => e.pub && hasAccount(e.needs));
+function liveWhere() {
+  const pubs = livePubs();
+  if (!S.settings.live.on || !pubs.length) return '';
+  const on = pubs.some((e) => sheet.events[e.key].live), shown = pubs.filter((e) => sheet.events[e.key].on);
+  const sub = on ? `<div class="sub">${shown.map((e) => line('live-' + e.key, esc(e.label), sw(!!sheet.events[e.key].live, 'evLive', `data-ev="${e.key}"`, T('{a} na live', { a: e.label })))).join('')}<p class="s" data-key="live-so">${T('Na live vai só o título, com a sua arte.')}</p></div>` : '';
+  return `<div class="ev" data-key="obs"><div class="row"><span class="ico">${ICONS.live}</span><div class="grow t">${T('Na live (OBS)')}</div>${sw(on, 'whereLive', '', T('Na live (OBS)'))}</div>${sub}</div>`;
+}
 // First use: two questions, then straight to the new alert, with the screen and Discord set as chosen.
 let startWhere = null;
 const sheets = {
@@ -421,7 +444,7 @@ const sheets = {
     return head(T('Novo aviso')) + `<form class="step" data-key="${stepKey()}" data-form="link"><div class="sb"><input name="q" aria-label="${T('Link')}" placeholder="${T('Cole um link ou escolha abaixo')}" autocomplete="off" spellcheck="false" value="${esc(sheet.q)}"><div class="grid">${list.map((n) => `<button type="button" data-act="pick" data-id="${n.id}" data-key="${n.id}">${logo(n.id, 'big')}<span><b>${esc(n.name)}</b></span></button>`).join('')}</div></div>${foot(mainBtn(T('Continuar'), T('Buscando…')), { err: sheet.err })}</form>`;
   },
   find() {
-    const n = net(sheet.net), rss = n.id === 'rss';
+    const n = net(sheet.net), rss = n.id === 'rss' || n.id === 'page';
     return head(n.name, true) + `<form class="step" data-key="${stepKey()}" data-form="find"><div class="sb"><input name="q" aria-label="${rss ? T('Endereço do site') : T('Perfil')}" placeholder="${esc(n.placeholder)}" autocomplete="off" spellcheck="false" value="${esc(sheet.q)}"></div>${foot(mainBtn(T('Continuar'), T('Buscando…')), { err: sheet.err, cancel: false })}</form>`;
   },
   // Two questions, in this order: where to alert and what to alert.
@@ -430,7 +453,7 @@ const sheets = {
     const pick = (chg, cur, attr, label) => `<select data-chg="${chg}" ${attr} aria-label="${label ? T('Canal de {a}', { a: esc(label) }) : T('Canal')}">${chOpts(cur)}</select>`;
     const many = onTypes().length > 1, split = sheet.split && many;
     const dc = sheet.dc ? `<div class="sub">${split ? '' : line('canal', T('Canal'), pick('dcChannel', sheet.ch, '', '')) + line('marcar', T('Marcar'), markBtn(sheet.mention, '', name))}${many ? line('separar', T('Um canal para cada tipo'), sw(split, 'split', '', T('Um canal para cada tipo'))) : ''}</div>` : '';
-    const where = `<div class="ev" data-key="pc"><div class="row"><span class="ico">${ICONS.tela}</span><div class="grow t">${T('Na tela do PC')}</div>${sw(sheet.pc, 'wherePc', '', T('Na tela do PC'))}</div>${sheet.pc ? `<div class="sub">${line('ajustar', T('Lugar e aparência (todos os avisos)'), `<button class="btn" data-act="screenPage">${T('Ajustar…')}</button>`)}${line('som', T('Som'), `<select data-chg="evSound" aria-label="${T('Som deste aviso')}">${soundOpts(sheet.sound || '', [['', T('O mesmo de todos')], ['none', T('Nenhum')]], false)}</select>`)}</div>` : ''}</div><div class="ev" data-key="dc"><div class="row">${logo('discord', 'sm')}<div class="grow t">${T('No Discord')}</div>${sw(sheet.dc, 'whereDc', '', T('No Discord'))}</div>${dc}</div>`;
+    const where = `<div class="ev" data-key="pc"><div class="row"><span class="ico">${ICONS.tela}</span><div class="grow t">${T('Na tela do PC')}</div>${sw(sheet.pc, 'wherePc', '', T('Na tela do PC'))}</div>${sheet.pc ? `<div class="sub">${line('ajustar', T('Lugar e aparência (todos os avisos)'), `<button class="btn" data-act="screenPage">${T('Ajustar…')}</button>`)}${line('som', T('Som'), `<select data-chg="evSound" aria-label="${T('Som deste aviso')}">${soundOpts(sheet.sound || '', [['', T('O mesmo de todos')], ['none', T('Nenhum')]], false)}</select>`)}</div>` : ''}</div><div class="ev" data-key="dc"><div class="row">${logo('discord', 'sm')}<div class="grow t">${T('No Discord')}</div>${sw(sheet.dc, 'whereDc', '', T('No Discord'))}</div>${dc}</div>${liveWhere()}`;
     const rows = visibleEvents().map((e) => {
       const v = sheet.events[e.key], locked = !hasAccount(e.needs), on = v.on && !locked;
       const more = on && sheet.dc && split && !v.calm ? `<div class="sub">${line('canal', T('Canal'), pick('evChannel', v.channelId || sheet.ch, `data-ev="${e.key}"`, e.label))}${line('marcar', T('Marcar'), markBtn(v.mention, `data-ev="${e.key}"`, e.label))}</div>` : '';
@@ -439,8 +462,8 @@ const sheets = {
     const joins = visibleEvents().some((e) => e.joins && sheet.events[e.key]?.on && hasAccount(e.needs)), field = (k, chg, label, eg) => `<label class="row filtro" data-key="${k}"><span class="grow t">${label}</span><input class="inline wide" data-chg="${chg}" maxlength="600" placeholder="${esc(eg)}" value="${esc(sheet[k])}" aria-label="${esc(label)}" autocomplete="off" spellcheck="false"></label>`;
     // The switch shows only when something that can be grouped is on.
     // A new key for each opening: the page reuses elements, and a typed field would keep the text of the last alert opened.
-    const sieve = `<div class="card filtro" data-key="filtro-${sheet.fk ??= ++filterN}">${field('only', 'filterOnly', T('Só avisar com'), T('ex.: arte, @bia'))}${field('never', 'filterNever', T('Nunca avisar com'), T('ex.: spoiler, @bot'))}${joins ? `<div class="row" data-key="juntar"><div class="grow"><div class="t">${T('Juntar avisos parecidos')}</div><div class="s">${T(JOIN_EG[n.id] || JOIN_EG[''])}</div></div>${sw(sheet.group, 'groupFlip', '', T('Juntar avisos parecidos'))}</div>` : ''}</div>`;
-    return `<div class="sh">${sheet.id ? '' : `<button type="button" class="tool" data-act="back" aria-label="${T('Voltar')}" data-dica="${T('Voltar')}">${ICONS.voltar}</button>`}${who(n.id, t)}<h3 id="sheet-title" class="one">${esc(name)}</h3></div><div class="sb step" data-key="${stepKey()}"><div class="h4"><h4>${T('Onde avisar')}</h4><button class="btn" data-act="draftTest" ${sheet.busy ? 'disabled' : ''}>${T('Testar')}</button></div><div class="card" data-key="onde">${where}</div><h4>${T('O que avisar')}</h4><div class="card" data-key="oque">${rows}</div><h4>${T('Filtro')}</h4>${sieve}</div>${foot(mainBtn(sheet.id ? T('Salvar') : T('Adicionar'), '', 'data-act="saveSource"'), { err: sheet.err, cancel: !!sheet.id, left: sheet.id ? `<button class="btn red" data-act="removeSource">${T('Remover…')}</button>` : '' })}`;
+    const sieve = `<div class="card filtro" data-key="filtro-${sheet.fk ??= ++filterN}">${field('only', 'filterOnly', T('Só avisar com'), T(n.id === 'page' ? 'ex.: esgotado' : 'ex.: arte, @bia'))}${field('never', 'filterNever', T('Nunca avisar com'), T(n.id === 'page' ? 'ex.: subiu' : 'ex.: spoiler, @bot'))}${joins ? `<div class="row" data-key="juntar"><div class="grow"><div class="t">${T('Juntar avisos parecidos')}</div><div class="s">${T(JOIN_EG[n.id] || JOIN_EG[''])}</div></div>${sw(sheet.group, 'groupFlip', '', T('Juntar avisos parecidos'))}</div>` : ''}</div>`;
+    return `<div class="sh">${sheet.id ? '' : `<button type="button" class="tool" data-act="back" aria-label="${T('Voltar')}" data-dica="${T('Voltar')}">${ICONS.voltar}</button>`}${who(n.id, t)}<h3 id="sheet-title" class="one">${esc(name)}</h3></div><div class="sb step" data-key="${stepKey()}"><div class="h4"><h4>${T('Onde avisar')}</h4><button class="btn" data-act="draftTest" ${sheet.busy ? 'disabled' : ''}>${T('Testar')}</button></div><div class="card" data-key="onde">${where}</div><h4>${T('O que avisar')}</h4>${sheet.hint ? `<p class="note" data-key="dica-preco">${esc(sheet.hint)}</p>` : ''}${n.id === 'page' && sheet.target?.window ? `<p class="note" data-key="dica-janela">${T('Esta página é pesada de ler: o Flare confere no máximo a cada 30 minutos.')}</p>` : ''}<div class="card" data-key="oque">${rows}</div><h4>${T('Filtro')}</h4>${sieve}</div>${foot(mainBtn(sheet.id ? T('Salvar') : T('Adicionar'), '', 'data-act="saveSource"'), { err: sheet.err, cancel: !!sheet.id, left: sheet.id ? `<button class="btn red" data-act="removeSource">${T('Remover…')}</button>` : '' })}`;
   },
   // What arrived while the user was out, by network. Opening it already counts as seen: everything is also in the history.
   resumo() {
@@ -567,19 +590,30 @@ async function work(fn) {
 // A new alert starts ready to work: on screen if there is no Discord (or if already in use), and in the last used channel.
 const blank = (n) => {
   const used = S.sources.flatMap((s) => Object.values(s.events)).find((e) => e.on && e.channelId)?.channelId, ch = channelName(used) ? used : S.channels[0]?.id || '';
-  if (startWhere) return { pc: startWhere.pc, dc: startWhere.dc && !!ch, split: false, ch, mention: '', only: '', never: '', group: true, events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through }])) };
-  return { pc: anyStyle() || !ch, dc: !!ch, split: false, ch, mention: '', only: '', never: '', group: true, events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through }])) };
+  if (startWhere) return { pc: startWhere.pc, dc: startWhere.dc && !!ch, split: false, ch, mention: '', only: '', never: '', group: true, events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through, live: !!e.liveDef }])) };
+  return { pc: anyStyle() || !ch, dc: !!ch, split: false, ch, mention: '', only: '', never: '', group: true, events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through, live: !!e.liveDef }])) };
 };
 // What will be saved: when not split by type, all of them use the same channel and mention.
-const outEvents = () => Object.fromEntries(Object.entries(sheet.events).map(([k, v]) => [k, { on: v.on, channelId: !sheet.dc ? '' : (sheet.split && v.channelId) || sheet.ch, mention: sheet.split ? v.mention : sheet.mention, through: !!v.through, calm: !!v.calm }]));
+const outEvents = () => Object.fromEntries(Object.entries(sheet.events).map(([k, v]) => [k, { on: v.on, channelId: !sheet.dc ? '' : (sheet.split && v.channelId) || sheet.ch, mention: sheet.split ? v.mention : sheet.mention, through: !!v.through, calm: !!v.calm, live: !!v.live }]));
 const onTypes = () => visibleEvents().filter((e) => sheet.events[e.key].on && hasAccount(e.needs));
-const missing = () => (!onTypes().length ? T('Ligue pelo menos um tipo de aviso.') : !sheet.pc && !(sheet.dc && sheet.ch) && onTypes().some((e) => !sheet.events[e.key].calm) ? T('Escolha onde avisar.') : '');
+const toLive = (e) => S.settings.live.on && e.pub && !!sheet.events[e.key].live;
+// With the stream covering some types, says which ones still have nowhere to go.
+const missing = () => {
+  if (!onTypes().length) return T('Ligue pelo menos um tipo de aviso.');
+  const lost = !sheet.pc && !(sheet.dc && sheet.ch) ? onTypes().filter((e) => !sheet.events[e.key].calm && !toLive(e)) : [];
+  if (!lost.length) return '';
+  return onTypes().some(toLive) ? T('Sem lugar para avisar: {a}. Ligue a tela, o Discord ou a live, ou desligue esses tipos em O que avisar.', { a: lost.map((e) => e.label).join(', ') }) : T('Escolha onde avisar.');
+};
 async function findTarget(network, input) {
   const from = sheet;
   const r = await call('resolve', { network, input });
   if (sheet !== from) return; // the user closed or went back during the search
   if (r.existing) { editSource(r.existing); return toast(T('Este perfil já está na lista.')); }
-  open({ kind: 'events', net: network, target: r.target, ...blank(net(network)), q: input });
+  network = r.network || network; // a site without RSS comes back as a watched page
+  const fresh = blank(net(network));
+  // Watched page without a price: said now, before creating it, and the text alert starts on instead.
+  if (r.hint && r.hint.price === null) { fresh.events.price.on = false; fresh.events.change.on = true; }
+  open({ kind: 'events', net: network, target: r.target, ...fresh, q: input, hint: r.hint ? (r.hint.price ? T('Preço agora: {a}', { a: r.hint.price }) : T('Não achei preço nesta página. Só dá para avisar quando o texto mudar.')) : '' });
 }
 // Pasted link: detects the network by itself.
 const LINKS = [['youtube', /youtube\.com|youtu\.be/i], ['twitch', /twitch\.tv/i], ['kick', /kick\.com/i], ['x', /(^|\/\/|\.)(x|twitter)\.com/i], ['instagram', /instagram\.com/i], ['pinterest', /pinterest\.[a-z]/i], ['telegram', /(web\.telegram\.org|\bt\.me)/i], ['bluesky', /bsky\.app/i], ['vgen', /vgen\.co/i]];
@@ -753,6 +787,13 @@ const acts = {
   autostart: (_d, el) => call('settings', { autoStart: flip(el) }),
   ev(d) { const v = sheet.events[d.ev]; v.on = !v.on; sheet.err = ''; drawSheet(); },
   wherePc() { sheet.pc = !sheet.pc; sheet.err = ''; drawSheet(); },
+  // On: the usual types (followers, subs, bits, raids) if the alert has them, otherwise all of its public types. Off: none.
+  whereLive() {
+    const pubs = livePubs(), on = !pubs.some((e) => sheet.events[e.key].live), usual = pubs.some((e) => e.liveDef);
+    for (const e of pubs) sheet.events[e.key].live = on && (!usual || e.liveDef);
+    sheet.err = ''; drawSheet();
+  },
+  evLive(d) { const v = sheet.events[d.ev]; v.live = !v.live; sheet.err = ''; drawSheet(); },
   // Discord without any channel: turning it on leads to pasting the link, and returns turned on.
   whereDc() {
     const p = sheet; p.err = '';
@@ -764,7 +805,7 @@ const acts = {
   draftTest() {
     const err = missing();
     if (err) { sheet.err = err; return drawSheet(); }
-    return work(async () => { const r = await call('draftTest', { id: sheet.id, network: sheet.net, events: outEvents(), pc: sheet.pc, sound: sheet.sound || '' }); if (r.status !== 'entregue') toast(r.error || T('O teste ficou na fila.')); else if (r.calm) toast(T('Estes avisos vão só para o histórico.')); else if (r.discord) toast(T('Teste enviado')); });
+    return work(async () => { const r = await call('draftTest', { id: sheet.id, network: sheet.net, events: outEvents(), pc: sheet.pc, sound: sheet.sound || '' }); if (r.status !== 'entregue') toast(r.error || T('O teste ficou na fila.')); else if (r.calm) toast(T('Estes avisos vão só para o histórico.')); else if (r.discord) toast(T('Teste enviado')); else if (r.live) toast(r.viewers ? T('Teste enviado para a live') : T('Abra o link no OBS primeiro')); });
   },
   async saveSource() {
     sheet.err = missing();
@@ -816,6 +857,14 @@ const acts = {
   data: () => call('openData'),
   async updateCheck(_d, el) { el.disabled = true; try { if (!(await call('updateCheck')).found) return toast(T('Você já tem a versão mais nova')); S = await call('snapshot'); acts.updateShow(); } finally { el.disabled = false; } },
   loginOn: (_d, el) => call('loginAlertSave', { on: flip(el) }),
+  liveOn: (_d, el) => call('liveSet', { on: flip(el) }),
+  // A wrong click in the middle of a stream would take the source off OBS: asks first.
+  liveRenew: async () => { if (!(await ask(T('Trocar o link?'), T('O link de agora para de funcionar no OBS. Você vai ter que colar o novo lá.'), T('Trocar link')))) return; await call('liveRenew'); toast(T('Link novo. Troque no OBS.')); },
+  liveArt: () => call('liveArt', {}),
+  liveMovedOk: () => call('liveMovedOk'),
+  liveArtClear: () => call('liveArtClear'),
+  liveCopy: async () => { await navigator.clipboard.writeText(S.settings.live.link); toast(T('Link copiado')); },
+  liveTest: async () => { const r = await call('liveTest'); toast(r.viewers ? T('Teste enviado para a live') : T('Abra o link no OBS primeiro')); },
   async photo(d, el) {
     el.disabled = true;
     try {
@@ -961,7 +1010,9 @@ document.addEventListener('error', (e) => {
 }, true);
 
 // The user clicked the summary on the screen: its list opens as soon as nothing else is open.
-function showAway() { if (S.away?.show && !sheet && !$('#up').open && !$('#alert').open) acts.awayOpen(); }
+function showAway() {
+  if (S.goPage && !sheet && !$('#up').open && !$('#alert').open) { const p = S.goPage; S.goPage = ''; call('pageSeen'); acts.go({ page: p }); }
+  if (S.away?.show && !sheet && !$('#up').open && !$('#alert').open) acts.awayOpen(); }
 window.app.onState((s) => {
   const had = S;
   S = s;

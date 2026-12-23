@@ -38,6 +38,7 @@ const TARGET = {
   bluesky: (t) => /^did:[a-z]+:[\w.:%-]{1,200}$/.test(t.id) && { ...(/^@[\w.-]{1,253}$/.test(t.handle) ? { handle: t.handle } : {}), url: web(t.url, 'https://bsky.app/profile/') || `https://bsky.app/profile/${t.id}` },
   pinterest: (t) => web(t.id, 'https://www.pinterest.com/') === t.id && /\.rss$/.test(t.id) && { url: web(t.url, 'https://www.pinterest.com/') || 'https://www.pinterest.com/' },
   rss: (t) => !!web(t.id) && { url: web(t.url) || web(t.id) },
+  page: (t) => web(t.id) === t.id && { url: web(t.id) },
 };
 function cleanTarget(network, raw) {
   if (Object.hasOwn(OWN, network)) return { id: 'me', name: 'Minha conta', url: OWN[network] };

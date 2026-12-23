@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const backup = require('./backup');
-const { readJson, writeJson } = require('./store');
+const { readJson, writeJson, swap } = require('./store');
 
 const SPARE = 'chave-dos-logins.json', DONE = 'logins-cifrados.json', KEPT = 'logins-reserva.bin';
 const keyIn = (ls) => { const k = ls?.os_crypt?.encrypted_key; return typeof k === 'string' && k.length > 40 ? k : ''; };
@@ -59,7 +59,7 @@ async function keep({ dir, session, safeStorage }) {
   if (!safeStorage.isEncryptionAvailable()) return;
   const all = {};
   for (const p of backup.partitions(dir)) { const list = (await session.fromPartition(p).cookies.get({})).filter((c) => !c.session && c.expirationDate); if (list.length) all[p] = list; }
-  const file = path.join(dir, KEPT); fs.writeFileSync(file + '.tmp', safeStorage.encryptString(JSON.stringify(all))); fs.renameSync(file + '.tmp', file);
+  const file = path.join(dir, KEPT); fs.writeFileSync(file + '.tmp', safeStorage.encryptString(JSON.stringify(all))); swap(file + '.tmp', file);
 }
 async function restore({ dir, session, safeStorage, log = () => {} }) {
   const file = path.join(dir, KEPT); if (!fs.existsSync(file)) return [];

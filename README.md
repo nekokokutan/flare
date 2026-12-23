@@ -56,6 +56,7 @@
 | Telegram | private messages, plus groups and channels if you want (muted chats stay quiet) |
 | Pinterest | new pins from a profile or board |
 | Sites and blogs | new posts (RSS / Atom, Mastodon) |
+| Any web page | the price or the text changing |
 
 ## ✦ Get started
 
@@ -69,7 +70,10 @@ That's it. Flare starts with Windows (there's a switch for that in **Settings**)
 
 ## ✦ What's new
 
-- **New in 2.19: encrypted logins.** Your network logins are now locked by Windows on your PC. The ones you already have are converted automatically.
+- **New in 2.20: watch any page.** Paste a product or page link and Flare tells you when the price or the text changes, and what changed. It reads twice before saying anything, so clocks, counters and ads don't count. If a site won't let Flare read it, you're told right away.
+- **Alerts inside your stream.** Turn it on in **On Screen**, pick your own image or GIF and paste the link into OBS. You choose which alerts go live. Private messages never do.
+- **Click an alert, open it.** One click on an on-screen alert takes you to the right page in your browser.
+- **Encrypted logins.** Your network logins are now locked by Windows on your PC. The ones you already have are converted automatically.
 - **While you were away.** Locked the PC or stepped out? Alerts wait and become one summary when you're back: "12 alerts: X 8, YouTube 3, VGen 1".
 - **Loud or quiet, alert by alert.** Mark each type as Normal, Urgent or History only.
 - **Only what matters.** Filter each alert by words or people, and let 12 likes become a single alert.

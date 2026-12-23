@@ -40,6 +40,9 @@ module.exports = {
     try { new URL(s); } catch { throw new SourceError('input', 'Esse endereço não é válido.'); }
     let r = await request(ctx, s);
     let f = r.ok && parseFeed(r.text, r.url);
+    // A shop's product page (WooCommerce, Shopify) also links the store's feed, but the person wants the price:
+    // with a price in the page's own data, answer as a site without RSS, so the page itself is watched.
+    if (!f && r.ok && require('./page').priceOf(r.text, [])?.from === 'data') throw new SourceError('input', 'Esse site não oferece RSS.');
     if (!f && r.ok) {
       const tag = (r.text.match(/<link[^>]+>/gi) || []).find((t) => /application\/(rss|atom)\+xml/i.test(t));
       const u = tag && abs((tag.match(/href=["']([^"']+)/i) || [])[1], r.url);

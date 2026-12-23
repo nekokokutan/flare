@@ -12,6 +12,7 @@ const networks = require('./sources');
 const { createVgen } = require('./vgen-window');
 const { createSite } = require('./site-window');
 const { createDesk } = require('./vgen-desk');
+const { createLive, liveOf, PUBLIC, LIVE_DEF } = require('./core/live');
 const updater = require('./core/updater');
 const history = require('./core/history');
 const backup = require('./core/backup');
@@ -19,7 +20,7 @@ const logins = require('./core/logins');
 const gone = require('./core/away');
 const { pack, parse, unpack, MAX } = require('./core/transfer');
 const { replaceConfig } = require('./core/replace');
-const { samples } = require('./core/preview');
+const { samples, HOME } = require('./core/preview');
 const { cleanFilter, parseTerms } = require('./core/filter');
 const { NEVER } = require('./core/group');
 setCredit(() => (store.config.discord.credit !== false ? T('Enviado com Flare {v}', { v: app.getVersion() }) : ''));
@@ -48,7 +49,7 @@ const TESTE = !!process.env.VGEN_NOTIFIER_DATA, NAME = TESTE ? 'Flare TESTE' : '
 const justUpdated = process.argv.includes('--updated'); // opened by the installer after an update
 const startHidden = justUpdated || process.argv.includes('--hidden');
 const sites = {}; // networks read through a page opened with the user's login
-let store, engine, vgen, desk, banner, win = null, tray = null, quitting = false;
+let store, engine, vgen, desk, banner, live, liveArt = '', win = null, tray = null, quitting = false;
 
 const logFile = path.join(dir, 'avisante.log');
 function log(...a) {
@@ -66,13 +67,13 @@ process.on('unhandledRejection', (e) => log('Erro:', (e && e.stack) || String(e)
 // ---------------------------------------------------------------- what the screen sees (never keys or webhooks)
 const netInfo = Object.values(networks).map((n) => ({
   id: n.id, name: n.name, icon: n.icon, placeholder: n.placeholder, requiresAccount: n.requiresAccount, optionalAccount: n.optionalAccount, ownOnly: !!n.ownOnly,
-  events: n.events.map(({ key, label, def, needs, own, through, desk: page }) => ({ key, label, desk: !!page, def: !!def, needs, own: !!own, through: !!through, joins: !NEVER.has(key) })),
+  events: n.events.map(({ key, label, def, needs, own, through, desk: page }) => ({ key, label, desk: !!page, def: !!def, needs, own: !!own, through: !!through, joins: !NEVER.has(key), pub: PUBLIC.has(key), liveDef: LIVE_DEF.has(key) })),
   login: !!n.site || n.id === 'vgen', fields: n.account ? n.account.fields : null,
 }));
 // A webhook link gives access to the channel: the screen shows it is saved, without the secret part.
 const maskHook = (u) => `https://discord.com/api/webhooks/${(/\/webhooks\/(\d+)\//.exec(u || '') || [])[1] || ''}/••••••••`.replace('webhooks//', 'webhooks/');
 function statusOf(s) {
-  if (engine.status[s.id]?.kind !== 'where' && !engine.pcOn(s) && Object.values(s.events).some((e) => e.on && !e.calm && !e.channelId)) return { ok: false, kind: 'where', error: 'Escolha onde avisar.' };
+  if (engine.status[s.id]?.kind !== 'where' && !engine.pcOn(s) && Object.keys(s.events).some((k) => s.events[k].on && !s.events[k].calm && !s.events[k].channelId && !engine.toLive(s, k))) return { ok: false, kind: 'where', error: 'Escolha onde avisar.' };
   if (engine.status[s.id]) return engine.status[s.id];
   return sites[s.network]?.health?.ok === false ? { ok: false, kind: 'api', error: `A página ${s.network === 'twitch' ? 'da' : 'do'} ${networks[s.network].name.split(' ')[0]} parou de responder. O Flare está tentando de novo sozinho.` } : null;
 }
@@ -84,16 +85,16 @@ function snapshot() {
   for (const [k, s] of Object.entries(sites)) if (s.loggedIn) accounts[k] = { label: s.user || 'Minha conta' };
   const nets = netInfo.map((n) => ({ ...n, name: T(n.name), placeholder: n.placeholder && T(n.placeholder), events: n.events.map((e) => ({ ...e, label: T(e.label) })), fields: n.fields && n.fields.map((f) => ({ ...f, label: T(f.label) })), color: colorOf(config, n.id), stdColor: defaultColor(n.id), ownColor: colorOf(config, n.id) !== defaultColor(n.id) }));
   return {
-    version: app.getVersion(), test: TESTE, lang: i18n.lang, start: !store.config.started && !store.config.sources.length && (!process.env.AVISANTE_TEST || !!global.__flareStart), max: !!winBefore, tell: telling, update: update.info ? { version: update.info.version, busy: update.busy, pct: update.pct, skipped: config.skipVersion === update.info.version, changes: upChanges(), ask: !update.busy && !update.pop && inFront() && (update.asked || (config.skipVersion !== update.info.version && Date.now() >= update.askAt && !quietNow())) } : null, news: state.news || null, away: state.away?.length ? { items: state.away, show: awayShow } : null, networks: nets, accounts,
+    version: app.getVersion(), test: TESTE, lang: i18n.lang, start: !store.config.started && !store.config.sources.length && (!process.env.AVISANTE_TEST || !!global.__flareStart), max: !!winBefore, tell: telling, update: update.info ? { version: update.info.version, busy: update.busy, pct: update.pct, skipped: config.skipVersion === update.info.version, changes: upChanges(), ask: !update.busy && !update.pop && inFront() && (update.asked || (config.skipVersion !== update.info.version && Date.now() >= update.askAt && !quietNow())) } : null, news: state.news || null, away: state.away?.length ? { items: state.away, show: awayShow } : null, goPage, networks: nets, accounts,
     channels: config.channels.map(({ id, name, error, discord, webhookUrl }) => ({ id, name, error: TR(error), hook: maskHook(webhookUrl), discord: { name: discord?.name || '', photo: preview(discord?.photo) } })),
     marks: config.marks, desk: desk?.view() || null,
     look: { name: config.discord.name, photo: preview(config.discord.photo), credit: config.discord.credit !== false },
     sources: config.sources.map((s) => {
       const mine = s.network === 'twitch' && !!sites.twitch?.user && (s.target.handle || s.target.id) === sites.twitch.user;
-      return { ...s, pcOn: engine.pcOn(s), target: { ...s.target, own: mine }, status: tStatus(statusOf(s)) };
+      return { ...s, events: Object.fromEntries(Object.entries(s.events).map(([k, e]) => [k, { ...e, live: liveOf(k, e) }])), pcOn: engine.pcOn(s), target: { ...s.target, own: mine }, status: tStatus(statusOf(s)) };
     }),
     activity: state.activity.slice(0, 100).map(actView), activityNets: [...new Set(state.activity.map((a) => a.network || ''))],
-    settings: { desk: config.desk.on === true, lang: config.lang || '', intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen, quiet: config.quiet, displays: screen.getAllDisplays().map((d) => ({ id: String(d.id), main: d.id === screen.getPrimaryDisplay().id, ...d.bounds })) },
+    settings: { live: { on: config.live.on === true, link: config.live.on ? live?.link() || '' : '', art: liveArt, hasArt: !!config.live.art, moved: config.live.on ? config.live.moved || 0 : 0, viewers: live?.viewers || 0 }, desk: config.desk.on === true, lang: config.lang || '', intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen, quiet: config.quiet, displays: screen.getAllDisplays().map((d) => ({ id: String(d.id), main: d.id === screen.getPrimaryDisplay().id, ...d.bounds })) },
     preview: demo(), paused: config.paused, checking: engine.checking, lastCheck: engine.lastCheck,
   };
 }
@@ -123,7 +124,7 @@ function cleanEvents(net, events) {
   for (const e of net.events) {
     const x = (events && events[e.key]) || {};
     const channelId = store.channel(x.channelId) ? x.channelId : '';
-    out[e.key] = { on: !!x.on, channelId, mention: cleanMention(x.mention), through: !!x.through && !x.calm, ...(x.calm ? { calm: true } : {}) }; // calm: only in the history
+    out[e.key] = { on: !!x.on, channelId, mention: cleanMention(x.mention), through: !!x.through && !x.calm, ...(x.calm ? { calm: true } : {}), ...(PUBLIC.has(e.key) ? { live: x.live === true } : {}) }; // calm: only in the history; live: inside the stream
   }
   return out;
 }
@@ -177,12 +178,18 @@ const actions = {
   snapshot,
   async resolve({ network, input }) {
     const net = networks[network] || fail('Rede desconhecida.');
-    if (!net.ownOnly && !str(input)) fail(network === 'rss' ? 'Cole o link do site.' : 'Preencha o perfil.');
-    const target = await net.resolve(str(input), engine.ctx);
+    if (!net.ownOnly && !str(input)) fail(network === 'rss' || network === 'page' ? 'Cole o link do site.' : 'Preencha o perfil.');
+    let target, hint;
+    try { target = await net.resolve(str(input), engine.ctx); } catch (e) {
+      // A site without RSS (a shop, a product): watch the page itself.
+      if (network !== 'rss' || e.kind !== 'input' || e.message !== 'Esse site não oferece RSS.') throw e;
+      network = 'page'; target = await networks.page.resolve(str(input), engine.ctx);
+    }
+    if (target.hint) ({ hint, ...target } = target); // shown on the sheet, never saved
     if (network === 'twitch') target.own = !!sites.twitch?.user && target.handle === sites.twitch.user;
     const dup = store.config.sources.find((s) => s.network === network && s.target.id === target.id);
     resolved = { network, target };
-    return { target, existing: dup ? dup.id : null };
+    return { network, target, existing: dup ? dup.id : null, ...(hint ? { hint } : {}) };
   },
   async sourceSave({ id, network, events, pc, sound, only, never, group }) {
     let s; const fresh = !!pc;
@@ -229,10 +236,14 @@ const actions = {
       done.add(ch); jobs.push(engine.sendTest(s, k)); s.pc = false;
     }
     if (!jobs.length && all.length && !on.length) return { status: 'entregue', calm: true }; // only in the history: nothing to show
+    // Inside the stream: one sample of the first type that goes there.
+    const lk = on.find((k) => engine.toLive(s, k)), def = lk && networks[net].events.find((e) => e.key === lk);
+    const viewers = def ? live.send({ title: T(def.sample), label: `${T(networks[net].name)} · ${T(def.label)}`, network: net, color: colorOf(store.config, net) }, lk, { test: true }) : 0;
+    if (!jobs.length && def) return { status: 'entregue', live: true, viewers };
     if (!jobs.length) fail('Escolha onde avisar.');
     await Promise.all(jobs);
     const bad = store.state.activity.slice(0, jobs.length).find((a) => a.status !== 'entregue');
-    return { status: bad ? bad.status : 'entregue', error: bad?.error, discord: [...done].some(Boolean) };
+    return { status: bad ? bad.status : 'entregue', error: bad?.error, discord: [...done].some(Boolean), ...(def ? { live: true, viewers } : {}) };
   },
   async channelSave({ id, name, url }) {
     name = str(name, 60); url = str(url);
@@ -402,8 +413,28 @@ const actions = {
   soundData: () => ({ data: ownSound() }),
   updateChoice({ v }) { return updateChoice(v); },
   awaySeen() { delete store.state.away; awayShow = false; store.saveState(); changed(); },
+  pageSeen() { goPage = ''; changed(); },
   newsSeen() { delete store.state.news; store.saveState(); changed(); },
   screenTest({ network }) { showOnPc(EXAMPLE(network), true); },
+  // ---- alert inside the stream (OBS)
+  async liveSet({ on }) {
+    store.config.live.on = !!on;
+    if (on) await live.start(); else live.stop();
+    store.saveConfig(); changed();
+  },
+  liveRenew() { live.renew(); store.saveConfig(); changed(); },
+  liveMovedOk() { live.ack(); changed(); },
+  async liveArt({ file }) {
+    if (!(process.env.AVISANTE_TEST && file)) {
+      const r = await dialog.showOpenDialog(win, { title: T('Arte do aviso na live'), properties: ['openFile'], filters: [{ name: T('Imagens'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] });
+      if (r.canceled || !r.filePaths[0]) return { canceled: true };
+      file = r.filePaths[0];
+    }
+    live.setArt(file); await artPreview(); changed();
+    return {};
+  },
+  async liveArtClear() { live.clearArt(); await artPreview(); changed(); }, // deletes the file too
+  liveTest() { return { viewers: live.send({ title: T('Ana começou a seguir você'), label: `Flare · ${T('Teste')}`, network: '', color: '#f7941d' }, '', { test: true }) }; },
   // ---- move to another PC
   async exportFile({ file }) {
     if (!(process.env.AVISANTE_TEST && file)) {
@@ -491,9 +522,22 @@ const actions = {
   // A click reached a page Chromium stopped drawing: reopen the window in the same place.
   stuck({ page }) { if (!win || win.isDestroyed()) return; log('Tela parada em', str(page, 20), '- abrindo de novo.'); const b = win.getBounds(), max = winBefore, old = win; setImmediate(() => { if (!old.isDestroyed()) old.destroy(); if (win === old) win = null; showWindow(); winBefore = max; win.setBounds(b); changed(); }); },
 };
+// The art as seen in the app: a small copy, read again only when it changes.
+// PNG and JPG open directly; a small GIF or WEBP goes as it is (and moves); a big one gets the Windows thumbnail. With no picture at all, the screen still shows that there is art.
+async function artPreview() {
+  const f = store.config.live.art, file = f && path.join(dir, f);
+  liveArt = '';
+  if (!file || !fs.existsSync(file)) return;
+  let img = nativeImage.createFromPath(file);
+  if (!img.isEmpty()) { liveArt = img.resize({ width: 96, height: 96, quality: 'best' }).toDataURL(); return; }
+  try { if (fs.statSync(file).size <= 150 * 1024) { liveArt = `data:image/${path.extname(f).slice(1)};base64,${fs.readFileSync(file).toString('base64')}`; return; } } catch {}
+  try { img = await nativeImage.createThumbnailFromPath(file, { width: 96, height: 96 }); if (!img.isEmpty()) liveArt = img.toDataURL(); } catch (e) { log('Miniatura da arte da live não abriu:', e.message); }
+}
 // ---------------------------------------------------------------- alerts on the PC
 const toasts = new Set(); // kept in a variable: otherwise the click is lost
-const openAlert = (url) => { if (url === 'flare:resumo') { awayShow = !!store.state.away?.length; return showWindow(); } return /^https?:\/\//.test(url || '') ? shell.openExternal(url) : showWindow(); };
+const openAlert = (url) => { if (url === 'flare:resumo') { awayShow = !!store.state.away?.length; return showWindow(); } const to = /^flare:(contas|atividade)$/.exec(url || ''); if (to) { goPage = to[1]; return showWindow(); }
+  if (!/^https?:\/\//.test(url || '')) return showWindow();
+  return shell.openExternal(url).catch((e) => log('O navegador não abriu:', e.message)); };
 const SOUND_IDS = ['sino', 'gota', 'pop', 'moeda', 'harpa', 'own', 'none'];
 const cleanSound = (v) => (SOUND_IDS.includes(v) ? v : undefined); // empty: the general sound
 const ownSound = () => { try { return 'data:audio;base64,' + fs.readFileSync(path.join(dir, 'som-do-aviso')).toString('base64'); } catch { return ''; } };
@@ -544,7 +588,7 @@ const gameOnTop = () => (process.env.AVISANTE_TEST ? !!global.__flareGame : full
 const inGame = () => store.config.quiet.game !== false && (process.env.AVISANTE_TEST ? !!global.__flareGame : fullscreen(log, screen.dipToScreenRect(null, banner.display().bounds)));
 // Nobody at the PC: locked, asleep, or 5 minutes without mouse and keyboard. A full-screen game (a gamepad doesn't count as input for Windows) or a program that keeps the monitor on (video, call) means someone is there.
 // Asked on the spot, never remembered: a lost Windows event can't leave the alerts stuck.
-let gathering = false, wasAway = false, awayShow = false; // gathering: just started or woke up, still finding what happened meanwhile; wasAway: the PC was off or asleep before it
+let gathering = false, wasAway = false, awayShow = false, goPage = ''; // goPage: the page a clicked alert asks for; gathering: just started or woke up, still finding what happened meanwhile; wasAway: the PC was off or asleep before it
 function away() {
   if (process.env.AVISANTE_TEST) return !!global.__flareAway && store.config.quiet.away !== false;
   if (store.config.quiet.away === false) return false;
@@ -577,7 +621,7 @@ function release() {
   store.state.held = gone.pack(held); store.saveState(); changed();
   p.show.forEach((h) => showNow(h.x));
   if (p.away) { showNow({ title: T('Enquanto você esteve fora'), text: `${T('{n} avisos', { n: list.length })}: ${gone.count(list.map((h) => h.x)).map(([id, n]) => `${id ? T(networks[id]?.name || id).replace(/ \(.*/, '') : 'Flare'} ${n}`).join(', ')}`, go: 'flare:resumo', long: true }); changed(); }
-  else if (p.sum) showNow({ title: T('{n} avisos novos', { n: list.length }), text: [...new Set(list.map((h) => h.x.title))].slice(-3).reverse().join(' · ') });
+  else if (p.sum) showNow({ title: T('{n} avisos novos', { n: list.length }), text: [...new Set(list.map((h) => h.x.title))].slice(-3).reverse().join(' · '), go: 'flare:atividade' });
 }
 // Returns true when the alert is kept for later.
 function showOnPc(x, test) {
@@ -616,7 +660,7 @@ function wakeLater() {
 // Sample alert: a profile the user added; with none yet, an invented one.
 function EXAMPLE(id) {
   const { by, first } = samples(store.config.sources, store.state.sources, networks), network = networks[id] ? id : first, p = by[network];
-  return { example: true, network, color: colorOf(store.config, network), ...(p ? { title: TR(p.title), text: T(p.label), avatar: p.avatar } : { title: T('Ana mandou uma mensagem'), text: T('Oi! Vi seu trabalho e adorei. Ainda tem vaga?') }) };
+  return { example: true, network, url: p?.url || HOME[network] || '', color: colorOf(store.config, network), ...(p ? { title: TR(p.title), text: T(p.label), avatar: p.avatar } : { title: T('Ana mandou uma mensagem'), text: T('Oi! Vi seu trabalho e adorei. Ainda tem vaga?') }) };
 }
 const lastResult = (id) => { const a = (id && store.state.activity.find((x) => x.id === id)) || store.state.activity[0]; return { status: a.status, error: a.error, channelName: a.channelName }; };
 const recheck = (network) => Promise.all(store.config.sources.filter((s) => s.network === network && s.enabled).map((s) => engine.checkSource(s)));
@@ -844,7 +888,7 @@ function applyAutoStart() {
 
 app.on('second-instance', (_e, argv) => { if (argv.includes('--sair')) { quitting = true; return app.quit(); } showWindow(); }); // the installer closes Flare with --sair
 app.on('window-all-closed', () => {}); // stays in the tray
-app.on('before-quit', () => { quitting = true; logins.keyGuard(dir, log); Object.values(sites).forEach((s) => s.quit()); });
+app.on('before-quit', () => { quitting = true; live?.stop(); logins.keyGuard(dir, log); Object.values(sites).forEach((s) => s.quit()); });
 
 app.whenReady().then(async () => {
   if (justUpdated) backup.restoreFiles({ dir, log }); // did the update damage the settings? restore the backup made before it
@@ -854,6 +898,7 @@ app.whenReady().then(async () => {
     encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
     decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')),
   });
+  store.onFail = (e) => log('O histórico não pôde ser gravado agora, tentando de novo:', e.code || e.message);
   applyLang();
   if (justUpdated) await backup.restoreLogins({ dir, session: require('electron').session, safeStorage, log }).catch((e) => log('Volta dos logins falhou:', e.message));
   // Logins of older versions become encrypted here, once, with a safety copy first. Installed app only: that is where encryption is on.
@@ -870,7 +915,11 @@ app.whenReady().then(async () => {
     sites[n.id].status();
   }
   banner = createBanner({ icon: ICON, log, onOpen: openAlert, onLater: snooze, sound: soundFor, cfg: () => store.config.screen, hidden: !!process.env.AVISANTE_TEST, gaming: gameOnTop });
-  engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites, onShow: showOnPc, busy: inGame });
+  live = createLive({ dir, cfg: () => store.config.live, save: () => store.saveConfig(), pagePath: path.join(__dirname, 'ui', 'live.html'), log, onViewers: () => changed(),
+    onMoved: (from) => { showOnPc({ title: T('O link do aviso na live mudou'), text: T('A porta {a} estava ocupada. Cole o link novo no OBS.', { a: from }), network: '', color: '#f7941d' }); changed(); } }); // the screen says when OBS has it open
+  artPreview().then(changed);
+  if (store.config.live.on) live.start().then(changed).catch((e) => log('Aviso na live não abriu:', e.message));
+  engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites, onShow: showOnPc, onLive: (x, event) => live.send(x, event), busy: inGame, render: (url) => require('./page-window').render(url, log) });
   desk = createDesk({ store, engine, vgen, fetch, changed, log }); Object.assign(actions, desk.actions); desk.start();
   applyAutoStart();
   for (const k of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(k, changed);

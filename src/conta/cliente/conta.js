@@ -174,16 +174,30 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = REAL, pc = os
 
   // The account is optional: the window shows by itself once per PC. Closing it, going on without an account or signing out all mean "not now".
   const asked = path.join(dir, 'sem-login'), skip = () => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(asked, ''); }, offer = () => !off && status().state === 'out' && !fs.existsSync(asked);
+  // Weekly reminder (lembrete.js), one for the whole PC, whatever the app. Never for who has or already had an account here ("visto-" files).
+  // Returns which line to show and marks this week as done, or null. The first one comes a week after the person said "not now".
+  const WEEK = 7 * 864e5, noted = path.join(dir, 'lembrete.json');
+  function remind() {
+    try {
+      if (off || status().state !== 'out' || fs.readdirSync(dir).some((f) => f.startsWith('visto-'))) return null;
+      let last = { at: 0, n: -1 }; try { const j = JSON.parse(fs.readFileSync(noted, 'utf8')); if (Number.isFinite(j.at) && Number.isInteger(j.n)) last = j; } catch { /* first one */ }
+      const t = Date.now(), from = Math.max(last.at, fs.statSync(asked).mtimeMs); if (t - from < WEEK && from - t < WEEK) return null; // a clock that was wrong for a while does not silence it forever
+      const n = (last.n + 1) % 40, tmp = `${noted}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ at: t, n })); fs.renameSync(tmp, noted); return { n };
+    } catch { return null; }
+  }
 
-  // Loose parts, encrypted like the settings (Tikko's times). The name of each one is scrambled with the key.
-  const partKey = (a, use) => derive(Buffer.from(a.key, 'base64'), a.keyId, 'tempos/' + use), ready = () => { const a = S.read(); return a && !a.unreadable && a.token && a.key ? a : null; }, partAad = (a, n, rev) => ['tempos', a.keyId, n, rev].join('|');
-  const docs = {
-    name: (label) => { const a = ready(); if (!a) throw new Error('off'); return 't' + crypto.createHmac('sha256', partKey(a, 'nome')).update(label).digest('hex').slice(0, 24); },
-    async list() { const a = ready(); if (!a) return { error: 'signed-out' }; const r = await api('GET', '/api/v1/me'); if (r.error) return r; if (r.keyId !== a.keyId) { await refresh(); return { error: 'key-changed' }; } return { now: r.now, owner: crypto.createHash('sha256').update('dono|' + a.email).digest('hex').slice(0, 24), tags: Object.fromEntries(Object.entries(r.tags).filter(([k]) => /^t[0-9a-f]{24}$/.test(k))) }; },
-    async get(n) { const a = ready(); if (!a) return { error: 'signed-out' }; const r = await api('GET', '/api/v1/vault/' + n); if (r.error || !r.rev) return r; if (r.keyId !== a.keyId) return { error: 'key-changed' }; try { return { rev: r.rev, tag: `${r.rev}.${r.at}`, data: unseal(partKey(a, 'dados'), partAad(a, n, r.rev), r.blob) }; } catch { return { error: 'damaged' }; } },
-    async put(n, base, data) { const a = ready(); if (!a) return { error: 'signed-out' }; const r = await api('PUT', '/api/v1/vault/' + n, { base, keyId: a.keyId, blob: seal(partKey(a, 'dados'), partAad(a, n, base + 1), data) }); return r.error ? r : { rev: r.rev, tag: `${r.rev}.${r.at}` }; },
+  // Loose parts, encrypted like the settings. The name of each one is scrambled with the key.
+  // Each app that keeps parts has its own letter and its own keys, and only sees its own: t = Tikko's times, w = Whisk's history.
+  const partKey = (a, space, use) => derive(Buffer.from(a.key, 'base64'), a.keyId, space + '/' + use), ready = () => { const a = S.read(); return a && !a.unreadable && a.token && a.key ? a : null; }, partAad = (a, space, n, rev) => [space, a.keyId, n, rev].join('|');
+  const SPACES = { t: 'tempos', w: 'historico' };
+  const docsOf = (letter) => { const space = SPACES[letter], mine = new RegExp(`^${letter}[0-9a-f]{24}$`); if (!space) throw new Error('letter'); return {
+    name: (label) => { const a = ready(); if (!a) throw new Error('off'); return letter + crypto.createHmac('sha256', partKey(a, space, 'nome')).update(label).digest('hex').slice(0, 24); },
+    async list() { const a = ready(); if (!a) return { error: 'signed-out' }; const r = await api('GET', '/api/v1/me'); if (r.error) return r; if (r.keyId !== a.keyId) { await refresh(); return { error: 'key-changed' }; } return { now: r.now, owner: crypto.createHash('sha256').update('dono|' + a.email).digest('hex').slice(0, 24), tags: Object.fromEntries(Object.entries(r.tags).filter(([k]) => mine.test(k))) }; },
+    async get(n) { const a = ready(); if (!a) return { error: 'signed-out' }; const r = await api('GET', '/api/v1/vault/' + n); if (r.error || !r.rev) return r; if (r.keyId !== a.keyId) return { error: 'key-changed' }; try { return { rev: r.rev, tag: `${r.rev}.${r.at}`, data: unseal(partKey(a, space, 'dados'), partAad(a, space, n, r.rev), r.blob) }; } catch { return { error: 'damaged' }; } },
+    async put(n, base, data) { const a = ready(); if (!a) return { error: 'signed-out' }; const r = await api('PUT', '/api/v1/vault/' + n, { base, keyId: a.keyId, blob: seal(partKey(a, space, 'dados'), partAad(a, space, n, base + 1), data) }); return r.error ? r : { rev: r.rev, tag: `${r.rev}.${r.at}` }; },
     remove: (n) => api('DELETE', '/api/v1/vault/' + n),
-  };
+  }; };
+  const docs = docsOf('t');
 
   // ---------- settings ----------
   const mark = (a, text) => crypto.createHmac('sha256', derive(Buffer.from(a.key, 'base64'), a.keyId, 'marca')).update(app + '|' + text).digest('hex');
@@ -212,6 +226,6 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = REAL, pc = os
     if (keep === 'there' || (!older && !careful && ((!changedHere && k) || (fresh && !k)))) return { action: 'pulled', data: JSON.parse(theirs), at: r.at, first: !k, applied: (now, bare) => note(a, r.rev, mark(a, now ? stable(now) : theirs), bare) };
     return { action: 'conflict', data: JSON.parse(theirs), at: r.at, first: !k };
   }
-  return { app, status, refresh, next, sendCode, feedback, verify, kept, open, reset, renewRecovery, signOut, signOutAll, deleteAccount, devices, setName, setPic, syncName, watch, welcome, offer, skip, docs, sync, removeCopy: () => api('DELETE', '/api/v1/vault/' + app), pendingRecovery: () => (pending ? pending.recovery : ''), store: S };
+  return { app, status, refresh, next, sendCode, feedback, verify, kept, open, reset, renewRecovery, signOut, signOutAll, deleteAccount, devices, setName, setPic, syncName, watch, welcome, offer, remind, skip, docs, docsOf, sync, removeCopy: () => api('DELETE', '/api/v1/vault/' + app), pendingRecovery: () => (pending ? pending.recovery : ''), store: S };
 }
 module.exports = { createClient, store, testing, stable, dpapi, newRecovery, readRecovery, wrapKey, unwrapKey, cleanName, FORMAT };

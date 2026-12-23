@@ -2,6 +2,18 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.20.0 (24/12/2026)
+
+- Novo: vigiar qualquer página. Cole o link de um produto ou de uma página e o Flare avisa quando o preço ou o texto muda, dizendo o que mudou.
+- Só avisa quando tem certeza: a página é lida duas vezes, e relógio, contador e anúncio não contam. Se um site não deixa ler, o Flare diz na hora de criar.
+- Páginas pesadas são conferidas no máximo a cada 30 minutos, para não pesar no PC.
+- Novo: aviso dentro da live. Ligue em Na tela, escolha a sua arte (imagem ou GIF) e cole o link no OBS.
+- Você escolhe quais avisos vão para a live. Mensagens privadas e e-mails nunca aparecem, e de comentários e menções aparece só quem fez.
+- O filtro de palavras também entende os textos do Flare em inglês.
+- Clicar em um aviso na tela abre o navegador sempre, mesmo se a mão tremer. O aviso de teste também abre.
+- Nenhum aviso se perde quando o antivírus ou outro programa segura um arquivo do Flare por um instante.
+- Lembrete semanal para quem não tem conta 7ZONE: um cartão pequeno com uma frase por semana. "Agora não" fecha, e quem tem conta nunca vê.
+
 ## 2.19.1 (23/12/2026)
 
 - Comissões: some o aviso "Não entendi parte da lista" quando a lista está completa.

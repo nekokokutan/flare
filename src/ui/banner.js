@@ -2,7 +2,7 @@
 const MAX = 3;
 let stay = 6500, down = false; // down: the alert sits at the bottom and leaves from there
 const stack = document.querySelector('#stack'), waiting = [];
-let over = false, zoom = 1;
+let over = false, zoom = 1, held = false; // held: the mouse button is down on an alert
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const live = () => [...stack.children].filter((s) => !s.classList.contains('out'));
 
@@ -41,12 +41,13 @@ function add(x) {
   slot.classList.add('in');
   if (!over) arm(slot);
   let y0 = null, dy = 0;
-  card.addEventListener('pointerdown', (e) => { if (e.target.closest('.x')) return; y0 = e.clientY; dy = 0; card.setPointerCapture(e.pointerId); });
+  card.addEventListener('pointerdown', (e) => { if (e.target.closest('.x')) return; y0 = e.clientY; dy = 0; held = true; card.setPointerCapture(e.pointerId); });
   card.addEventListener('pointermove', (e) => { if (y0 === null) return; dy = (e.clientY - y0) / zoom; dy = down ? Math.max(0, dy) : Math.min(0, dy); card.style.transition = 'none'; card.style.transform = `translateY(${dy}px)`; });
+  card.addEventListener('pointercancel', () => { y0 = null; held = false; card.style.transition = card.style.transform = ''; });
   card.addEventListener('pointerup', () => {
     if (y0 === null) return;
-    y0 = null; card.style.transition = card.style.transform = '';
-    if (Math.abs(dy) > 24) leave(slot); else if (Math.abs(dy) < 4) { window.banner.open(x.id); leave(slot); }
+    y0 = null; held = false; card.style.transition = card.style.transform = '';
+    if (Math.abs(dy) > 24) leave(slot); else if (Math.abs(dy) < 12) { window.banner.open(x.id); leave(slot); }
   });
   close.addEventListener('click', () => leave(slot));
   later.addEventListener('click', () => { window.banner.later(x.id); leave(slot); });
@@ -57,6 +58,8 @@ function hover(on) {
   live().forEach((s) => (on ? clearTimeout(s._t) : arm(s, stay && 2500)));
 }
 document.addEventListener('mousemove', (e) => hover(!!e.target.closest?.('.ban')));
+// Where the mouse is, told by the app many times a second: also works while clicks go through the window. A drag holds the alert.
+window.banner.aim((at) => { if (!held) hover(!!at && !!document.elementFromPoint(at.x, at.y)?.closest('.ban')); });
 document.documentElement.addEventListener('mouseleave', () => hover(false));
 window.banner.sound(alertSound);
 // Game in front: hides the buttons and doesn't pause on hover.

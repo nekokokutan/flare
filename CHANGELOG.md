@@ -2,6 +2,18 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.20.0 (24/12/2026)
+
+- New: watch any page. Paste the link of a product or page and Flare alerts you when its price or text changes, saying what changed.
+- It only alerts when it is sure: the page is read twice, and clocks, counters and ads don't count. If a site can't be read, Flare tells you when you create the alert.
+- Heavy pages are checked at most every 30 minutes, to go easy on your PC.
+- New: alerts on your stream. Turn it on in On Screen, pick your own art (image or GIF) and paste the link into OBS.
+- You choose which alerts go on stream. Private messages and emails never show, and comments and mentions show only who made them.
+- The word filter also understands Flare's own texts in English.
+- Clicking an on-screen alert always opens the browser, even if your hand shakes a little. The test alert opens too.
+- No alert is lost when an antivirus or another program holds one of Flare's files for a moment.
+- Weekly reminder for people without a 7ZONE account: a small card with one line per week. "Not now" closes it, and people with an account never see it.
+
 ## 2.19.1 (23/12/2026)
 
 - Commissions: the "part of the list" notice no longer shows when the list is complete.

@@ -1,5 +1,6 @@
 // Filter for each alert, by word and by person. "Never" beats "only". Applies to the PC and to Discord.
 const TERMS = 30, SIZE = 60;
+const i18n = require('../ui/i18n');
 // No case, accents or decorated letters (𝓐𝓷𝓪 = ana). Spaces and line breaks become a single space.
 const fold = (s) => String(s ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const compact = (s) => fold(s).replace(/[^\p{L}\p{N}_.-]/gu, '') || fold(s); // "Bia ✨ Souza" = "biasouza"
@@ -21,7 +22,7 @@ const parseTerms = (s) => cleanTerms(String(s ?? '').split(/[,;\n]+/));
 const cleanFilter = (raw) => ({ only: cleanTerms(raw?.only), never: cleanTerms(raw?.never) });
 
 // ---- who sent it
-const CHANNEL = new Set(['live', 'video', 'short', 'post']); // the author is the followed profile itself
+const CHANNEL = new Set(['live', 'video', 'short', 'post', 'price', 'change']); // the author is the followed profile itself
 const VERB = /\s+(e mais|e outr[ao]s?|and \d+ others?|mandou|enviou|comentou|come[cç]ou|come[cç]aram|seguiu|seguiram|est[aá] seguindo|curtiu|curtiram|gostou|gostaram|repostou|repostaram|republicou|republicaram|respondeu|mencionou|citou|publicou|invadiu|assinou|se inscreveu|presenteou|torceu|liked|reposted|retweeted|followed|replied|mentioned|quoted|sent|posted|subscribed|cheered|gifted|raided|is now)(?![\p{L}\p{N}])/iu;
 const GENERIC = /^(nov[ao]s?|voc[eê]|\d+)(?![\p{L}\p{N}])/iu; // "New message on X", "3 updates": they don't say who it was
 const RESERVED = /^(notifications|messages|home|explore|i|settings|search)$/i;
@@ -67,7 +68,9 @@ function content(item, source) {
   if (FIXED.test(body)) body = '';
   if (ev === 'group') body = body.replace(/^[^:\n]{1,60}:\s+/, '');
   const more = (Array.isArray(item.fields) ? item.fields : []).map((f) => f?.value || '');
-  return { has: !NO_TEXT.has(ev) && !!(body || (head && ev !== 'like')), hay: fold([head, body, ...more].join('\n')) };
+  // Flare's own sentences ("Preço caiu") are also matched in the language on screen ("dropped").
+  const own = i18n.lang === 'en' ? [head, ...body.split('\n')].map(i18n.TR).filter((x, i) => x !== [head, ...body.split('\n')][i]) : [];
+  return { has: !NO_TEXT.has(ev) && !!(body || (head && ev !== 'like')), hay: fold([head, body, ...more, ...own].join('\n')) };
 }
 // Whole word or phrase: "art" doesn't match "part". Emoji have no boundary, they just can't be part of another one (❤ in ❤‍🔥).
 function says(hay, term) {
