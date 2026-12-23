@@ -40,6 +40,8 @@ function toItem(c, myId, now) {
   return { id: String(idOf(c)), who: text(client.displayName, client.username, c.clientName), what: text(isObj(c.service) ? c.service.serviceName : '', c.serviceName, c.commissionName, c.title),
     stage: stageOf(c.status ?? c.commissionStatus), due: dateOf(c, now), at: +new Date(c.modified || c.created || 0) || 0 };
 }
+// What the artist offers and how they work: downloaded by the same page, never holds a commission.
+const SETUP = /\/commission\/(workflows|services?)(\/|\?|$)/i;
 // bodies: [{ path, body }], every answer the page received. null = nothing there looks like a commission list.
 function readWork(bodies, myId = '', now = Date.now()) {
   const found = new Map(); let empty = false, seen = 0; const unread = []; // answers about commissions that weren't understood
@@ -53,7 +55,7 @@ function readWork(bodies, myId = '', now = Date.now()) {
   for (const { path = '', body } of bodies) {
     if (/notification/i.test(path)) continue; // notifications carry old copies of the commission
     const before = seen; visit(body, 0);
-    if (!/commissions?(\/|\?|$)/i.test(path)) continue;
+    if (!/commissions?(\/|\?|$)/i.test(path) || SETUP.test(path)) continue;
     const list = Array.isArray(body) ? body : isObj(body) ? body.commissions : null;
     if (Array.isArray(list) && !list.length) empty = true;
     else if (seen === before && filled(body)) unread.push({ path, body }); // a commission answer with a list in it that wasn't understood

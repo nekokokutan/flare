@@ -243,3 +243,12 @@ test('parte não entendida: o registro leva só nomes de campos', async () => {
   await d.readList(); await d.readList(); assert.equal(d.view().partial, true); assert.equal(logs.length, 1);
   assert.ok(JSON.stringify(logs).includes('colunas') && !JSON.stringify(logs).includes('Segredo')); assert.ok(!('unread' in store.state.desk.list));
 });
+test('serviços, etapas e políticas do artista não contam como comissão não entendida', () => {
+  const { readWork } = require('../src/core/vgen-work');
+  const setup = [{ path: '/commission/workflows', body: { workflows: [{ workflowID: 'w1', phases: [{ name: 'Sketch' }] }] } }, { path: '/commission/services/u1', body: [{ serviceID: 's1', status: 'OPEN' }] },
+    { path: '/commission/service/categories/u1', body: { categories: [{ categoryID: 'c1' }] } }, { path: '/commission/service/policies', body: [{ policyID: 'p1' }] }];
+  const r = readWork([...list(com('1', 'IN_PROGRESS')), ...setup], 'eu', NOW); assert.equal(r.items.length, 1); assert.ok(!r.partial);
+  assert.deepEqual(readWork([...list(), ...setup], 'eu', NOW), { items: [], unknown: 0 });
+  assert.equal(readWork(setup, 'eu', NOW), null, 'só isso não prova que não há comissão');
+  assert.equal(readWork([...list(com('1', 'IN_PROGRESS')), { path: '/commissions/outra', body: { x: [{ y: 1 }] } }], 'eu', NOW).partial, true);
+});

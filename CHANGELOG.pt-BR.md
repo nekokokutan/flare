@@ -2,6 +2,10 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.19.1 (23/12/2026)
+
+- Comissões: some o aviso "Não entendi parte da lista" quando a lista está completa.
+
 ## 2.19.0 (23/12/2026)
 
 - Os logins das redes agora ficam criptografados no seu PC. Os que você já tem são convertidos sozinhos, sem precisar entrar de novo.

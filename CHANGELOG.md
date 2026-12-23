@@ -2,6 +2,10 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.19.1 (23/12/2026)
+
+- Commissions: the "part of the list" notice no longer shows when the list is complete.
+
 ## 2.19.0 (23/12/2026)
 
 - Your network logins are now encrypted on your PC. The ones you already have are converted automatically, with no need to sign in again.
