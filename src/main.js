@@ -11,15 +11,21 @@ const crypto = require('crypto');
 const networks = require('./sources');
 const { createVgen } = require('./vgen-window');
 const { createSite } = require('./site-window');
+const { createDesk } = require('./vgen-desk');
 const updater = require('./core/updater');
 const history = require('./core/history');
 const backup = require('./core/backup');
+const logins = require('./core/logins');
+const gone = require('./core/away');
 const { pack, parse, unpack, MAX } = require('./core/transfer');
 const { replaceConfig } = require('./core/replace');
 const { samples } = require('./core/preview');
+const { cleanFilter, parseTerms } = require('./core/filter');
+const { NEVER } = require('./core/group');
 setCredit(() => (store.config.discord.credit !== false ? T('Enviado com Flare {v}', { v: app.getVersion() }) : ''));
 const actView = (a) => ({ ...a, login: a.label === 'Login', title: TR(a.title), label: TR(a.label), error: TR(a.error) });
 const { createBanner } = require('./banner');
+const { setTheme } = require('./core/theme');
 const i18n = require('./ui/i18n'), { T, TR } = i18n;
 
 // Same folder as VGen Notifier 1.x: login and history stay valid after updating.
@@ -42,7 +48,7 @@ const TESTE = !!process.env.VGEN_NOTIFIER_DATA, NAME = TESTE ? 'Flare TESTE' : '
 const justUpdated = process.argv.includes('--updated'); // opened by the installer after an update
 const startHidden = justUpdated || process.argv.includes('--hidden');
 const sites = {}; // networks read through a page opened with the user's login
-let store, engine, vgen, banner, win = null, tray = null, quitting = false;
+let store, engine, vgen, desk, banner, win = null, tray = null, quitting = false;
 
 const logFile = path.join(dir, 'avisante.log');
 function log(...a) {
@@ -52,19 +58,21 @@ function log(...a) {
     fs.appendFileSync(logFile, line);
   } catch {}
 }
+const oldRan = logins.oldRan(logFile); // a version without encryption ran last: it can't read the logins and drops them
+logins.keyGuard(dir, log); // before the app is ready: right after it, Chromium reads the key of the logins
 process.on('uncaughtException', (e) => log('Erro:', e.stack || String(e)));
 process.on('unhandledRejection', (e) => log('Erro:', (e && e.stack) || String(e)));
 
 // ---------------------------------------------------------------- what the screen sees (never keys or webhooks)
 const netInfo = Object.values(networks).map((n) => ({
   id: n.id, name: n.name, icon: n.icon, placeholder: n.placeholder, requiresAccount: n.requiresAccount, optionalAccount: n.optionalAccount, ownOnly: !!n.ownOnly,
-  events: n.events.map(({ key, label, def, needs, own, through }) => ({ key, label, def: !!def, needs, own: !!own, through: !!through })),
+  events: n.events.map(({ key, label, def, needs, own, through, desk: page }) => ({ key, label, desk: !!page, def: !!def, needs, own: !!own, through: !!through, joins: !NEVER.has(key) })),
   login: !!n.site || n.id === 'vgen', fields: n.account ? n.account.fields : null,
 }));
 // A webhook link gives access to the channel: the screen shows it is saved, without the secret part.
 const maskHook = (u) => `https://discord.com/api/webhooks/${(/\/webhooks\/(\d+)\//.exec(u || '') || [])[1] || ''}/••••••••`.replace('webhooks//', 'webhooks/');
 function statusOf(s) {
-  if (engine.status[s.id]?.kind !== 'where' && !engine.pcOn(s) && Object.values(s.events).some((e) => e.on && !e.channelId)) return { ok: false, kind: 'where', error: 'Escolha onde avisar.' };
+  if (engine.status[s.id]?.kind !== 'where' && !engine.pcOn(s) && Object.values(s.events).some((e) => e.on && !e.calm && !e.channelId)) return { ok: false, kind: 'where', error: 'Escolha onde avisar.' };
   if (engine.status[s.id]) return engine.status[s.id];
   return sites[s.network]?.health?.ok === false ? { ok: false, kind: 'api', error: `A página ${s.network === 'twitch' ? 'da' : 'do'} ${networks[s.network].name.split(' ')[0]} parou de responder. O Flare está tentando de novo sozinho.` } : null;
 }
@@ -76,16 +84,16 @@ function snapshot() {
   for (const [k, s] of Object.entries(sites)) if (s.loggedIn) accounts[k] = { label: s.user || 'Minha conta' };
   const nets = netInfo.map((n) => ({ ...n, name: T(n.name), placeholder: n.placeholder && T(n.placeholder), events: n.events.map((e) => ({ ...e, label: T(e.label) })), fields: n.fields && n.fields.map((f) => ({ ...f, label: T(f.label) })), color: colorOf(config, n.id), stdColor: defaultColor(n.id), ownColor: colorOf(config, n.id) !== defaultColor(n.id) }));
   return {
-    version: app.getVersion(), test: TESTE, lang: i18n.lang, start: !store.config.started && !store.config.sources.length && (!process.env.AVISANTE_TEST || !!global.__flareStart), max: !!winBefore, tell: telling, update: update.info ? { version: update.info.version, busy: update.busy, pct: update.pct, skipped: config.skipVersion === update.info.version, changes: upChanges(), ask: !update.busy && !update.pop && inFront() && (update.asked || (config.skipVersion !== update.info.version && Date.now() >= update.askAt && !quietNow())) } : null, news: state.news || null, networks: nets, accounts,
+    version: app.getVersion(), test: TESTE, lang: i18n.lang, start: !store.config.started && !store.config.sources.length && (!process.env.AVISANTE_TEST || !!global.__flareStart), max: !!winBefore, tell: telling, update: update.info ? { version: update.info.version, busy: update.busy, pct: update.pct, skipped: config.skipVersion === update.info.version, changes: upChanges(), ask: !update.busy && !update.pop && inFront() && (update.asked || (config.skipVersion !== update.info.version && Date.now() >= update.askAt && !quietNow())) } : null, news: state.news || null, away: state.away?.length ? { items: state.away, show: awayShow } : null, networks: nets, accounts,
     channels: config.channels.map(({ id, name, error, discord, webhookUrl }) => ({ id, name, error: TR(error), hook: maskHook(webhookUrl), discord: { name: discord?.name || '', photo: preview(discord?.photo) } })),
-    marks: config.marks,
+    marks: config.marks, desk: desk?.view() || null,
     look: { name: config.discord.name, photo: preview(config.discord.photo), credit: config.discord.credit !== false },
     sources: config.sources.map((s) => {
       const mine = s.network === 'twitch' && !!sites.twitch?.user && (s.target.handle || s.target.id) === sites.twitch.user;
       return { ...s, pcOn: engine.pcOn(s), target: { ...s.target, own: mine }, status: tStatus(statusOf(s)) };
     }),
     activity: state.activity.slice(0, 100).map(actView), activityNets: [...new Set(state.activity.map((a) => a.network || ''))],
-    settings: { lang: config.lang || '', intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen, quiet: config.quiet, displays: screen.getAllDisplays().map((d) => ({ id: String(d.id), main: d.id === screen.getPrimaryDisplay().id, ...d.bounds })) },
+    settings: { desk: config.desk.on === true, lang: config.lang || '', intervalMinutes: config.intervalMinutes, vgenMinutes: config.vgenMinutes, autoStart: app.isPackaged && config.autoStart, canAutoStart: app.isPackaged, intervals: INTERVALS, autoUpdate: config.autoUpdate !== false, loginAlert: config.loginAlert, screen: config.screen, quiet: config.quiet, displays: screen.getAllDisplays().map((d) => ({ id: String(d.id), main: d.id === screen.getPrimaryDisplay().id, ...d.bounds })) },
     preview: demo(), paused: config.paused, checking: engine.checking, lastCheck: engine.lastCheck,
   };
 }
@@ -115,7 +123,7 @@ function cleanEvents(net, events) {
   for (const e of net.events) {
     const x = (events && events[e.key]) || {};
     const channelId = store.channel(x.channelId) ? x.channelId : '';
-    out[e.key] = { on: !!x.on, channelId, mention: cleanMention(x.mention), through: !!x.through };
+    out[e.key] = { on: !!x.on, channelId, mention: cleanMention(x.mention), through: !!x.through && !x.calm, ...(x.calm ? { calm: true } : {}) }; // calm: only in the history
   }
   return out;
 }
@@ -176,7 +184,7 @@ const actions = {
     resolved = { network, target };
     return { target, existing: dup ? dup.id : null };
   },
-  async sourceSave({ id, network, events, pc, sound }) {
+  async sourceSave({ id, network, events, pc, sound, only, never, group }) {
     let s; const fresh = !!pc;
     if (id) { s = findSource(id); s.events = cleanEvents(networks[s.network], events); if (typeof pc === 'boolean' && (pc || anyStyle())) s.pc = pc; } // with on-screen alerts off, the sheet shows it off without losing the choice
     else {
@@ -186,6 +194,10 @@ const actions = {
       resolved = null;
     }
     if (cleanSound(sound) !== undefined || sound === '') s.sound = cleanSound(sound);
+    // Words or @people, separated by commas. Empty: no filter.
+    if (typeof only === 'string' || typeof never === 'string') { const f = cleanFilter({ only: parseTerms(only), never: parseTerms(never) }); if (f.only.length || f.never.length) s.filter = f; else delete s.filter; }
+    if (typeof group === 'boolean') s.group = group;
+    else if (!id) s.group = true; // new alerts group similar ones by default
     if (fresh && !anyStyle()) store.config.screen.on = true;
     store.saveConfig(); changed();
     if (s.enabled && !store.config.paused) engine.checkSource(s); // marks what already exists
@@ -210,12 +222,13 @@ const actions = {
   async draftTest({ id, network, events, pc, sound }) {
     const base = id ? findSource(id) : resolved && resolved.network === network ? resolved : fail('Busque o perfil de novo.');
     const net = id ? base.network : network, s = { network: net, target: base.target, enabled: true, pc: !!pc, sound: cleanSound(sound), events: cleanEvents(networks[net], events) };
-    const on = Object.keys(s.events).filter((k) => s.events[k].on), done = new Set(), jobs = [];
+    const all = Object.keys(s.events).filter((k) => s.events[k].on), on = all.filter((k) => !s.events[k].calm), done = new Set(), jobs = [];
     for (const k of on) {
       const ch = s.events[k].channelId;
       if ((!ch && !s.pc) || done.has(ch)) continue;
       done.add(ch); jobs.push(engine.sendTest(s, k)); s.pc = false;
     }
+    if (!jobs.length && all.length && !on.length) return { status: 'entregue', calm: true }; // only in the history: nothing to show
     if (!jobs.length) fail('Escolha onde avisar.');
     await Promise.all(jobs);
     const bad = store.state.activity.slice(0, jobs.length).find((a) => a.status !== 'entregue');
@@ -327,6 +340,7 @@ const actions = {
     if (['monitor', 'pos', 'scale', 'stay'].some((k) => k in (p.screen || {}))) c.screen.on = true; // changed the position or size: wants the alert on screen
     for (const k of ['on', 'flash', 'windows']) if (typeof p.screen?.[k] === 'boolean') c.screen[k] = p.screen[k];
     if (!had && anyStyle() && !c.sources.some((s) => s.pc)) for (const s of c.sources) s.pc = true; // turned on PC alerts: applies to all of them
+    if (p.screen && 'theme' in p.screen) setTheme(c.screen, p.screen.theme);
     for (const k of ['border', 'glow']) if (p.screen?.[k]) cleanFx(c.screen[k], p.screen[k], k === 'border');
     // Border or glow of a single network ('' follows the general one again).
     const nf = p.screen?.net;
@@ -350,13 +364,13 @@ const actions = {
   // ---- do not disturb
   quietSet(p) {
     const q = store.config.quiet;
-    for (const k of ['now', 'game', 'hours']) if (typeof p[k] === 'boolean') q[k] = p[k];
+    for (const k of ['now', 'away', 'game', 'hours']) if (typeof p[k] === 'boolean') q[k] = p[k];
     if (['hide', 'me', 'show'].includes(p.obs)) q.obs = p.obs;
     if (p.times) { q.times = cleanTimes(p.times); if (!q.times.length) { q.hours = false; q.times = structuredClone(DEFAULT_TIMES); } }
     store.saveConfig(); trayKey = ''; changed(); release();
   },
   quietWhy: () => ({ why: quietNow() }),
-  through({ id, event, on }) { const e = findSource(id).events[event]; if (e) e.through = !!on; store.saveConfig(); changed(); },
+  through({ id, event, on }) { const e = findSource(id).events[event]; if (e) { e.through = !!on; if (on) delete e.calm; } store.saveConfig(); changed(); },
   async appsOpen() {
     const has = new Set(store.config.quiet.apps.map((a) => a.exe));
     appList = process.env.AVISANTE_TEST ? [{ exe: 'photoshop.exe', path: process.execPath }, { exe: 'blender.exe', path: process.execPath }] : withWindow();
@@ -387,6 +401,7 @@ const actions = {
   },
   soundData: () => ({ data: ownSound() }),
   updateChoice({ v }) { return updateChoice(v); },
+  awaySeen() { delete store.state.away; awayShow = false; store.saveState(); changed(); },
   newsSeen() { delete store.state.news; store.saveState(); changed(); },
   screenTest({ network }) { showOnPc(EXAMPLE(network), true); },
   // ---- move to another PC
@@ -478,7 +493,7 @@ const actions = {
 };
 // ---------------------------------------------------------------- alerts on the PC
 const toasts = new Set(); // kept in a variable: otherwise the click is lost
-const openAlert = (url) => (/^https?:\/\//.test(url || '') ? shell.openExternal(url) : showWindow());
+const openAlert = (url) => { if (url === 'flare:resumo') { awayShow = !!store.state.away?.length; return showWindow(); } return /^https?:\/\//.test(url || '') ? shell.openExternal(url) : showWindow(); };
 const SOUND_IDS = ['sino', 'gota', 'pop', 'moeda', 'harpa', 'own', 'none'];
 const cleanSound = (v) => (SOUND_IDS.includes(v) ? v : undefined); // empty: the general sound
 const ownSound = () => { try { return 'data:audio;base64,' + fs.readFileSync(path.join(dir, 'som-do-aviso')).toString('base64'); } catch { return ''; } };
@@ -501,7 +516,7 @@ const appIcon = async (file) => { try { return (await app.getFileIcon(file, { si
 // ---------------------------------------------------------------- do not disturb
 // Only silences the PC: what arrives waits and shows when it ends. Discord gets it right away.
 const { inTimes, cleanTimes, DEFAULT_TIMES } = require('./core/hush');
-const { running, withWindow, obs } = require('./running');
+const { running, withWindow, obs, watching } = require('./running');
 let apps = { at: 0, set: new Set() };
 function openApps() {
   if (process.env.AVISANTE_TEST) return new Set(global.__flareApps || []);
@@ -527,22 +542,53 @@ const quietNow = () => hush() || (store.config.quiet.obs === 'me' && onAir() ? '
 const { fullscreen } = require('./fullscreen');
 const gameOnTop = () => (process.env.AVISANTE_TEST ? !!global.__flareGame : fullscreen(log, screen.dipToScreenRect(null, banner.display().bounds)));
 const inGame = () => store.config.quiet.game !== false && (process.env.AVISANTE_TEST ? !!global.__flareGame : fullscreen(log, screen.dipToScreenRect(null, banner.display().bounds)));
-const held = []; let heldTimer = null;
-function release() {
-  const list = held.filter((x) => !hush(x));
-  for (const x of list) held.splice(held.indexOf(x), 1);
-  if (!held.length) { clearInterval(heldTimer); heldTimer = null; }
-  if (!list.length) return;
-  if (list.length <= 3) list.forEach((x) => showNow(x));
-  else showNow({ title: T('{n} avisos novos', { n: list.length }), text: [...new Set(list.map((x) => x.title))].slice(-3).reverse().join(' · ') });
+// Nobody at the PC: locked, asleep, or 5 minutes without mouse and keyboard. A full-screen game (a gamepad doesn't count as input for Windows) or a program that keeps the monitor on (video, call) means someone is there.
+// Asked on the spot, never remembered: a lost Windows event can't leave the alerts stuck.
+let gathering = false, wasAway = false, awayShow = false; // gathering: just started or woke up, still finding what happened meanwhile; wasAway: the PC was off or asleep before it
+function away() {
+  if (process.env.AVISANTE_TEST) return !!global.__flareAway && store.config.quiet.away !== false;
+  if (store.config.quiet.away === false) return false;
+  try {
+    if (powerMonitor.getSystemIdleState(300) === 'locked') return true;
+    const idle = powerMonitor.getSystemIdleTime();
+    return idle >= 300 && !watching() && !gameOnTop();
+  } catch (e) { log('Não consegui ver se há alguém no PC:', e.message); return false; }
 }
+// First check after opening or waking up: everything it finds comes together. Never waits more than 3 minutes.
+let gatherEnd = null;
+function gather(on, slept = false) { gathering = on; wasAway = on && slept; clearTimeout(gatherEnd); if (on) gatherEnd = setTimeout(() => gather(false), 180000); else release(); }
+const held = []; let heldTimer = null;
+function hold(x, isAway) {
+  held.push({ x, at: Date.now(), away: isAway });
+  if (held.length > gone.MAX) { const { id } = held.shift().x, a = id && store.state.activity.find((y) => y.id === id); if (a) delete a.waits; }
+  store.state.held = gone.pack(held); store.saveState(); wait();
+}
+const wait = () => { heldTimer ??= setInterval(release, process.env.AVISANTE_TEST ? 200 : 3000); };
+function release() {
+  if (!held.length || gathering || away()) return;
+  const list = held.filter((h) => !hush(h.x));
+  if (!list.length) return;
+  for (const h of list) held.splice(held.indexOf(h), 1);
+  if (!held.length) { clearInterval(heldTimer); heldTimer = null; }
+  const p = gone.plan(list);
+  if (p.away) store.state.away = gone.merge(store.state.away, list);
+  const ids = new Set(list.map((h) => h.x.id).filter(Boolean)); // the history stops saying they wait
+  for (const a of store.state.activity) if (ids.has(a.id)) delete a.waits;
+  store.state.held = gone.pack(held); store.saveState(); changed();
+  p.show.forEach((h) => showNow(h.x));
+  if (p.away) { showNow({ title: T('Enquanto você esteve fora'), text: `${T('{n} avisos', { n: list.length })}: ${gone.count(list.map((h) => h.x)).map(([id, n]) => `${id ? T(networks[id]?.name || id).replace(/ \(.*/, '') : 'Flare'} ${n}`).join(', ')}`, go: 'flare:resumo', long: true }); changed(); }
+  else if (p.sum) showNow({ title: T('{n} avisos novos', { n: list.length }), text: [...new Set(list.map((h) => h.x.title))].slice(-3).reverse().join(' · ') });
+}
+// Returns true when the alert is kept for later.
 function showOnPc(x, test) {
   const c = store.config.screen;
-  if (test) return anyStyle() ? showNow(x) : banner.show(x); // a test appears right away, even before saving
+  if (test) return void (anyStyle() ? showNow(x) : banner.show(x)); // a test appears right away, even before saving
   if (!c.on && !c.flash && !c.windows) return;
-  if ((x.through || !held.length) && !hush(x)) return showNow(x);
-  held.push(x); if (held.length > 200) held.shift();
-  heldTimer ??= setInterval(release, process.env.AVISANTE_TEST ? 200 : 3000);
+  const nobody = away(), quiet = !!hush(x);
+  if (nobody) { if (x.through && !quiet) showNow(x); hold(x, true); return true; } // urgent: now, and again when the user is back
+  if (gathering) { hold(x, wasAway && store.config.quiet.away !== false); return true; } // the first check shows everything together, once
+  if ((x.through || !held.length) && !quiet) return showNow(x);
+  hold(x, false); return true;
 }
 function showNow(x) {
   const c = store.config.screen, quiet = store.config.quiet.obs === 'me' && onAir(); // while live: only the user sees it, and without sound
@@ -551,7 +597,7 @@ function showNow(x) {
   if (c.windows && !quiet && Notification.isSupported() && !process.env.AVISANTE_TEST) {
     const n = new Notification({ title: x.title, body: x.text || x.label || '', icon: ICON, silent: true });
     toasts.add(n); if (toasts.size > 30) toasts.delete(toasts.values().next().value);
-    n.on('click', () => { toasts.delete(n); openAlert(x.url); });
+    n.on('click', () => { toasts.delete(n); openAlert(x.go || x.url); });
     n.on('failed', (_e, m) => log('A notificação do Windows não apareceu:', m));
     n.show();
   }
@@ -585,7 +631,9 @@ function pinNotice(id, done) {
   pinBalloon.show();
 }
 const loginWas = {};
+let keepTimer = null; const keepLogins = () => logins.keep({ dir, session: require('electron').session, safeStorage }).catch((e) => log('Reserva dos logins falhou:', e.message));
 function siteLogin(id) {
+  if (app.isPackaged) { clearTimeout(keepTimer); keepTimer = setTimeout(keepLogins, 5000); } // signed in or out: the spare follows
   const now = sites[id].loggedIn, before = loginWas[id];
   loginWas[id] = now;
   const entered = now && before === false && sites[id].visible?.();
@@ -796,7 +844,7 @@ function applyAutoStart() {
 
 app.on('second-instance', (_e, argv) => { if (argv.includes('--sair')) { quitting = true; return app.quit(); } showWindow(); }); // the installer closes Flare with --sair
 app.on('window-all-closed', () => {}); // stays in the tray
-app.on('before-quit', () => { quitting = true; Object.values(sites).forEach((s) => s.quit()); });
+app.on('before-quit', () => { quitting = true; logins.keyGuard(dir, log); Object.values(sites).forEach((s) => s.quit()); });
 
 app.whenReady().then(async () => {
   if (justUpdated) backup.restoreFiles({ dir, log }); // did the update damage the settings? restore the backup made before it
@@ -808,7 +856,12 @@ app.whenReady().then(async () => {
   });
   applyLang();
   if (justUpdated) await backup.restoreLogins({ dir, session: require('electron').session, safeStorage, log }).catch((e) => log('Volta dos logins falhou:', e.message));
-  vgen = createVgen({ store, icon: ICON, log, onChange: () => siteLogin('vgen'), onClosed: () => siteClosed('vgen'), onMessage: (item) => store.config.sources.filter((s) => s.network === 'vgen').forEach((s) => engine.emit(s, item)) });
+  // Logins of older versions become encrypted here, once, with a safety copy first. Installed app only: that is where encryption is on.
+  if (app.isPackaged) await logins.seal({ dir, version: app.getVersion(), session: require('electron').session, safeStorage, force: justUpdated || oldRan, log }).catch((e) => log('A troca dos logins não terminou:', e.message));
+  if (app.isPackaged) { if (oldRan) await logins.restore({ dir, session: require('electron').session, safeStorage, log }).catch((e) => log('Volta dos logins falhou:', e.message)); setTimeout(keepLogins, 30000); }
+  setTimeout(() => logins.keyGuard(dir, log), 30000); // a new installation creates its key only now
+  held.push(...gone.unpack(store.state.held)); if (held.length) wait(); // what was waiting when Flare closed
+  vgen = createVgen({ store, icon: ICON, log, onChange: () => { if (vgen.loggedIn === false) desk?.forget(); siteLogin('vgen'); }, onClosed: () => siteClosed('vgen'), onChats: () => desk?.checkWaits(), onMessage: (item) => store.config.sources.filter((s) => s.network === 'vgen').forEach((s) => engine.emit(s, item)) });
   sites.vgen = vgen; loginWas.vgen = vgen.loggedIn;
   for (const n of Object.values(networks)) {
     if (!n.site) continue;
@@ -818,6 +871,7 @@ app.whenReady().then(async () => {
   }
   banner = createBanner({ icon: ICON, log, onOpen: openAlert, onLater: snooze, sound: soundFor, cfg: () => store.config.screen, hidden: !!process.env.AVISANTE_TEST, gaming: gameOnTop });
   engine = createEngine({ store, fetch, onChange: changed, log, vgen, sites, onShow: showOnPc, busy: inGame });
+  desk = createDesk({ store, engine, vgen, fetch, changed, log }); Object.assign(actions, desk.actions); desk.start();
   applyAutoStart();
   for (const k of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(k, changed);
   tray = new Tray(nativeImage.createFromPath(ICON.replace(/png$/, 'ico')));
@@ -829,8 +883,9 @@ app.whenReady().then(async () => {
   engine.schedule();
   setTimeout(() => applyPhotos(), 20000); // picture that wasn't sent before (offline, for example)
  
-  setTimeout(() => { engine.queue.drainAll(); engine.tick({ force: true }); }, startHidden ? 15000 : 1500); // at boot, wait for the network
-  powerMonitor.on('resume', () => setTimeout(() => { engine.queue.drainAll(); engine.tick(); }, 10000));
+  if (!process.env.AVISANTE_TEST) gather(true, startHidden && !justUpdated); // opened with Windows: the PC was off
+  setTimeout(() => { engine.queue.drainAll(); engine.tick({ force: true }).finally(() => gather(false)); }, startHidden ? 15000 : 1500); // at boot, wait for the network
+  powerMonitor.on('resume', () => { gather(true, true); setTimeout(() => { engine.queue.drainAll(); engine.tick().finally(() => gather(false)); }, 10000); });
   if (app.isPackaged) setTimeout(checkUpdate, updater.testUrl() ? 4000 : 60000);
   setInterval(checkUpdate, 3600000);
   setInterval(installQuiet, 60000);

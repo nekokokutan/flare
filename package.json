@@ -1,7 +1,7 @@
 {
   "name": "vgen-notifier",
   "productName": "Flare",
-  "version": "2.18.3",
+  "version": "2.19.0",
   "description": "Alerts from VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick and RSS, each one in its own Discord channel",
   "main": "src/main.js",
   "scripts": {
@@ -19,6 +19,9 @@
   "build": {
     "appId": "com.vgen.notifier",
     "productName": "Flare",
+    "electronFuses": {
+      "enableCookieEncryption": true
+    },
     "files": [
       "src/**/*",
       "!**/*.bak*",

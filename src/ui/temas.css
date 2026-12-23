@@ -1,0 +1,64 @@
+/* Alert themes: the same rules draw the real alert (.ban), the large sample and the miniatures (.demo). --c is the network color. */
+@font-face { font-family: "Nunito Flare"; src: url(fontes/nunito.woff2) format("woff2"); font-weight: 600 800; font-display: block; }
+@font-face { font-family: "Pixelify Flare"; src: url(fontes/pixelify-sans.woff2) format("woff2"); font-weight: 400 700; font-display: block; }
+
+/* Minimal: one low line, flat, with the network color only around the picture */
+.t-mini { min-height: 50px; gap: 11px; padding-block: 8px; padding-left: 12px; border-radius: 14px; }
+.t-mini::after, .t-mini.bare::after { background: #1a1a1a; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1), 0 4px 12px rgba(0,0,0,.35); }
+.ban.go.t-mini:hover::after { background: #232323; }
+.t-mini .who img, .t-mini .who.plain .logo { width: 28px; height: 28px; }
+.t-mini .who.plain .logo { border-radius: 50%; }
+.t-mini .who.plain .logo svg { width: 15px; height: 15px; }
+.t-mini .who { border-radius: 50%; box-shadow: 0 0 0 2px #1a1a1a, 0 0 0 3.5px var(--c); }
+.t-mini .who:not(.plain) .logo { width: 14px; height: 14px; border-radius: 4px; box-shadow: 0 0 0 2px #1a1a1a; }
+.t-mini .who:not(.plain) .logo svg { width: 9px; height: 9px; }
+.t-mini b { font-size: 13px; line-height: 17px; }
+.t-mini p { display: block; font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+.ban.t-mini .x { top: calc(50% - 12px); }
+.ban.t-mini p { transition: padding .15s; } .ban.t-mini:hover p { padding-right: 24px; }
+
+/* Neon: a lit tube over a dark sign */
+.t-neon { --tube: color-mix(in oklab, var(--c) 72%, #fff); border-radius: 12px; font-family: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --text: #fff; --text-2: rgba(255,255,255,.78); }
+.t-neon::after, .t-neon.bare::after { background: color-mix(in oklab, var(--c) 9%, #08070d); box-shadow: inset 0 0 0 1.5px var(--tube), inset 0 0 20px color-mix(in srgb, var(--c) 38%, transparent); }
+.ban.go.t-neon:hover::after { background: color-mix(in oklab, var(--c) 17%, #08070d); }
+.t-neon b { color: color-mix(in oklab, var(--c) 18%, #fff); font-size: 15px; letter-spacing: .02em; text-shadow: 0 0 8px color-mix(in srgb, var(--c) 85%, transparent), 0 0 18px color-mix(in srgb, var(--c) 55%, transparent); }
+.t-neon .who img { box-shadow: 0 0 0 1.5px var(--tube), 0 0 10px var(--c); }
+.t-neon .who:not(.plain) .logo { box-shadow: 0 0 0 2px #0d0c13; }
+.t-neon .who.plain .logo { box-shadow: 0 0 0 1.5px var(--tube), 0 0 10px var(--c); }
+
+/* Cute: light, round and soft, with a heart and two sparkles */
+.t-fofo { --paper: color-mix(in oklab, var(--c) 13%, #fff4f8); --text: #43263d; --text-2: #69475f; --fill-2: rgba(67,38,61,.13); border-radius: 26px; padding-left: 16px; font-family: "Nunito Flare", "Segoe UI", system-ui, sans-serif; color: var(--text); }
+.t-fofo::after, .t-fofo.bare::after { z-index: -2; background: var(--paper); box-shadow: inset 0 0 0 3px #fff, 0 6px 16px rgba(0,0,0,.35); }
+.ban.go.t-fofo:hover::after { background: color-mix(in oklab, var(--c) 20%, #fff4f8); }
+.t-fofo::before { content: ""; position: absolute; z-index: -1; right: 12px; bottom: 11px; width: 30px; height: 24px; background: color-mix(in oklab, var(--c) 45%, #ffb3d1); clip-path: path("M10 24C4 19.500 1 16.500 1 13A4.600 4.600 0 0 1 10 11.200A4.600 4.600 0 0 1 19 13C19 16.500 16 19.500 10 24ZM24 2C24.500 5.300 25.700 6.500 29 7C25.700 7.500 24.500 8.700 24 12C23.500 8.700 22.300 7.500 19 7C22.300 6.500 23.500 5.300 24 2ZM25 17C25.300 18.900 26.100 19.700 28 20C26.100 20.300 25.300 21.100 25 23C24.700 21.100 23.900 20.300 22 20C23.900 19.700 24.700 18.900 25 17Z"); }
+.t-fofo b { font-size: 15px; line-height: 19px; font-weight: 800; }
+.t-fofo p { font-weight: 600; }
+.t-fofo .who img { box-shadow: 0 0 0 3px #fff; }
+.t-fofo .who:not(.plain) .logo { box-shadow: 0 0 0 2px #fff; }
+.t-fofo .who.plain .logo { border-radius: 50%; box-shadow: 0 0 0 3px #fff; }
+
+/* Pixel: game window with stepped corners and a frame in the network color */
+.t-pixel { --out: polygon(0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
+  --in: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+  --text: #fff; --text-2: #cfcde0; --panel: #1c1a2e; border-radius: 8px; padding-left: 18px; font-family: "Pixelify Flare", "Segoe UI", system-ui, sans-serif; }
+.t-pixel::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--c); clip-path: var(--out); }
+.t-pixel::after, .t-pixel.bare::after { inset: 4px; border-radius: 0; background: linear-gradient(rgba(255,255,255,.1) 4px, transparent 4px calc(100% - 4px), rgba(0,0,0,.4) calc(100% - 4px)), var(--panel); box-shadow: none; clip-path: var(--in); }
+.ban.go.t-pixel:hover::after { background: linear-gradient(rgba(255,255,255,.14) 4px, transparent 4px calc(100% - 4px), rgba(0,0,0,.4) calc(100% - 4px)), #2a2743; }
+.t-pixel b { font-size: 16px; line-height: 19px; font-weight: 500; }
+.t-pixel p { font-size: 14px; line-height: 17px; }
+.t-pixel .who img, .t-pixel .who.plain .logo { border-radius: 0; clip-path: var(--in); }
+.t-pixel .who:not(.plain) .logo { border-radius: 0; box-shadow: 0 0 0 2px var(--panel); }
+.ban.t-pixel .x { border-radius: 0; clip-path: var(--in); }
+
+/* Picking a theme: five miniatures in a row */
+.temas { container-type: inline-size; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 8px; }
+.tema { display: grid; gap: 7px; min-width: 0; padding: 4px 4px 7px; border-radius: 11px; text-align: center; transition: background-color .15s; }
+.tema:hover { background: rgba(255,255,255,.05); } .tema:active { background: var(--fill); }
+.tema .mostra { display: grid; place-items: center; height: 56px; padding: 0 10px; border-radius: 9px; background: #141414; box-shadow: inset 0 0 0 .5px var(--edge); overflow: hidden; }
+.tema[aria-checked=true] .mostra { box-shadow: 0 0 0 2px var(--tint); }
+.tema .nome { font-size: 12px; line-height: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tema[aria-checked=true] .nome { color: var(--text); font-weight: 600; }
+.tema .demo { zoom: .5; width: 100%; padding-right: 14px; text-align: left; }
+.tema .demo .grow { display: block; }
+.tema .t-fofo { padding-right: 34px; }
+@container (min-width: 620px) { .tema .mostra { height: 68px; } .tema .demo { zoom: .62; } }

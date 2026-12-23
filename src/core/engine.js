@@ -4,11 +4,26 @@ const { colorOf, toNumber } = require('./colors');
 const { createQueue, buildPayload } = require('./discord');
 const { newId } = require('./store');
 const networks = require('../sources');
-const { T, TR } = require('../ui/i18n');
+const i18n = require('../ui/i18n');
+const { T, TR } = i18n;
+const { passes } = require('./filter');
+const { group } = require('./group');
 
 const SEEN_MAX = 600;
 const BURST_MAX = 10; // after a long time off, don't flood the channel
 const DAY = 86400000;
+// Summary of a grouped alert ("Ana, Bia e mais 10"): only the joining words are translated, never the names.
+// Posts list titles instead of names, so only "e mais N" is touched there.
+function joined(s, event) {
+  if (i18n.lang !== 'en') return s;
+  const out = String(s || '').replace(/(^|\n| )e mais (\d+)$/, (m, a, n) => `${a}and ${n} more`);
+  return event === 'post' ? out : out.replace(/^([^\n]+) e ([^\n,]+)$/, '$1 and $2');
+}
+// "12 curtidas novas": the number stays, the rest is translated.
+function counted(title, n) {
+  const t = TR(title), rest = String(title).slice(String(n).length + 1);
+  return t !== title || !String(title).startsWith(n + ' ') ? t : `${n} ${T(rest)}`;
+}
 
 function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => {}, vgen = null, sites = {}, onShow = () => {}, busy = () => false }) {
   const { config, state } = store;
@@ -22,32 +37,38 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
   // Each alert says where it appears: on the PC screen (source.pc), in a Discord channel (event.channelId) or both.
   const pcOn = (s) => !!s.pc && !!(config.screen.on || config.screen.flash || config.screen.windows);
   const dc = (id, test) => (config.discordHere === false && !test ? '' : id); // this PC does not send to Discord
-  const enabledEvents = (s) => Object.keys(s.events).filter((k) => s.events[k].on && (dc(s.events[k].channelId) || pcOn(s)));
+  const enabledEvents = (s) => Object.keys(s.events).filter((k) => s.events[k].on && (s.events[k].calm || dc(s.events[k].channelId) || pcOn(s)));
   const srcState = (id) => (state.sources[id] ??= { ready: {}, seen: [], data: {} });
 
-  function emit(source, item, { test = false } = {}) {
+  // passed: the read already filtered it (a grouped alert has no text of its own to filter).
+  function emit(source, item, { test = false, passed = false } = {}) {
+    if (!test && !passed && !passes(source.filter, item, source)) return null;
     const net = networks[source.network];
     const def = net.events.find((e) => e.key === item.event);
     const ev = source.events[item.event];
     const pc = pcOn(source) || (test && !!source.pc);
     const to = dc(ev?.channelId, test);
-    if (!def || !ev || !(to || pc) || (!test && (!ev.on || !source.enabled || config.paused))) return null;
+    const calm = !!ev?.calm && !test; // calm: kept in the history only
+    if (!def || !ev || !(to || pc || calm) || (!test && (!ev.on || !source.enabled || config.paused))) return null;
     const full = { label: def.label, author: source.target.name, avatar: source.target.avatar, authorUrl: source.target.url, ...item };
     if (/^(dm|message|group|other)$/.test(item.event)) { full.text = hideCodes(full.text, full.title); full.title = hideCodes(full.title, full.text); }
+    const inside = full.items ? { items: full.items } : {}; // grouped: the history can still find each one
+    const id = newId(); let waits = false; // on screen, but kept for later
+    if (calm) return queue.note({ id, at: Date.now(), network: source.network, title: full.title, label: def.label, url: full.url, calm: true, ...inside });
     // On screen and on Discord, in the chosen language; the history keeps the original and translates when showing.
-    const said = { ...full, title: TR(full.title), text: TR(full.text), label: TR(full.label), fields: full.fields && full.fields.map((f) => f && { ...f, name: T(f.name) }) };
-    if (pc) onShow({ title: said.title, text: said.text, label: `${T(net.name)} · ${T(def.label)}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url, through: !!ev.through, sound: source.sound }, test);
+    const said = { ...full, title: full.count ? counted(full.title, full.count) : TR(full.title), text: full.count ? joined(full.text, full.event) : TR(full.text), label: TR(full.label), fields: full.fields && full.fields.map((f) => f && { ...f, name: T(f.name) }) };
+    if (pc) waits = onShow({ id, title: said.title, text: full.count ? String(said.text || '').replace(/\n/g, ' · ') : said.text, label: `${T(net.name)} · ${T(def.label)}`, network: source.network, color: colorOf(config, source.network), avatar: full.avatar, url: full.url, through: !!ev.through, sound: source.sound }, test) === true;
     if (!test) srcState(source.id).face = { title: full.title, label: def.label, ...(full.avatar ? { avatar: full.avatar } : {}) }; // the sample alert shows it
-    if (!to) return queue.note({ id: newId(), at: Date.now(), network: source.network, title: full.title, label: def.label, url: full.url, test });
+    if (!to) return queue.note({ id, at: Date.now(), network: source.network, title: full.title, label: def.label, url: full.url, test, ...(waits ? { waits } : {}), ...inside });
     return queue.push({
-      id: newId(), at: Date.now(), channelId: to, network: source.network, title: full.title, label: def.label, url: full.url, test,
+      id, at: Date.now(), channelId: to, network: source.network, title: full.title, label: def.label, url: full.url, test, ...inside,
       payload: buildPayload({ ...net, name: T(net.name), color: toNumber(colorOf(config, source.network)) }, said, test ? '' : ev.mention),
     });
   }
 
   // Account that stopped working: one alert per network until it recovers.
   // `key` is what noticed the failure (the source id, or "tempo-real" on Twitch).
-  const firstChannel = (network) => config.sources.filter((s) => s.enabled && s.network === network).flatMap((s) => enabledEvents(s).map((k) => s.events[k].channelId)).filter(Boolean)[0];
+  const firstChannel = (network) => config.sources.filter((s) => s.enabled && s.network === network).flatMap((s) => enabledEvents(s).map((k) => (s.events[k].calm ? '' : s.events[k].channelId))).filter(Boolean)[0];
   const alertChannel = (network) => (store.channel(config.loginAlert.channelId) ? config.loginAlert.channelId : firstChannel(network));
   function loginAlert(network, reason, { test = false } = {}) {
     const net = networks[network], channelId = dc(alertChannel(network), test), pc = config.sources.some((s) => s.enabled && (test || s.network === network) && pcOn(s));
@@ -126,7 +147,10 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
       st.seen = st.seen.slice(-SEEN_MAX);
       store.saveState();
       fresh.sort((a, b) => +new Date(a.when || 0) - +new Date(b.when || 0));
-      for (const it of fresh.slice(-BURST_MAX)) emit(source, it);
+      // Filtered ones are already marked as seen above, so they never come back. Filter first, then group.
+      const kept = fresh.filter((it) => passes(source.filter, it, source));
+      const out = source.group === false ? kept : group(kept, { network: source.network });
+      for (const it of out.slice(-BURST_MAX)) emit(source, it, { passed: true });
       const part = [...failed.entries()].find(([k]) => on.includes(k));
       if (part) throw part[1];
       loginOk(source.network, source.id);
@@ -178,7 +202,7 @@ function createEngine({ store, fetch: fetchFn, onChange = () => {}, log = () => 
     const def = net.events.find((e) => e.key === eventKey);
     return emit(source, { event: eventKey, id: 'teste', title: def.sample, text: 'Este é um aviso de teste.', url: source.target.url, when: Date.now() }, { test: true });
   }
-  const engine = { ctx, pcOn, status, queue, emit, tick, schedule, setPaused, sendTest, loginAlert, loginLost, loginOk, loginQuiet, checkSource, srcState, lastCheck: 0, get checking() { return !!running; }, stop: () => clearInterval(timer) };
+  const engine = { ctx, onePage, pcOn, status, queue, emit, tick, schedule, setPaused, sendTest, loginAlert, loginLost, loginOk, loginQuiet, checkSource, srcState, lastCheck: 0, get checking() { return !!running; }, stop: () => clearInterval(timer) };
   return engine;
 }
 module.exports = { createEngine };

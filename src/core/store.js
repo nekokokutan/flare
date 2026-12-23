@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DEFAULT_TIMES } = require('./hush');
+const { cleanTheme } = require('./theme');
 const newId = () => crypto.randomBytes(6).toString('hex');
 
 function readJson(file) {
@@ -21,9 +22,11 @@ const DEFAULT_CONFIG = { version: 2, paused: false, intervalMinutes: 2, vgenMinu
   loginAlert: { on: true, channelId: '', mention: '' },
   screen: { on: false, flash: false, windows: false, monitor: '', pos: 'top', scale: 100, stay: 6, // alerts on the PC itself, besides Discord
     border: { fx: 'simples', color: '', level: 100, size: 100, opacity: 100 }, glow: { fx: 'simples', color: '', level: 100, size: 100, opacity: 100 }, // empty color: the network default
-    sound: 'sino', volume: 50, soundName: '' },
+    sound: 'sino', volume: 50, soundName: '', theme: '' }, // theme: '' is the default look
   // Do not disturb: only silences the PC, never Discord. obs: 'hide' (no alert), 'me' (the user sees it, the stream doesn't) or 'show'.
-  quiet: { now: false, game: true, obs: 'hide', hours: false, times: DEFAULT_TIMES, apps: [] },
+  // away: what arrives while nobody is at the PC waits and becomes a single summary.
+  quiet: { now: false, away: true, game: true, obs: 'hide', hours: false, times: DEFAULT_TIMES, apps: [] },
+  desk: { on: false, hours: 5, lead: 2, artists: [] }, // VGen commissions page: off until turned on, hours without an answer, days before a deadline, artists to catch open: { id, name, handle, avatar }
   marks: [], // users and roles already used in mentions: { key: 'u:<id>' or '<id>', name }
   discord: { name: '', photo: '' }, // how alerts appear on Discord; each channel can have its own (channel.discord)
 };
@@ -44,7 +47,8 @@ function createStore(dir, crypt) {
   }
   if (old && config.screen && !('sound' in config.screen)) config.screen.sound = ''; // existing users stay without sound until they pick one
   if (old && !config.quiet) config.quiet = { game: config.screen?.game !== false }; // 2.14: game mode became part of Do not disturb
-  config = { ...structuredClone(DEFAULT_CONFIG), ...config, quiet: { ...structuredClone(DEFAULT_CONFIG.quiet), ...(config.quiet || {}) }, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) }, screen: { ...DEFAULT_CONFIG.screen, ...(config.screen || {}), border: { ...DEFAULT_CONFIG.screen.border, ...(config.screen?.border || {}) }, glow: { ...DEFAULT_CONFIG.screen.glow, ...(config.screen?.glow || {}) } } };
+  config = { ...structuredClone(DEFAULT_CONFIG), ...config, desk: { ...structuredClone(DEFAULT_CONFIG.desk), ...(config.desk || {}) }, quiet: { ...structuredClone(DEFAULT_CONFIG.quiet), ...(config.quiet || {}) }, loginAlert: { ...DEFAULT_CONFIG.loginAlert, ...(config.loginAlert || {}) }, discord: { ...DEFAULT_CONFIG.discord, ...(config.discord || {}) }, screen: { ...DEFAULT_CONFIG.screen, ...(config.screen || {}), border: { ...DEFAULT_CONFIG.screen.border, ...(config.screen?.border || {}) }, glow: { ...DEFAULT_CONFIG.screen.glow, ...(config.screen?.glow || {}) } } };
+  { const { borders, ...rest } = config.screen; config.screen = { ...rest, ...cleanTheme(config.screen) }; }
   state = { ...DEFAULT_STATE, ...structuredClone(DEFAULT_STATE), ...(state || {}) };
 
   // Webhook links are stored encrypted (webhookEnc). A plain link is kept until encryption works, so nothing is lost.
@@ -74,8 +78,15 @@ function createStore(dir, crypt) {
   }
   // 2.12: each alert now says whether it appears on the PC screen. Existing users keep what they had.
   for (const s of config.sources) s.pc ??= !!(config.screen.on || config.screen.flash || config.screen.windows);
+  // 2.19: grouping similar alerts is on for new alerts. Existing ones keep arriving one by one until the user turns it on.
+  if (!config.grouping) { for (const s of config.sources) s.group ??= false; config.grouping = true; }
   // 2.14: new VGen commissions get through Do not disturb. The user can turn it off.
   for (const s of config.sources) if (s.network === 'vgen' && s.events?.commission) s.events.commission.through ??= true;
+  // VGen deadlines, clients waiting and artists open: same place as the commission alerts. Only once.
+  if (!config.vgenDesk) {
+    for (const s of config.sources) if (s.network === 'vgen' && s.events?.commission?.on) for (const k of ['due', 'waiting', 'open']) s.events[k] ??= { on: true, channelId: s.events.commission.channelId || '', mention: '', through: false };
+    config.vgenDesk = true;
+  }
   // IDs mentioned before the name list existed are added to it without a name.
   for (const m of [config.loginAlert.mention, ...config.sources.flatMap((s) => Object.values(s.events || {}).map((e) => e.mention))].flatMap((x) => String(x || '').split(','))) {
     if (/^(u:)?\d{15,22}$/.test(m) && !config.marks.some((k) => k.key === m)) config.marks.push({ key: m, name: '' });

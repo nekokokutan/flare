@@ -74,7 +74,9 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = REAL, pc = os
   let ask = null, pending = null; // open code request; recovery code not kept yet
   const change = (fn) => S.locked(() => { const j = S.read(); if (j && j.unreadable) throw Object.assign(new Error('unreadable'), { code: 'unreadable' }); if (j && j.v > FORMAT) return j; const n = fn(j); if (n) S.write(n); return n || j; });
 
-  async function http(method, p, body, token, wait = timeout) {
+  // busy: the front door is full for everyone, not for this person. Tries again by itself for a few seconds.
+  async function http(...a) { for (let i = 1; ; i++) { const r = await http1(...a); if (!r.busy || i > 4) return r; await new Promise((ok) => setTimeout(ok, 500 * i + Math.random() * 500)); } }
+  async function http1(method, p, body, token, wait = timeout) {
     let r, j; try { r = await get(url + p, { method, redirect: 'error', signal: AbortSignal.timeout(wait), headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body && JSON.stringify(body) }); j = await r.json(); } catch { return { error: 'net' }; }
     if (r.ok && j && typeof j === 'object') return j;
     return r.status < 500 && j && typeof j.error === 'string' ? j : { error: 'net' };
@@ -98,13 +100,26 @@ function createClient({ app, url, koffi, box = dpapi(koffi), dir = REAL, pc = os
   const status = () => { const a = S.read(); if (!a) return { state: 'out' }; if (a.unreadable) return { state: 'unreadable' }; return { state: !a.token ? 'expired' : a.key ? 'in' : 'locked', email: a.email, name: a.name || '', pic: a.pic || '', expires: a.expires }; };
   async function refresh() { const r = await api('GET', '/api/v1/me'); if (r.error) return { ...status(), offline: r.error === 'net' }; const a = S.read(); if (a && a.key && r.keyId !== a.keyId) change((n) => (n && n.sid === r.sid && n.keyId !== r.keyId ? { ...n, key: '', keyId: '' } : null)); else if (a && a.key && (r.revs.perfil || 0) !== (a.nameRev || 0)) await syncName(); return { ...status(), offline: false }; }
 
-  async function sendCode(email, lang) { const r = await http('POST', '/api/v1/code', { email, lang, app }, '', Math.max(timeout, 28e3)); if (r.error) return { error: ['email', 'wait', 'closed'].includes(r.error) ? r.error : 'net', ...(r.s > 0 ? { s: r.s } : {}) }; ask = r.id; return {}; }
-  // Goes to the public suggestions channel, with or without an account. Only what the person sees in the box is sent.
-  async function feedback({ as = app, version, lang, kind, text }) { const r = await http('POST', '/api/v1/feedback', { app: as, version, lang, kind, text }, '', Math.max(timeout, 20e3)); return r.error ? { error: ['short', 'long', 'link', 'wait'].includes(r.error) ? r.error : 'net' } : {}; }
+  // Under a flood the service asks for a little computing before it accepts (about a second, off the main path). No one notices; thousands of requests do.
+  async function prove({ salt, bits }, seed) {
+    if (typeof salt !== 'string' || !(bits >= 0 && bits <= 24)) return null; const h = crypto.createHash('sha256').update(seed).digest('hex');
+    for (let n = 0; n < 2 ** 28; n++) { const d = crypto.createHash('sha256').update(`${salt}:${h}:${n}`).digest(); if (d.readUInt32BE(0) >>> (32 - bits) === 0 || !bits) return { salt, n }; if (n % 2000 === 1999) await new Promise((r) => setImmediate(r)); }
+    return null;
+  }
+  async function guarded(p, body, seed, token, wait) {
+    const go = (b) => http('POST', p, b, token, wait);
+    const r = await go(body); if (r.error !== 'wait' || !r.work) return r; const work = await prove(r.work, seed); return work ? go({ ...body, work }) : r;
+  }
+  async function sendCode(email, lang) { const r = await guarded('/api/v1/code', { email, lang, app }, email, '', Math.max(timeout, 28e3)); if (r.error) return { error: ['email', 'wait', 'closed'].includes(r.error) ? r.error : 'net', ...(r.s > 0 ? { s: r.s } : {}) }; ask = r.id; misses = 0; return {}; }
+  // Goes to the public suggestions channel, with or without an account. Only what the person sees in the box is sent; the sign-in goes along just to count toward the account's own limit.
+  async function feedback({ as = app, version, lang, kind, text }) { const a = S.read(), r = await guarded('/api/v1/feedback', { app: as, version, lang, kind, text }, text, (a && !a.unreadable && a.token) || '', Math.max(timeout, 20e3)); return r.error ? { error: ['short', 'long', 'link', 'wait', 'full', 'off'].includes(r.error) ? r.error : 'net' } : r.held ? { held: true } : {}; }
+  // "locked" = too many tries: with s, wait; without it, this code no longer counts (the 5th wrong one ends it, and the service just says "expired").
+  let misses = 0;
   async function verify(code) {
     if (!ask) return { error: 'expired' };
     const old = S.read(), r = await http('POST', '/api/v1/verify', { id: ask, code, pc, system, ...(old && old.token ? { token: old.token } : {}) });
-    if (r.error) return { error: ['wrong', 'expired', 'wait'].includes(r.error) ? r.error : 'net', ...(r.s > 0 ? { s: r.s } : {}) };
+    if (r.error === 'wrong') misses++;
+    if (r.error) return { error: ['wait', 'locked'].includes(r.error) || (r.error === 'expired' && misses >= 4) ? 'locked' : ['wrong', 'expired'].includes(r.error) ? r.error : 'net', ...(r.s > 0 ? { s: r.s } : {}) };
     ask = null; const same = old && !old.unreadable && old.email === r.email && old.key && old.keyId === r.keyId;
     S.locked(() => { const n = { v: FORMAT, email: r.email, sid: r.sid, token: r.token, expires: r.expires, key: same ? old.key : '', keyId: same ? old.keyId : '', ...(same ? { name: old.name || '', nameAt: old.nameAt || 0, pic: old.pic || '', picAt: old.picAt || 0, nameRev: old.nameRev || 0 } : {}) }; S.write(n); });
     if (same) await syncName(); return { ...await next(r), name: status().name };

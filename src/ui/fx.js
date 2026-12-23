@@ -19,7 +19,7 @@ function fxNoise() {
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) fxCloud[y * 256 + x] = oct(x, y, 16, 0) * 0.68 + oct(x, y, 8, 300) * 0.32;
   return fxCloud;
 }
-function flareFx(host, { fx = 'simples', color = '#f7941d', level = 100, size = 100, opacity = 100, edge = false, unit = 1, seed = 0, rest = 0 } = {}) {
+function flareFx(host, { fx = 'simples', color = '#f7941d', level = 100, size = 100, opacity = 100, edge = false, unit = 1, seed = 0, rest = 0, radius = 20 } = {}) {
   if (!FX[fx]) return () => {};
   const { min, max, sin, cos, PI, round, floor, sqrt, abs } = Math, clamp = (v) => max(0, min(1, v)), ease = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
   const [H, Sat, Lum] = fxHsl(color), col = (a = 1, dh = 0, l = Lum) => `hsl(${H + dh} ${Sat}% ${l}% / ${clamp(a)})`, hot = max(88, Lum);
@@ -34,7 +34,7 @@ function flareFx(host, { fx = 'simples', color = '#f7941d', level = 100, size = 
   const put = () => { glow.x.putImageData(img, 0, 0); if (edge && crisp) { crisp.x.imageSmoothingQuality = 'medium'; crisp.x.drawImage(glow.c, 0, 0, W, H2); } };
 
   // Shape: rounded rectangle, with the perimeter measured in px from the top left, clockwise.
-  const m = edge ? 0 : FX_ROOM, R = edge ? 40 * u : 20, reach = edge ? 130 * u * k ** 0.75 : min(FX_ROOM - 1, 23 * k ** 0.5);
+  const m = edge ? 0 : FX_ROOM, R = edge ? 40 * u : radius, reach = edge ? 130 * u * k ** 0.75 : min(FX_ROOM - 1, 23 * k ** 0.5);
   let W = 0, H2 = 0, D = 0, w = 0, h = 0, P = 0, sides = [], px = null, img = null;
   const shape = (R) => {
     w = W - 2 * m; h = H2 - 2 * m; const a = w - 2 * R, b = h - 2 * R, q = (PI * R) / 2; P = 2 * (a + b) + 4 * q;

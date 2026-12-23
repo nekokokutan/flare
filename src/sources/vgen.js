@@ -101,6 +101,9 @@ module.exports = {
   events: [
     { key: 'commission', label: 'Comissões e pedidos', sample: 'Exemplo de comissão', def: true, through: true },
     { key: 'message', label: 'Mensagens do chat', sample: 'Exemplo de mensagem', def: true },
+    { key: 'due', label: 'Prazo de entrega', sample: 'A comissão de Ana vence em 2 dias', def: true, desk: true },
+    { key: 'waiting', label: 'Cliente sem resposta', sample: 'João mandou mensagem há 5 h e você não abriu', def: true, desk: true },
+    { key: 'open', label: 'Vagas de artistas', sample: 'Ana abriu vagas para comissão', def: true, desk: true },
     { key: 'shop', label: 'Loja e compras', sample: 'Exemplo de pedido na loja', def: true },
     { key: 'other', label: 'Outras notificações', sample: 'Exemplo de notificação' },
   ],

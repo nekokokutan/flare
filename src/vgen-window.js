@@ -2,11 +2,12 @@
 const { BrowserWindow, session } = require('electron');
 const { SourceError } = require('./core/http');
 const { readChatFrame, readChannels, listOf } = require('./sources/vgen');
-const URL_HOME = 'https://vgen.co/';
+const { readWaits, clearWaits } = require('./core/vgen-waits');
+const URL_HOME = 'https://vgen.co/', URL_WORK = 'https://vgen.co/creator/commissions';
 const API = 'https://api.vgen.co';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log }) {
+function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, onChats = () => {}, log }) {
   let win = null, clientId = null, quitting = false, cookiesReady = false, reading = false;
   let page = {}; // what already happened on the open page: { loaded, api, chat, list } (times) and lists (conversations downloading)
   const alive = () => !!(win && !win.isDestroyed());
@@ -58,13 +59,14 @@ function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log
     return win;
   }
   // What arrived while the page was closed: first from the conversations (with name and text); without them, the unread total.
-  let batch = null, bodies = [];
+  let batch = null, bodies = [], work = null; // work: answers collected while the commissions page is open
   const flush = () => { const b = batch; batch = null; bodies = []; if (b) (b.named.length ? b.named.slice(-10) : b.total ? [b.total] : []).forEach(onMessage); };
   function attach(wc) {
     const dbg = wc.debugger, lists = new Map();
     try { dbg.attach('1.3'); } catch (e) { return log('Não consegui escutar o chat do VGen:', e.message); }
     dbg.sendCommand('Network.enable').catch(() => {});
     dbg.on('message', (_e, method, p) => {
+      if (work && method === 'Network.loadingFailed') work.ids.delete(p.requestId);
       if (method === 'Network.requestWillBeSent' && p.request.url.startsWith(API)) {
         for (const [k, v] of Object.entries(p.request.headers || {})) if (k.toLowerCase() === 'v-client-id' && v) { clientId = v; page.api ||= Date.now(); }
       } else if (method === 'Network.webSocketFrameReceived') {
@@ -72,17 +74,23 @@ function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log
         if (!raw || !raw.includes('"type"')) return;
         let ev; try { ev = JSON.parse(raw); } catch { return; }
         page.chat ||= Date.now();
+        clearWaits(ev, store.state.vgen);
         const item = readChatFrame(ev, store.state.vgen);
         if (ev.type === 'message.new' && ev.message?.created_at) store.state.vgen.chatAt = Math.max(store.state.vgen.chatAt || 0, +new Date(ev.message.created_at) || 0);
         store.saveState();
         if (item) { if (batch && /^lote-/.test(item.id)) batch.total = item; else onMessage(item); }
       } else if (method === 'Network.responseReceived' && /stream-io-api\.com\/channels\b/.test(p.response?.url || '')) { lists.set(p.requestId, page); page.lists = (page.lists || 0) + 1; }
+      else if (work && method === 'Network.responseReceived' && p.response?.url.startsWith(API) && p.response.status === 200 && /json/.test(p.response.mimeType || '')) work.ids.set(p.requestId, p.response.url.slice(API.length));
+      else if (work && method === 'Network.loadingFinished' && work.ids.has(p.requestId)) {
+        const to = work, path = to.ids.get(p.requestId); to.ids.delete(p.requestId); to.pending++;
+        dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId }).then((r) => { if (r.body.length < 8e6) to.got.push({ path, body: JSON.parse(r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body) }); }).catch(() => {}).finally(() => { to.pending--; to.last = Date.now(); });
+      }
       else if (method === 'Network.loadingFailed' && lists.has(p.requestId)) { lists.get(p.requestId).lists--; lists.delete(p.requestId); }
       else if (method === 'Network.loadingFinished' && lists.has(p.requestId)) {
         const from = lists.get(p.requestId); lists.delete(p.requestId); from.lists--; from.list ||= Date.now();
         bodies.push(dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId }).then((r) => {
-          const got = readChannels(JSON.parse(r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body), store.state.vgen);
-          store.saveState();
+          const chats = JSON.parse(r.base64Encoded ? Buffer.from(r.body, 'base64').toString() : r.body), got = readChannels(chats, store.state.vgen), waits = readWaits(chats, store.state.vgen);
+          store.saveState(); if (waits) onChats();
           if (batch) batch.named.push(...got); else got.forEach(onMessage);
         }).catch(() => {}));
       }
@@ -132,6 +140,21 @@ function createVgen({ store, icon, onMessage, onChange, onClosed = () => {}, log
     if (!list) throw new SourceError('api', 'Não entendi as notificações do VGen. O site pode ter mudado.');
     return list;
   }
+  // The artist's commissions: opens the site's own page and keeps the answers it receives. Nothing is clicked or sent.
+  // null = the user is using the window.
+  self.commissions = async () => {
+    ensure();
+    if (win.isVisible()) return null;
+    const mine = work = { ids: new Map(), got: [], pending: 0, last: 0 };
+    reading = true;
+    try {
+      let failed = false; win.loadURL(URL_WORK).catch((e) => { if (e.code !== 'ERR_ABORTED') failed = true; });
+      const has = () => mine.got.some((b) => /commission/i.test(b.path));
+      await until(() => failed || (has() && !mine.pending && !mine.ids.size && Date.now() - mine.last > 2500), 60000);
+      if (failed || !mine.got.length) throw new SourceError('network', 'Não consegui abrir o VGen.');
+      return mine.got;
+    } finally { if (work === mine) work = null; reading = false; }
+  };
   self.status = async () => {
     if (!alive() || !win.webContents.mainFrame.url.startsWith('http') || (win.webContents.isLoading() && !win.isVisible())) return self.loggedIn;
     const r = await ask();

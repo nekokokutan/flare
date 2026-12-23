@@ -1,7 +1,7 @@
 // Flare's settings ready for the account, and back.
 const crypto = require('crypto');
 const { pack, unpack } = require('../core/transfer');
-const FORMAT = '2.15.0'; // format version of the copy: only goes up when what travels changes
+const FORMAT = '2.19.0'; // format version of the copy: only goes up when what travels changes
 
 // What travels: the same as the "move to another PC" file, without what belongs to this PC (chosen screen, own sound, icons) and without logins.
 // Channel ids come from the link, so two PCs reach the same text.

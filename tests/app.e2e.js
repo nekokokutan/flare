@@ -81,7 +81,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   ok(await js(`document.querySelector('[data-act=wherePc]').getAttribute('aria-checked')==='true'&&document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='false'`), 'sem Discord: o aviso já vem na tela do PC');
   await shot('novo-sem-discord');
   const pageOf = (f) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(f));
-  await click('[data-act=draftTest]'); for (let i = 0; i < 60 && !pageOf('banner.html'); i++) await sleep(50); await sleep(700);
+  await click('[data-act=draftTest]'); for (let i = 0; i < 60 && !pageOf('banner.html'); i++) await sleep(50); { const t0 = Date.now(), up = () => pageOf('banner.html')?.webContents.executeJavaScript(`document.querySelectorAll('.slot').length`).catch(() => 0); while (Date.now() - t0 < 6000 && !(await up())) await sleep(50); console.log('aviso em', Date.now() - t0, 'ms'); }
   ok(await pageOf('banner.html').webContents.executeJavaScript(`document.querySelectorAll('.slot').length===1`) && !got.length, 'testar antes de salvar: aparece na tela'); pageOf('banner.html').destroy();
   await click('[data-act=wherePc]'); await until(`document.querySelector('[data-act=wherePc]').getAttribute('aria-checked')==='false'`, 'desliga a tela'); await click('[data-act=saveSource]'); await until(`document.querySelector('.sf .err').textContent==='Escolha onde avisar.'`, 'pede onde'); ok(true, 'sem lugar nenhum, diz o que falta');
   await click('[data-act=wherePc]'); await click('[data-act=saveSource]'); await until(`document.querySelector('section.card')&&!document.querySelector('#sheet').open`, 'salvo sem Discord');
@@ -94,7 +94,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await type('[name=url]', 'https://google.com'); await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent`, 'webhook inválido');
   await type('[name=url]', base + '/videos'); await type('[name=name]', 'vídeos'); await click('.sf .main'); await until(`document.querySelector('.ev')`, 'volta aos tipos');
   ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='true'&&document.querySelector('[data-chg=dcChannel]').selectedOptions[0].textContent==='vídeos'`), 'canal criado já vem ligado e escolhido');
-  ok(await js(`document.querySelectorAll('#sheet select:not([data-chg=evSound])').length===1`), 'um canal só para o aviso inteiro'); await shot('editar-dois-lugares');
+  ok(await js(`document.querySelectorAll('#sheet select:not([data-chg=evSound],[data-chg=evLevel])').length===1`), 'um canal só para o aviso inteiro'); await shot('editar-dois-lugares');
   // Adjust monitor, position and size without leaving the alert
   await click('[data-act=screenPage]'); await until(`document.querySelector('#sheet .mini')`, 'ajustar'); await shot('ajustar-no-aviso'); await shot('ajustar-no-aviso-estreito', 640, 520); win.setContentSize(1008, 808); await click('#sheet .spot.bottom'); await until(`S.settings.screen.pos==='bottom'&&document.querySelector('#sheet .mini.bottom')`, 'muda ali'); await click('.sf .main'); await until(`document.querySelector('[data-chg=dcChannel]')`, 'volta ao aviso'); ok(await js(`document.querySelector('[data-act=whereDc]').getAttribute('aria-checked')==='true'`), 'ajustar a tela e voltar não perde nada do aviso'); await js(`call('settings',{screen:{pos:'top'}})`);
   // One channel for each type
@@ -160,7 +160,7 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   await click('[data-act=pause]'); await until('S.paused', 'pausa'); await click('[data-page=avisos]'); await shot('pausado');
   await click('[data-act=resume]'); await until('!S.paused', 'retoma');
   // Disconnected account: the screen shows where to reconnect
-  await js(`(()=>{const r0=render;window.undo=()=>{render=r0};render=()=>{const s=S;s.sources[0].status={ok:false,kind:'auth',error:'O acesso à Twitch venceu. Conecte de novo em Contas.'};s.sources[0].network='twitch';s.accounts.twitch={label:'lony'};r0()};render()})()`);
+  await js(`(()=>{const r0=render;window.undo=()=>{render=r0};render=()=>{const s=S;s.sources[0].status={ok:false,kind:'auth',error:'O acesso à Twitch venceu. Conecte de novo em Contas.'};s.sources[0].network='twitch';s.accounts.twitch={label:'7zone'};r0()};render()})()`);
   await shot('conta-caiu'); ok(await js(`!!document.querySelector('.foot [data-act=account][data-id=twitch]')`), 'aviso parado mostra Reconectar');
   await click('.foot [data-act=account]'); await until(`document.querySelector('[data-act=siteOpen]')`, 'reconectar'); await shot('reconectar'); await click('[data-act=close]'); await js('undo()'); await js(`call('snapshot').then(s=>{S=s;render()})`); await sleep(250);
   // Removing asks for confirmation
@@ -217,14 +217,14 @@ const timeout = setTimeout(() => { console.log('FALHOU: passou de 75 s'); app.ex
   const save = async () => { await click('.sf .main'); await until(`document.querySelector('[data-act=saveSource]')`, 'volta'); await click('[data-act=saveSource]'); await until(`!document.querySelector('#sheet').open`, 'salva'); await sleep(250); };
   const evOn = await js(`Object.keys(S.sources.at(-1).events).find(k=>S.sources.at(-1).events[k].on)`), men = `S.sources.at(-1).events.${evOn}.mention`;
   await edit(); await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar');
-  await type('#sheet [name=q]', '@lony, <@&323456789012345678>, 223456789012345678'); await click('[data-act=markAdd]'); await until(`document.querySelectorAll('.row.pend').length===3`, 'três para completar');
-  await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent.includes('Falta o ID de lony')`, 'pede o ID'); await sleep(300); await shot('marcar-novo'); await shot('marcar-novo-estreito', 640, 520); win.setContentSize(1008, 808);
+  await type('#sheet [name=q]', '@7zone, <@&323456789012345678>, 223456789012345678'); await click('[data-act=markAdd]'); await until(`document.querySelectorAll('.row.pend').length===3`, 'três para completar');
+  await click('.sf .main'); await until(`document.querySelector('.sf .err').textContent.includes('Falta o ID de 7zone')`, 'pede o ID'); await sleep(300); await shot('marcar-novo'); await shot('marcar-novo-estreito', 640, 520); win.setContentSize(1008, 808);
   ok(await js(`document.querySelectorAll('[data-chg=pendKind]')[1].value==='role'`), 'menção de cargo colada já vem como cargo');
   await type('[data-pend=id][data-i="0"]', '123456789012345678'); await type('[data-pend=name][data-i="1"]', 'Equipe'); await type('[data-pend=name][data-i="2"]', 'bia');
   await save();
   await until(`${men}==='u:123456789012345678,323456789012345678,u:223456789012345678'`, 'três marcados'); ok(true, 'marca três de uma vez');
   await sleep(300); await shot('avisos-marcados'); await shot('avisos-marcados-estreito', 640, 520); win.setContentSize(1008, 808);
-  await edit(); await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await js(`document.querySelectorAll('#sheet [data-act=markFlip][aria-checked=true]').forEach(b=>b.click())`); await type('#sheet [name=q]', 'Lony, bia'); await sleep(200); await shot('marcar-nomes'); await save();
+  await edit(); await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await js(`document.querySelectorAll('#sheet [data-act=markFlip][aria-checked=true]').forEach(b=>b.click())`); await type('#sheet [name=q]', '7zone, bia'); await sleep(200); await shot('marcar-nomes'); await save();
   await until(`${men}==='u:123456789012345678,u:223456789012345678'`, 'pelo nome'); ok(true, 'depois da primeira vez, basta o nome');
   await edit(); await click(mk); await until(`document.querySelector('[data-form=marks]')`, 'folha de marcar'); await click('[data-act=markDrop][data-key2="u:223456789012345678"]'); await click('#alert [value=y]'); await until(`S.marks.length===2`, 'removida'); await save();
   ok(await js(`!JSON.stringify(S.sources).includes('223456789012345678')`), 'remover a pessoa tira de todos os avisos');

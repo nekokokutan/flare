@@ -1,7 +1,7 @@
 // Running programs, straight from Windows: asked only when an alert arrives or when the user picks an app.
 const fs = require('fs'), path = require('path');
 const { obsBusy } = require('./core/hush');
-let api = null;
+let api = null, power = null;
 function load() {
   if (api) return api;
   const koffi = require('koffi'), k = koffi.load('kernel32.dll'), u = koffi.load('user32.dll'), d = koffi.load('dwmapi.dll');
@@ -58,4 +58,10 @@ function obs(dir = path.join(process.env.APPDATA || '', 'obs-studio', 'logs')) {
   return obsBusy(seen.tail);
 }
 const seen = { key: '', size: 0, tail: '' };
-module.exports = { running, withWindow, obs };
+// Some program is keeping the monitor on: a video, a call, a presentation. No mouse then doesn't mean nobody is there.
+function watching() {
+  power ??= require('koffi').load('powrprof.dll').func('int32 __stdcall CallNtPowerInformation(int level, void *in, uint32 inSize, _Out_ uint32 *out, uint32 outSize)');
+  const flags = [0]; // 16 = SystemExecutionState, 2 = ES_DISPLAY_REQUIRED
+  return power(16, null, 0, flags, 4) !== 0 || !!(flags[0] & 2); // unknown: assume someone is there
+}
+module.exports = { watching, running, withWindow, obs };

@@ -23,18 +23,19 @@ function leave(slot) {
   slot.classList.add('out'); slot.classList.remove('in');
   setTimeout(() => { slot._fx?.(); slot.remove(); if (waiting.length) add(waiting.shift()); else if (!stack.children.length) { hover(false); window.banner.empty(); } }, 270);
 }
-const arm = (slot, ms = stay) => { clearTimeout(slot._t); if (ms) slot._t = setTimeout(() => leave(slot), ms); };
+// long: the summary has more to read.
+const arm = (slot, ms = slot._x.long && stay ? Math.max(stay, 20000) : stay) => { clearTimeout(slot._t); if (ms) slot._t = setTimeout(() => leave(slot), ms); };
 function add(x) {
-  const slot = el('div', 'slot'), clip = el('div'), card = el('div', 'ban' + (x.link ? ' go' : '')), body = el('div', 'grow'), close = el('button', 'x'), later = el('button', 'x later');
+  const slot = el('div', 'slot'), clip = el('div'), card = el('div', 'ban' + (x.link ? ' go' : '') + themeCls(x.theme)), body = el('div', 'grow'), close = el('button', 'x'), later = el('button', 'x later');
   close.setAttribute('aria-label', T('Dispensar'));
   close.innerHTML = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m1.500 1.500 7 7m0-7-7 7"/></svg>';
   later.setAttribute('aria-label', T('Lembrar em 10 minutos')); later.title = T('Lembrar em 10 min');
   later.innerHTML = '<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7.500" r="5"/><path d="M7 4.800v2.900l1.800 1.100M1.600 3.200 3.300 1.700M12.400 3.200l-1.700-1.500"/></svg>';
-  const b = x.border; card.style.setProperty('--c', b.color || x.color); if (b.fx === 'nenhuma') card.classList.add('bare');
+  const b = x.border; card.style.setProperty('--c', (b.fx !== 'nenhuma' && b.color) || x.color); if (b.fx === 'nenhuma') card.classList.add('bare');
   body.append(el('b', '', x.title));
   if (x.text || x.label) body.append(el('p', '', x.text || x.label));
   card.append(face(x), body, later, close); clip.append(card); slot.append(clip);
-  slot._x = x; slot._fx = flareFx(card, { ...b, color: b.color || x.color, rest: 30 });
+  slot._x = x; slot._fx = flareFx(card, { ...b, color: b.color || x.color, rest: 30, radius: themeR(x.theme) });
   stack.prepend(slot);
   slot.getBoundingClientRect(); // ensures the entrance starts outside the screen
   slot.classList.add('in');

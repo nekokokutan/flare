@@ -69,7 +69,7 @@ function createQueue({ store, fetch: fetchFn, onChange, log }) {
     // job: { id, channelId, payload, network, title, label, at }
     state.queue.push({ id: job.id, channelId: job.channelId, payload: job.payload, at: job.at });
     const ch = store.channel(job.channelId);
-    activity({ id: job.id, network: job.network, title: job.title, label: job.label, url: job.url, channelId: job.channelId, channelName: ch ? ch.name : '', at: job.at, status: 'fila', test: job.test });
+    activity({ id: job.id, network: job.network, title: job.title, label: job.label, url: job.url, channelId: job.channelId, channelName: ch ? ch.name : '', at: job.at, status: 'fila', test: job.test, ...(job.items ? { items: job.items } : {}) });
     store.saveState();
     onChange();
     return drain(job.channelId);

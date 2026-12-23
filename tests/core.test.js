@@ -201,8 +201,8 @@ test('DM no X: abrir a caixa zera o número, e mesmo assim avisa; a mesma frase 
   t.engine.ctx.sites.x = { read: async (u) => { if (u) { n = 0; return { items: box, badges: [] }; } return { items: [], badges: n ? [{ n, label: 'Chat /i/chat' }] : [] }; } };
   await t.run(); n = 1; await t.run(); await t.run();
   assert.equal(d.got.length, 1, 'lista ilegível, número zerado ao abrir: avisa uma vez'); assert.equal(d.got[0].body.embeds[0].title, 'Nova mensagem no X');
-  const talk = (m) => [{ key: 'Lony ' + m, title: 'Lony', text: '@lony\n' + m, url: 'https://x.com/i/chat/1-2' }];
-  box = talk('oi'); n = 1; await t.run(); await t.run(); assert.equal(d.got.length, 2, 'com a lista, diz quem foi e não repete pelo número'); assert.equal(d.got[1].body.embeds[0].title, 'Lony mandou uma mensagem');
+  const talk = (m) => [{ key: '7zone ' + m, title: '7zone', text: '@7zone\n' + m, url: 'https://x.com/i/chat/1-2' }];
+  box = talk('oi'); n = 1; await t.run(); await t.run(); assert.equal(d.got.length, 2, 'com a lista, diz quem foi e não repete pelo número'); assert.equal(d.got[1].body.embeds[0].title, '7zone mandou uma mensagem');
   box = talk('teste'); await t.run(); box = talk('oi'); await t.run(); await t.run(); assert.equal(d.got.length, 4, 'o mesmo "oi" de novo é outra mensagem');
   n = 1; await t.run(); assert.equal(d.got.length, 5, 'igual e seguida: o número avisa'); d.close();
 });

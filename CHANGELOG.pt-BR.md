@@ -2,6 +2,20 @@
 
 O que mudou em cada versão do Flare, da mais nova para a mais antiga. [In English](CHANGELOG.md)
 
+## 2.19.0 (23/12/2026)
+
+- Os logins das redes agora ficam criptografados no seu PC. Os que você já tem são convertidos sozinhos, sem precisar entrar de novo.
+- Enquanto você esteve fora: com o PC bloqueado, dormindo ou parado, os avisos esperam e viram um resumo só quando você volta. Dá para desligar em Não perturbe.
+- Escolha a importância de cada aviso: Normal, Urgente (aparece mesmo em jogo ou no Não perturbe) ou Só no histórico.
+- Filtro em cada aviso: só avisar com certas palavras ou pessoas, ou nunca avisar com elas.
+- Juntar avisos parecidos: 12 curtidas viram um aviso só. Nos avisos que você já tem vem desligado; ligue em Editar.
+- Página Comissões para quem vende no VGen: prazos, cliente esperando resposta e aviso quando um artista que você segue abre vagas. Ligue em Ajustes.
+- Temas prontos para o aviso na tela: Minimalista, Neon, Fofo e Pixel. Ficam em Na tela, Aparência.
+- O histórico mostra Guardado enquanto o aviso ainda não apareceu na tela.
+- Avisos com título muito comprido não passam mais da borda.
+- Atualizar com o Flare aberto ficou mais firme.
+- Os ícones dos nossos outros apps levam para a página de cada um no nosso site.
+
 ## 2.18.3 (22/12/2026)
 
 - Configurar ficou mais fácil: o passo a passo para pegar o link do canal do Discord e o ID de uma pessoa ou cargo aparece dentro do app, sem precisar abrir o site.

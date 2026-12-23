@@ -4,15 +4,15 @@
 // pic: '' = letter of the email. onName(text) and onPic(letter) return (or promise) { name } or { pic } already clean, or { error }. Without an email it shows "Sign in".
 (function (root) {
   const NS = 'http://www.w3.org/2000/svg';
-  // First letter before the @ (ana.1: A, 7lony: L). With none from A to Z, uses the @ drawing.
+  // First letter before the @ (ana.1: A, 7zone: Z). With none from A to Z, uses the @ drawing.
   function letraDe(email) { const m = /[A-Z]/.exec(String(email).split('@')[0].normalize('NFD').toUpperCase()); return m ? m[0] : '@'; }
   function avatar(letras, letra, size) {
     const d = letras[letra] || letras['@'], s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 100 100'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('aria-hidden', 'true'); s.style.cssText = 'display:block;flex:none;border-radius:50%';
     ['M0 0h100v100H0z', d.a, d.b].forEach((p, i) => { const e = document.createElementNS(NS, 'path'); e.setAttribute('d', p); e.setAttribute('fill', d.c[i]); e.setAttribute('fill-rule', 'evenodd'); s.append(e); }); return s;
   }
   const TX = {
-    pt: { title: 'Minha conta', enter: 'Entrar', sub: 'Guarde seus ajustes', again: 'Entrar de novo', edit: 'Trocar nome', ph: 'Seu nome', hello: 'Bem-vindo de volta', figure: 'Trocar figura', mine: 'Usar a letra do e-mail', none: 'Arroba' },
-    en: { title: 'My account', enter: 'Sign in', sub: 'Keep your settings safe', again: 'Sign in again', edit: 'Change name', ph: 'Your name', hello: 'Welcome back', figure: 'Change picture', mine: 'Use my email letter', none: 'At sign' },
+    pt: { title: 'Minha conta', enter: 'Entrar ou criar conta', sub: 'Guarde seus ajustes', again: 'Entrar de novo', edit: 'Trocar nome', ph: 'Seu nome', hello: 'Bem-vindo de volta', figure: 'Trocar figura', mine: 'Usar a letra do e-mail', none: 'Arroba' },
+    en: { title: 'My account', enter: 'Sign in or sign up', sub: 'Keep your settings safe', again: 'Sign in again', edit: 'Change name', ph: 'Your name', hello: 'Welcome back', figure: 'Change picture', mine: 'Use my email letter', none: 'At sign' },
   };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (tag === 'button') e.type = 'button'; return e; };
   // Own balloon, never the Windows one: rest the mouse for 0.5 s or reach the button with the keyboard. text() returning '' shows nothing.
@@ -24,15 +24,16 @@
       const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect(), up = r.top - t.height - 8; tip.style.left = Math.round(Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 8))) + 'px'; tip.style.top = Math.round(up >= 8 ? up : r.bottom + 8) + 'px';
     };
     const soon = (ms) => { clearTimeout(tipTimer); tipTimer = setTimeout(show, ms); };
-    b.addEventListener('pointermove', (e) => { if (tipAt !== b && !e.buttons && e.pointerType !== 'touch') soon(500); }); b.addEventListener('focus', () => { if (b.matches(':focus-visible')) soon(700); });
+    for (const n of ['pointerenter', 'pointermove']) b.addEventListener(n, (e) => { if (tipAt !== b && !e.buttons && e.pointerType !== 'touch') soon(500); }); b.addEventListener('focus', () => { if (b.matches(':focus-visible')) soon(700); });
     for (const n of ['pointerleave', 'pointerdown', 'blur', 'keydown']) b.addEventListener(n, noTip);
   }
   const cut = (e) => !e.offsetWidth || e.scrollWidth > e.clientWidth; // hidden (narrow window) or cut short
   function cartaoConta(box, { letras, lang = 'pt', email = '', name = '', pic = '', expired = false, onOpen, onName, onPic }) {
-    const t = TX[lang === 'en' ? 'en' : 'pt'], s = { email, name, pic, expired }; let editing = false, hi = 0;
+    const t = TX[lang === 'en' ? 'en' : 'pt'], s = { email, name, pic, expired }; let editing = false, hi = 0, drawn = '';
     const open = () => onOpen && onOpen();
     function draw() {
       if (editing) return; // does not erase what is being typed
+      const now = JSON.stringify([s.email, s.name, s.pic, s.expired, !!hi]); if (now === drawn && box.firstChild) return; drawn = now; // nothing new: keeps the focus and the open balloon
       noTip(); const c = el('div', 'conta'), w = el('div', 'txt');
       if (!s.email) {
         const b = el('button', 'entrar'), o = el('span', 'vazio'); o.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8.500" r="3.700"/><path d="M5 19.500c.6-3.600 3.400-5.500 7-5.500s6.400 1.900 7 5.500"/></svg>';
@@ -55,7 +56,7 @@
       const r = f.getBoundingClientRect(); p.style.left = Math.max(8, Math.min(r.left, innerWidth - p.offsetWidth - 8)) + 'px'; p.style.top = Math.max(8, r.top - p.offsetHeight - 8) + 'px'; g.querySelector('[aria-pressed=true]').focus({ focusVisible: false });
     }
     function edit(w, n) {
-      const i = el('input', 'campo'); i.value = s.name; i.placeholder = t.ph; i.maxLength = 120; i.spellcheck = false; i.setAttribute('aria-label', t.ph); editing = true; w.classList.remove('ola'); n.replaceWith(i); i.focus(); i.select();
+      const i = el('input', 'campo'); i.value = s.name; i.placeholder = t.ph; i.maxLength = 120; i.spellcheck = false; i.setAttribute('aria-label', t.ph); editing = true; drawn = ''; w.classList.remove('ola'); n.replaceWith(i); i.focus(); i.select();
       const end = async (save, back) => {
         if (!editing) return; editing = false; const old = s.name, v = i.value.trim(); if (save && v !== old) s.name = v; draw(); if (back) box.querySelector('.nome')?.focus();
         if (save && v !== old && onName) { let r; try { r = await onName(v); } catch { r = { error: 'net' }; } if (s.name === v) { s.name = r && !r.error ? r.name : old; draw(); } }

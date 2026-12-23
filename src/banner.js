@@ -52,7 +52,7 @@ function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, 
 
   // Border and glow: the network's own color if the user picked one, else the general one; empty = the network default.
   const fxColor = (k, network) => { const o = cfg().nets?.[network]?.[k]; return HEX.test(o || '') ? o : cfg()[k].color; };
-  async function show({ title, text = '', label = '', network = '', avatar = '', url = '', color = '', example = false, go = '', sound: own }, { quiet = false, only = false } = {}) {
+  async function show({ title, text = '', label = '', network = '', avatar = '', url = '', color = '', example = false, go = '', long = false, sound: own }, { quiet = false, only = false } = {}) {
     try {
       if (quiet !== secret) { secret = quiet; if (win && !win.isDestroyed()) win.setContentProtection(quiet); }
       await ensure();
@@ -61,11 +61,11 @@ function createBanner({ icon, log, onOpen, onLater, sound, cfg, hidden = false, 
       if (noise) win.webContents.send('banner-sound', noise);
       if (only) { clearTimeout(bye); if (!win.isVisible()) bye = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.destroy(); }, 60000); return; } // sound only
       const id = ++seq;
-      urls.set(id, go || url); shown.set(id, { title, text, label, network, avatar, url, color, example, go, sound: own });
+      urls.set(id, go || url); shown.set(id, { title, text, label, network, avatar, url, color, example, go, long, sound: own });
       for (const k of [...shown.keys()].slice(0, -60)) { shown.delete(k); urls.delete(k); }
       setGame(!!gaming()); look();
       if (!hidden && !win.isVisible()) win.showInactive();
-      win.webContents.send('banner', { id, example, pos: cfg().pos, scale: cfg().scale, stay: cfg().stay, border: { ...cfg().border, color: fxColor('border', network) }, title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 300), label, network, color: HEX.test(color) ? color : FLARE, link: /^https?:/.test(url || ''), avatar: /^https:/.test(avatar || '') ? avatar : '' });
+      win.webContents.send('banner', { id, example, pos: cfg().pos, scale: cfg().scale, stay: cfg().stay, theme: cfg().theme || '', border: { ...cfg().border, color: fxColor('border', network) }, title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 300), label, network, color: HEX.test(color) ? color : FLARE, link: !!go || /^https?:/.test(url || ''), long, avatar: /^https:/.test(avatar || '') ? avatar : '' });
     } catch (e) { log('Aviso na tela não abriu:', e.message); }
   }
   // Glow on the monitor edges: two soft pulses, well below the rate that affects photosensitive people.

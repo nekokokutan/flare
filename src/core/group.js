@@ -2,8 +2,8 @@
 const { people } = require('./filter');
 const { hideCodes } = require('./privacy');
 const MIN = 3, INSIDE = 50;
-// These always arrive one by one.
-const NEVER = new Set(['commission', 'message', 'dm', 'group', 'live', 'video', 'short']);
+// These always arrive one by one. A deadline, a client waiting or an artist opening is about one person: never "3 alerts".
+const NEVER = new Set(['commission', 'message', 'dm', 'group', 'live', 'video', 'short', 'due', 'waiting', 'open']);
 // Every alert type of each network. null: never grouped.
 const PLURAL = {
   youtube: { video: null, short: null, live: null, comment: 'comentários novos' },
@@ -14,7 +14,7 @@ const PLURAL = {
   pinterest: { post: 'pins novos' },
   kick: { live: null },
   bluesky: { post: 'publicações novas' },
-  vgen: { commission: null, message: null, shop: 'novidades da loja', other: 'notificações novas' },
+  vgen: { commission: null, message: null, due: null, waiting: null, open: null, shop: 'novidades da loja', other: 'notificações novas' },
   rss: { post: 'publicações novas' },
 };
 const LIST = { x: 'https://x.com/notifications' }; // where to see them all when each has its own link

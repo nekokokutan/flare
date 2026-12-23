@@ -53,6 +53,7 @@ const BETA = 'beta';
 const beta = () => (BETA ? `<span class="beta">${BETA}</span>` : '');
 const ICONS = {
   avisos: I('<path d="M9 2.2c-2.600 0-4.400 2-4.400 4.500 0 3.600-1.600 4.800-1.600 6h12c0-1.200-1.600-2.400-1.600-6C13.400 4.200 11.600 2.200 9 2.200zM7.300 15.200c.4.500 1 .8 1.700.8s1.300-.3 1.700-.8"/>'),
+  comissoes: I('<path d="M12.200 3.200 14.800 5.800 6.600 14l-3.400.800.800-3.400zM10.600 4.800l2.600 2.600"/>'),
   tela: G('<rect x="1.700" y="2.700" width="12.600" height="8.600" rx="1.600"/><path d="M5.700 13.700h4.600"/>'),
   canais: I('<path d="M7.200 2.500 5.600 15.500M12.400 2.500l-1.600 13M3 6.500h12.500M2.500 11.500H15"/>'),
   lixo: G('<path d="M2.500 4.300h11M6.300 4.300V2.800h3.400v1.500M3.900 4.300l.7 9h6.800l.7-9"/>'),
@@ -65,6 +66,7 @@ const ICONS = {
   voltar: I('<path d="M11 3.500 5.500 9l5.500 5.500"/>'),
   seta: I('<path d="m7 4 5 5-5 5"/>'),
   mais: I('<path d="M9 3.500v11M3.500 9h11"/>'),
+  filtro: G('<path d="M2.300 3h11.400L9.300 8.300v4.400L6.700 14V8.300z"/>'),
   erro: G('<path d="M8 2.300 14.300 13.200H1.700zM8 6.400v3.200"/><circle cx="8" cy="11.300" r=".5" fill="currentColor"/>'),
   certo: G('<circle cx="8" cy="8" r="6"/><path d="m5.400 8.200 1.800 1.800 3.400-3.800"/>'),
   espera: G('<circle cx="8" cy="8" r="6"/><path d="M8 4.700V8l2.100 1.300"/>'),
@@ -107,6 +109,7 @@ function morph(a, b) {
     const o = x[i];
     if (!o) return a.appendChild(n);
     if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.dataset && o.dataset.key !== n.dataset.key)) return o.replaceWith(n);
+    if (o.nodeName === 'SELECTEDCONTENT') return; // the browser fills this one
     if (o.nodeType === 3) { if (o.data !== n.data) o.data = n.data; return; }
     for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
     for (const { name, value } of [...n.attributes]) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
@@ -119,6 +122,7 @@ function morph(a, b) {
 const DICAS = {
 "Em live ou gravando no OBS": "Não avisar: nada aparece na tela. Só eu vejo: o aviso aparece sem som e o Flare pede ao Windows para escondê-lo das capturas, como as do OBS. O Discord continua recebendo.",
 "Em jogo ou vídeo em tela cheia": "Guardar para depois: os avisos esperam e aparecem juntos quando você sair. Mostrar por cima: o aviso aparece, mas o mouse e o clique passam direto e o jogo não perde o foco. O Discord recebe sempre.",
+"Longe do PC": "Com o PC bloqueado, dormindo ou parado há 5 minutos, os avisos esperam. Quando você voltar, eles aparecem juntos num resumo. Os urgentes aparecem na hora. O Discord recebe sempre.",
 "Com certos apps abertos": "Enquanto um dos apps escolhidos estiver aberto, os avisos na tela esperam.",
 "Em certos horários": "Nos horários escolhidos, os avisos na tela esperam.",
 "Avisar mesmo assim": "Estes avisos aparecem mesmo com o Não perturbe ligado.",
@@ -181,8 +185,9 @@ const lost = (st, id) => st.sources.some((s) => s.network === id && s.enabled &&
 const linked = (st, id) => !!st.accounts[id] && !lost(st, id);
 const badChannels = () => S.channels.filter((c) => c.error);
 // Who sends alerts to the channel: profile name (and the disconnected account alert).
-const usesOf = (id) => [...S.sources.filter((s) => Object.values(s.events).some((e) => e.on && e.channelId === id)).map((s) => titleOf(net(s.network), s.target)), ...(S.settings.loginAlert.on && S.settings.loginAlert.channelId === id ? [T('Conta desconectada')] : [])];
-const PAGES = { avisos: 'Avisos', naTela: 'Na tela', canais: 'Discord', quieto: 'Não perturbe', atividade: 'Histórico', contas: 'Contas', ajustes: 'Ajustes' };
+const usesOf = (id) => [...S.sources.filter((s) => Object.values(s.events).some((e) => e.on && !e.calm && e.channelId === id)).map((s) => titleOf(net(s.network), s.target)), ...(S.settings.loginAlert.on && S.settings.loginAlert.channelId === id ? [T('Conta desconectada')] : [])];
+const pagesOn = () => Object.keys(PAGES).filter((k) => k !== 'comissoes' || S.desk); // only with a VGen account connected
+const PAGES = { avisos: 'Avisos', naTela: 'Na tela', canais: 'Discord', quieto: 'Não perturbe', comissoes: 'Comissões', atividade: 'Histórico', contas: 'Contas', ajustes: 'Ajustes' };
 // Only Kick asks for a key: the link goes straight to the page where it is created.
 const KICK_KEYS = 'https://kick.com/settings/developer';
 const WEBHOOK_HELP = 'https://support.discord.com/hc/pt-br/articles/228383668';
@@ -216,10 +221,11 @@ const demoOf = () => demoNet || S.preview.first;
 const demoWho = () => S.preview.by[demoOf()] || { title: T('Ana mandou uma mensagem'), label: T('Oi! Vi seu trabalho e adorei. Ainda tem vaga?') };
 // Color used for a network's border or glow: its own, the general one, or the network default.
 const fxColorOf = (k, id) => S.settings.screen.nets?.[id]?.[k] || S.settings.screen[k].color || net(id).color;
-const fxOf = (k) => ({ ...S.settings.screen[k], color: fxColorOf(k, demoOf()) });
+const fxOf = (k) => ({ ...S.settings.screen[k], color: fxColorOf(k, demoOf()), ...(k === 'border' ? { radius: themeR(S.settings.screen.theme) } : {}) });
+const demoColor = () => (S.settings.screen.border.fx === 'nenhuma' ? net(demoOf()).color : fxColorOf('border', demoOf())); // with no border, a theme shows the network color
 const stage = (test) => {
   const c = S.settings.screen;
-  return `<div class="stage" data-key="palco" ${c.flash ? `data-fx='${JSON.stringify({ ...fxOf('glow'), edge: true, unit: 0.3 })}'` : ''}><div class="demo ${c.border.fx === 'nenhuma' ? 'bare' : ''}" data-fx='${JSON.stringify(fxOf('border'))}'>${who(demoOf(), demoWho())}<div class="grow"><b>${esc(demoWho().title)}</b><p>${esc(demoWho().label)}</p></div></div>${test ? `<button class="btn tryit" data-act="screenTest">${T('Testar')}</button>` : ''}</div>`;
+  return `<div class="stage" data-key="palco" ${c.flash ? `data-fx='${JSON.stringify({ ...fxOf('glow'), edge: true, unit: 0.3 })}'` : ''}><div class="demo ${c.border.fx === 'nenhuma' ? 'bare' : ''}${themeCls(c.theme)}" style="--c:${demoColor()}" data-fx='${JSON.stringify(fxOf('border'))}'>${who(demoOf(), demoWho())}<div class="grow"><b>${esc(demoWho().title)}</b><p>${esc(demoWho().label)}</p></div></div>${test ? `<button class="btn tryit" data-act="screenTest">${T('Testar')}</button>` : ''}</div>`;
 };
 const fxRows = (k, label, none, on) => {
   const c = S.settings.screen[k], num = (p, t, min, max) => line(p, t, range(T('{a}: {b}', { a: t, b: label }), c[p], min, max, 5, `data-chg="fxNum" data-k="${k}" data-p="${p}"`));
@@ -229,7 +235,7 @@ const soundOpts = (cur, first, pickFile = true) => opts([...first, ...Object.ent
 // One color per network: used on Discord, the on-screen alert and the glow.
 const looks = () => {
   const c = S.settings.screen;
-  return `<div class="looks" data-key="visual"><h2>${T('Aparência')}</h2><div class="card" data-key="efeitos">${fxRows('border', T('Borda do aviso'), T('Nenhuma'), c.border.fx !== 'nenhuma')}${fxRows('glow', T('Brilho no monitor'), T('Desligado'), c.flash)}</div>
+  return `<div class="looks" data-key="visual"><h2>${T('Aparência')}</h2>${themeTiles(c.theme, { network: demoOf(), color: demoColor() })}<div class="card" data-key="efeitos">${fxRows('border', T('Borda do aviso'), T('Nenhuma'), c.border.fx !== 'nenhuma')}${fxRows('glow', T('Brilho no monitor'), T('Desligado'), c.flash)}</div>
   <h2>${T('Cores por rede')}</h2><div class="card nets" data-key="cores"><div class="row heads" data-key="cab"><span class="grow"></span><span class="col">${T('Balão')}</span>${c.border.fx !== 'nenhuma' ? `<span class="col">${T('Borda')}</span>` : ''}${c.flash ? `<span class="col">${T('Brilho')}</span>` : ''}</div>${S.networks.map((n) => { const own = n.ownColor || S.settings.screen.nets?.[n.id]; return `<div class="row ${demoOf() === n.id ? 'cur' : ''}" data-key="cor-${n.id}">${logo(n.id)}<span class="grow t one">${esc(n.name)}</span>${own ? `<button class="btn" data-act="colorReset" data-id="${n.id}" aria-label="${T('Voltar à cor padrão: {a}', { a: esc(n.name) })}">${T('Padrão')}</button>` : ''}<span class="col">${well(n.color, `data-id="${n.id}"`, T('Balão: {a}', { a: n.name }))}</span>${c.border.fx !== 'nenhuma' ? `<span class="col">${well(fxColorOf('border', n.id), `data-id="${n.id}" data-k="border" data-net="1"`, T('Borda: {a}', { a: n.name }))}</span>` : ''}${c.flash ? `<span class="col">${well(fxColorOf('glow', n.id), `data-id="${n.id}" data-k="glow" data-net="1"`, T('Brilho: {a}', { a: n.name }))}</span>` : ''}</div>`; }).join('')}</div></div>
   <h2 data-key="t-som">${T('Som')}</h2><div class="card" data-key="som">${row('som', T('Som'), `${c.sound ? `<button class="btn" data-act="soundPlay">${T('Ouvir')}</button>` : ''}<select data-chg="sound" aria-label="${T('Som do aviso')}">${soundOpts(c.sound, [['', T('Nenhum')]])}</select>`)}${c.sound ? row('volume', T('Volume'), range(T('Volume'), c.volume, 5, 100, 5, 'data-chg="volume"')) : ''}</div>`;
 };
@@ -238,15 +244,16 @@ const screenCards = () => placeCard() + looks();
 const WHY = { now: 'Ligado', obs: 'Ligado agora: OBS ao vivo ou gravando', hours: 'Ligado agora: horário', game: 'Ligado agora: jogo ou vídeo em tela cheia', apps: 'Ligado agora: app da lista aberto', me: 'OBS ao vivo ou gravando: só você vê os avisos' };
 let why = '';
 const DAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-const chips = (s, act) => net(s.network).events.filter((e) => s.events[e.key]?.on).map((e) => `<button type="button" class="chip" data-act="${act}" data-id="${s.id || ''}" data-ev="${e.key}" aria-pressed="${!!s.events[e.key].through}">${esc(e.label)}</button>`).join('');
+const inUse = (e) => !e.desk || S.settings.desk; // alerts of the Commissions page only exist while it is on
+const chips = (s, act) => net(s.network).events.filter((e) => inUse(e) && s.events[e.key]?.on && !s.events[e.key].calm).map((e) => `<button type="button" class="chip" data-act="${act}" data-id="${s.id || ''}" data-ev="${e.key}" aria-pressed="${!!s.events[e.key].through}">${esc(e.label)}</button>`).join('');
 const quietPage = () => {
-  const q = S.settings.quiet, on = S.sources.filter((s) => s.pc && s.enabled);
+  const q = S.settings.quiet, on = S.sources.filter((s) => s.pc && s.enabled && Object.values(s.events).some((e) => e.on && !e.calm));
   const day = (t, i, d) => `<button type="button" class="day" data-act="day" data-i="${i}" data-d="${d}" aria-pressed="${t.days.includes(d)}" aria-label="${T(DAYS[d])}" data-dica="${T(DAYS[d])}">${T(DAYS[d])[0]}</button>`;
   const clock = (t, i, p, label) => `<input type="time" value="${t[p]}" data-chg="time" data-i="${i}" data-p="${p}" aria-label="${label}">`;
   const times = q.times.map((t, i) => `<div class="time" data-key="h${i}"><div class="days">${[1, 2, 3, 4, 5, 6, 0].map((d) => day(t, i, d)).join('')}</div><div class="hours">${clock(t, i, 'from', T('Começa'))}<span>${T('até')}</span>${clock(t, i, 'to', T('Termina'))}<button type="button" class="undo" data-act="timeDrop" data-i="${i}" aria-label="${T('Remover horário')}" data-dica="${T('Remover')}">${ICONS.fechar}</button></div></div>`).join('');
   const apps = q.apps.map((a) => `<div class="line" data-key="${esc(a.exe)}">${a.icon ? `<img class="app" src="${esc(a.icon)}" alt="">` : ''}<span class="grow t one">${esc(a.name)}</span><button type="button" class="undo" data-act="appDrop" data-exe="${esc(a.exe)}" aria-label="${T('Remover {a}', { a: esc(a.name) })}" data-dica="${T('Remover')}">${ICONS.fechar}</button></div>`).join('');
   return `<div class="card" data-key="agora"><div class="row"><div class="grow"><div class="t">${T('Ligar agora')}</div><div class="s">${T('Nada aparece no PC. O Discord continua.')}</div></div>${sw(q.now, 'quiet', 'data-k="now"', T('Ligar o Não perturbe agora'), false, true)}</div></div>
-  <h2 data-key="t-so">${T('Ligar sozinho')}</h2><div class="card" data-key="quando">${row('jogo', T('Em jogo ou vídeo em tela cheia'), `<select data-chg="quietGame" aria-label="${T('Em jogo ou vídeo em tela cheia')}">${opts([['wait', T('Guardar para depois')], ['over', T('Mostrar por cima, sem atrapalhar')]], q.game ? 'wait' : 'over')}</select>`)}${row('obs', T('Em live ou gravando no OBS'), `<select data-chg="obs" aria-label="${T('Em live ou gravando no OBS')}">${opts([['hide', T('Não avisar')], ['me', T('Só eu vejo')], ['show', T('Avisar normal')]], q.obs)}</select>`)}<div class="ev" data-key="apps"><div class="row"><div class="grow t">${T('Com certos apps abertos')}</div><button class="btn" data-act="apps">${T('Escolher…')}</button></div>${apps ? `<div class="sub">${apps}</div>` : ''}</div><div class="ev" data-key="horario"><div class="row"><div class="grow t">${T('Em certos horários')}</div>${sw(q.hours, 'quiet', 'data-k="hours"', T('Em certos horários'))}</div>${q.hours ? `<div class="sub">${times}<button type="button" class="link addtime" data-act="timeAdd">${T('Adicionar horário')}</button></div>` : ''}</div></div>
+  <h2 data-key="t-so">${T('Ligar sozinho')}</h2><div class="card" data-key="quando">${row('jogo', T('Em jogo ou vídeo em tela cheia'), `<select data-chg="quietGame" aria-label="${T('Em jogo ou vídeo em tela cheia')}">${opts([['wait', T('Guardar para depois')], ['over', T('Mostrar por cima, sem atrapalhar')]], q.game ? 'wait' : 'over')}</select>`)}${row('obs', T('Em live ou gravando no OBS'), `<select data-chg="obs" aria-label="${T('Em live ou gravando no OBS')}">${opts([['hide', T('Não avisar')], ['me', T('Só eu vejo')], ['show', T('Avisar normal')]], q.obs)}</select>`)}${row('longe', T('Longe do PC'), `<select data-chg="quietAway" aria-label="${T('Longe do PC')}">${opts([['sum', T('Juntar num resumo')], ['now', T('Avisar na hora')]], q.away === false ? 'now' : 'sum')}</select>`)}<div class="ev" data-key="apps"><div class="row"><div class="grow t">${T('Com certos apps abertos')}</div><button class="btn" data-act="apps">${T('Escolher…')}</button></div>${apps ? `<div class="sub">${apps}</div>` : ''}</div><div class="ev" data-key="horario"><div class="row"><div class="grow t">${T('Em certos horários')}</div>${sw(q.hours, 'quiet', 'data-k="hours"', T('Em certos horários'))}</div>${q.hours ? `<div class="sub">${times}<button type="button" class="link addtime" data-act="timeAdd">${T('Adicionar horário')}</button></div>` : ''}</div></div>
   ${on.length ? `<h2 data-key="t-furam">${T('Avisar mesmo assim')}</h2><div class="card" data-key="furam">${on.map((s) => `<div class="row wrap" data-key="f-${s.id}">${logo(s.network)}<span class="t one name">${esc(titleOf(net(s.network), s.target))}</span><div class="chips">${chips(s, 'through')}</div></div>`).join('')}</div>` : ''}`;
 };
 // Connected account without any alerts yet: offers what is missing.
@@ -270,15 +277,17 @@ const view = {
   avisos() {
     if (!S.sources.length && !idle().length) return empty(ICONS.avisos, T('Nenhum aviso ainda'), `<button class="btn main" data-act="add">${T('Novo aviso')}</button>`, T('Escolha um perfil do YouTube, da Twitch ou de outra rede. Quando ele publicar, o Flare avisa na tela ou no Discord.'));
     const paused = S.paused ? `<div class="card" data-key="pausa"><div class="row"><div class="grow t">${T('Pausado')}</div><button class="btn" data-act="resume">${T('Retomar')}</button></div></div>` : '';
-    return paused + S.sources.map((s) => {
-      const n = net(s.network), on = n.events.filter((e) => s.events[e.key]?.on), name = titleOf(n, s.target);
-      const chans = S.channels.filter((c) => on.some((e) => s.events[e.key].channelId === c.id));
-      const where = `${s.pcOn ? `<span>${ICONS.tela}${T('Tela')}</span>` : ''}${chans.map((c) => (c.error ? `<button class="dead" data-act="channel" data-id="${c.id}" data-dica="${esc(c.error)}">${ICONS.erro}${esc(c.name)}</button>` : `<span># ${esc(c.name.replace(/^#\s*/, ''))}</span>`)).join('')}`;
+    const back = S.away ? `<div class="card" data-key="fora"><div class="row"><div class="grow"><div class="t">${T('Enquanto você esteve fora')}</div><div class="s">${plural(S.away.items.length, T('aviso'), T('avisos'))}</div></div><button class="btn" data-act="awaySeen">${T('Dispensar')}</button><button class="btn main" data-act="awayOpen">${T('Ver')}</button></div></div>` : '';
+    return paused + back + S.sources.map((s) => {
+      const n = net(s.network), on = n.events.filter((e) => inUse(e) && s.events[e.key]?.on), name = titleOf(n, s.target);
+      const chans = S.channels.filter((c) => on.some((e) => !s.events[e.key].calm && s.events[e.key].channelId === c.id)), quiet = on.length && on.every((e) => s.events[e.key].calm);
+      const where = quiet ? `<span>${T('Só no histórico')}</span>` : `${s.pcOn ? `<span>${ICONS.tela}${T('Tela')}</span>${Object.values(s.events).some((e) => e.on && e.through && !e.calm) ? `<span>${T('Urgente')}</span>` : ''}` : ''}${chans.map((c) => (c.error ? `<button class="dead" data-act="channel" data-id="${c.id}" data-dica="${esc(c.error)}">${ICONS.erro}${esc(c.name)}</button>` : `<span># ${esc(c.name.replace(/^#\s*/, ''))}</span>`)).join('')}`;
+      const f = s.filter, sieve = f && (f.only?.length || f.never?.length) ? `<span data-key="filtro" data-dica="${esc([f.only?.length ? T('Só avisar com') + ': ' + f.only.join(', ') : '', f.never?.length ? T('Nunca avisar com') + ': ' + f.never.join(', ') : ''].filter(Boolean).join('\n'))}">${ICONS.filtro}${T('Com filtro')}</span>` : '';
       const st = s.enabled ? s.status : null;
       const foot = st?.ok === false
         ? `<div class="row in foot" data-key="erro">${errLine(st.error)}${st.kind === 'auth' ? `<button class="btn" data-act="account" data-id="${n.id}">${T('Reconectar…')}</button>` : st.kind === 'where' ? `<button class="btn" data-act="edit" data-id="${s.id}">${T('Escolher…')}</button>` : ''}</div>`
         : st?.note ? `<div class="row in foot" data-key="recado"><div class="grow s">${esc(st.note.text)}</div><button class="btn" data-act="chatOpen" data-id="${n.id}">${T('Abrir…')}</button></div>` : '';
-      return `<section class="card ${s.enabled ? '' : 'off'}" data-key="${s.id}"><div class="row top"><span class="fade">${who(s.network, s.target)}</span><div class="grow fade"><div class="t one">${esc(name)}</div><div class="s one">${esc(on.map((e) => e.label).join(', '))}</div>${where ? `<div class="where">${where}</div>` : ''}</div><button class="btn" data-act="srcTest" data-id="${s.id}" aria-label="${T('Testar {a}', { a: esc(name) })}">${T('Testar')}</button><button class="btn" data-act="edit" data-id="${s.id}" aria-label="${T('Editar {a}', { a: esc(name) })}">${T('Editar…')}</button>${sw(s.enabled, 'toggle', `data-id="${s.id}"`, T('Avisos de {a}', { a: name }), false, true)}</div>${foot}</section>`;
+      return `<section class="card ${s.enabled ? '' : 'off'}" data-key="${s.id}"><div class="row top"><span class="fade">${who(s.network, s.target)}</span><div class="grow fade"><div class="t one">${esc(name)}</div><div class="s one">${esc(on.map((e) => e.label).join(', '))}</div>${where || sieve ? `<div class="where">${where}${sieve}</div>` : ''}</div><button class="btn" data-act="srcTest" data-id="${s.id}" aria-label="${T('Testar {a}', { a: esc(name) })}">${T('Testar')}</button><button class="btn" data-act="edit" data-id="${s.id}" aria-label="${T('Editar {a}', { a: esc(name) })}">${T('Editar…')}</button>${sw(s.enabled, 'toggle', `data-id="${s.id}"`, T('Avisos de {a}', { a: name }), false, true)}</div>${foot}</section>`;
     }).join('') + idle().map((n) => `<section class="card" data-key="livre-${n.id}"><div class="row top"><span class="who plain">${logo(n.id)}</span><div class="grow"><div class="t one">${esc(n.name)}</div><div class="s">${T('Conectado, sem aviso')}</div></div>${make(n)}</div></section>`).join('');
   },
   naTela: () => screenCards(),
@@ -293,7 +302,7 @@ const view = {
     const word = { entregue: `${ICONS.certo}${T('Entregue')}`, fila: `${ICONS.espera}${T('Na fila')}`, falhou: `${ICONS.erro}${T('Não chegou')}` };
     return bar + `<div class="card">${list.map((a) => {
       const back = a.login && !a.test && a.network && S.accounts[a.network] && !lost(S, a.network), dead = a.status === 'falhou' && S.channels.find((c) => c.id === a.channelId && c.error);
-      const inner = `${logo(a.network || 'discord')}<div class="grow"><div class="t one">${esc(a.title)}</div><div class="s one">${a.test ? T('Teste') : esc(a.label)} ${a.channelId ? T('para {a}', { a: esc(a.channelName) }) : T('na tela')}, ${ago(a.at)}</div>${a.error && a.status !== 'entregue' && !back ? `<div class="s">${esc(a.error)}</div>` : ''}</div>${back ? `<span class="state entregue">${ICONS.certo}${T('Reconectada')}</span>` : `<span class="state ${a.status}">${word[a.status]}</span>`}`;
+      const inner = `${logo(a.network || 'discord')}<div class="grow"><div class="t one">${esc(a.title)}</div><div class="s one">${a.test ? T('Teste') : esc(a.label)}${a.calm ? `, ${T('só no histórico')}` : ` ${a.channelId ? T('para {a}', { a: esc(a.channelName) }) : T('na tela')}`}, ${ago(a.at)}</div>${a.error && a.status !== 'entregue' && !back ? `<div class="s">${esc(a.error)}</div>` : ''}</div>${back ? `<span class="state entregue">${ICONS.certo}${T('Reconectada')}</span>` : a.calm ? '' : `${a.waits ? `<span class="state fila">${ICONS.espera}${T('Guardado')}</span>` : `<span class="state ${a.status}">${word[a.status]}</span>`}`}`;
       if (dead && !a.url) return `<div class="row" data-key="${a.id}">${inner}<button class="btn" data-act="channel" data-id="${dead.id}">${T('Trocar link')}</button></div>`;
       return a.url ? `<button class="row" data-key="${a.id}" data-act="open" data-url="${esc(a.url)}">${inner}</button>` : `<div class="row" data-key="${a.id}">${inner}</div>`;
     }).join('')}</div>`;
@@ -314,6 +323,7 @@ const view = {
       if (a && !bad && idle().includes(n)) return `<div class="row" data-key="${n.id}"><button class="inner" data-act="account" data-id="${n.id}">${logo(n.id)}<span class="grow t">${esc(n.name)}</span><span class="state">${ICONS.certo}${T('Conectado')}</span></button>${make(n)}</div>`;
       return `<button class="row" data-act="account" data-id="${n.id}" data-key="${n.id}">${logo(n.id)}<div class="grow"><div class="t">${esc(n.name)}</div>${a && a.label !== 'Minha conta' ? `<div class="s">${esc(TR(a.label))}</div>` : ''}</div><span class="state ${bad ? 'falhou' : ''}">${bad ? `${ICONS.erro}${T('Reconectar')}` : a ? `${ICONS.certo}${T('Conectado')}` : T('Conectar')}</span><span class="s">${ICONS.seta}</span></button>`;
     }).join('')}</div>
+    <p class="s safe" data-key="protegido">${T('Os logins ficam só neste PC, criptografados. A exceção é o Telegram, que guarda o login sem criptografia.')}</p>
     ${S.sources.some((s) => net(s.network).requiresAccount || net(s.network).optionalAccount) ? `<div class="card" data-key="login"><div class="row"><div class="grow t">${T('Avisar quando uma conta desconectar')}</div>${sw(l.on, 'loginOn', '', T('Avisar quando uma conta desconectar'))}</div>${l.on && S.channels.length ? `<div class="row" data-key="canal"><div class="grow">${T('Canal')}</div><select data-chg="loginChannel" aria-label="${T('Canal do aviso de conta')}">${opts([['', T('O mesmo dos avisos')], ...S.channels.map((c) => [c.id, c.name]), ['+', T('Novo canal…')]], l.channelId)}</select></div>
     <div class="row" data-key="marcar"><div class="grow">${T('Marcar')}</div>${markBtn(l.mention, 'data-login="1"', T('conta desconectada'))}</div><div class="row" data-key="teste"><div class="grow">${T('Teste')}</div><button class="btn" data-act="loginTest">${T('Enviar teste')}</button></div>` : ''}</div>` : ''}`;
   },
@@ -324,6 +334,7 @@ const view = {
     <div class="row" data-key="idioma"><div class="grow t">${T('Idioma')}</div><select data-chg="lang" aria-label="${T('Idioma')}">${opts([['pt', 'Português'], ['en', 'English']], S.lang)}</select></div></div>
     ${window.contaAjustes ? contaAjustes() : ''}<h2>${T('Conferir a cada')}</h2><div class="card"><div class="row"><div class="grow t">${T('Redes e sites')}</div><select data-chg="interval" aria-label="${T('Frequência das redes')}">${opts(mins, s.intervalMinutes)}</select></div>
     <div class="row"><div class="grow t">VGen</div><select data-chg="vgenInterval" aria-label="${T('Frequência do VGen')}">${opts(mins, s.vgenMinutes)}</select></div></div>
+    <h2>VGen</h2><div class="card"><div class="row" data-key="comissoes"><div class="grow"><div class="t">${T('Página Comissões')}</div><div class="s">${T(S.accounts.vgen ? 'Prazos, clientes esperando resposta e vagas de artistas' : 'Aparece no menu depois de conectar o VGen, em Contas')}</div></div>${sw(s.desk, 'deskOn', '', T('Página Comissões'))}</div></div>
     <h2>${T('Outro PC')}</h2><div class="card"><div class="row" data-key="levar"><div class="grow t">${T('Avisos, canais e ajustes')}</div><button class="btn" data-act="importFile">${T('Importar…')}</button><button class="btn" data-act="exportFile">${T('Exportar…')}</button></div></div>
     <h2>${T('Atualização')}</h2><div class="card">${row('auto', T('Atualizar sozinho'), sw(s.autoUpdate, 'autoupdate', '', T('Atualizar sozinho')))}<div class="row" data-key="versao"><div class="grow"><div class="t">${T('Versão')}</div><div class="s"><b>${esc(S.version)}</b>${S.update ? T(', a {v} já saiu', { v: esc(S.update.version) }) : ''}</div></div>${S.update ? `<button class="btn main" data-act="updateShow" ${S.update.busy ? 'disabled' : ''}>${S.update.busy ? T('Atualizando…') : T('Ver…')}</button>` : `<button class="btn" data-act="updateCheck">${T('Buscar atualizações')}</button>`}</div></div>
     <h2>${T('Sobre')}</h2><div class="card about"><img src="../../build/icon-ui.png" alt="" width="56" height="56"><div class="grow"><b>Flare ${esc(S.version)}${beta()}</b><p>${T('Criado por nekokokutan')}</p><p class="s">${T('Grátis, com código visível para conferir')}</p><button class="link" data-act="open" data-url="https://github.com/nekokokutan/flare">github.com/nekokokutan/flare</button></div><div class="col"><button class="btn" data-feedback>${T('Enviar feedback')}</button><button class="btn" data-act="whatsNew">${T('O que mudou')}</button><button class="btn" data-act="data">${T('Pasta de dados')}</button></div></div>${window.outrosApps ? outrosApps(i18n.lang) : ''}<div class="card" data-key="sair"><button class="row" data-act="quit"><span class="grow t">${T('Sair do Flare')}</span></button></div>`;
@@ -331,9 +342,10 @@ const view = {
 };
 function render() {
   if (!S) return;
+  if (page === 'comissoes' && !S.desk) { page = 'avisos'; $('#page').replaceChildren(); $('#page')._html = null; }
   const bad = badSources().length, badC = badChannels().length;
-  paint($('#nav'), Object.entries(PAGES).map(([k, t0], i) => {
-    const t = T(t0), c = k === 'avisos' ? bad : k === 'canais' ? badC : k === 'contas' ? S.networks.filter((n) => lost(S, n.id)).length : k === 'ajustes' && S.update && !S.update.skipped ? 1 : 0;
+  paint($('#nav'), pagesOn().map((k, i) => {
+    const t = T(PAGES[k]), c = k === 'avisos' ? bad : k === 'canais' ? badC : k === 'contas' ? S.networks.filter((n) => lost(S, n.id)).length : k === 'ajustes' && S.update && !S.update.skipped ? 1 : 0;
     return `<button data-act="go" data-page="${k}" ${k === page ? 'aria-current="page"' : ''} class="${k === 'atividade' || k === 'ajustes' ? 'gap' : ''}" data-dica="${t} (Ctrl+${i + 1})" aria-label="${t}${c ? (k === 'ajustes' ? `, ${T('versão nova')}` : `, ${plural(c, T('problema'), T('problemas'))}`) : ''}">${ICONS[k]}<span>${t}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`;
   }).join(''));
   markNav();
@@ -347,7 +359,7 @@ function render() {
   paint($('#top'), page === 'naTela' ? stage(true) : '');
   const status = !S.sources.length ? '' : S.paused ? T('Pausado') : bad ? plural(bad, T('aviso precisa de atenção'), T('avisos precisam de atenção')) : S.checking ? T('Conferindo…') : S.lastCheck ? T('Conferido {a}', { a: ago(S.lastCheck) }) : T('Iniciando…');
   const add = page === 'avisos' && (S.sources.length || idle().length) ? ['add', T('Novo aviso')] : page === 'canais' && S.channels.length ? ['channel', T('Novo canal')] : null;
-  paint($('#bar'), `<div class="grow"><h1>${T(PAGES[page])}</h1>${page === 'avisos' && status ? `<p>${status}</p>` : page === 'quieto' ? `<p class="why">${T(WHY[why] || 'Desligado agora')}</p>` : ''}</div>${add ? `<button class="btn new" data-act="${add[0]}" data-dica="Ctrl+N">${ICONS.mais}${add[1]}</button>` : ''}`);
+  paint($('#bar'), `<div class="grow"><h1>${T(PAGES[page])}</h1>${page === 'avisos' && status ? `<p>${status}</p>` : page === 'quieto' ? `<p class="why">${T(WHY[why] || 'Desligado agora')}</p>` : page === 'comissoes' ? `<p>${deskStatus()}</p>` : ''}</div>${add ? `<button class="btn new" data-act="${add[0]}" data-dica="Ctrl+N">${ICONS.mais}${add[1]}</button>` : ''}`);
   paint($('#page'), view[page]());
 }
 setInterval(render, 30000);
@@ -380,7 +392,14 @@ const foot = (main, { left = '', err = '', cancel = true } = {}) => `<div class=
 const mainBtn = (text, busy, attr = '') => `<button class="btn main" ${attr} ${sheet.busy ? 'disabled' : ''}>${sheet.busy ? busy || text : text}</button>`;
 const stepKey = () => `${sheet.kind}-${sheet.net || ''}-${sheet.id || ''}`;
 const hasAccount = (id) => !id || !!S.accounts[id];
-const visibleEvents = () => net(sheet.net).events.filter((e) => !e.own || sheet.target.own);
+let filterN = 0;
+// What "group similar alerts" means on each network, with an example.
+const JOIN_EG = { x: '12 curtidas viram um aviso só', instagram: '12 novidades viram um aviso só', twitch: '12 seguidores viram um aviso só', youtube: '12 comentários viram um aviso só', vgen: '12 notificações viram um aviso só', '': '12 publicações viram um aviso só' };
+const visibleEvents = () => net(sheet.net).events.filter((e) => (!e.own || sheet.target.own) && inUse(e));
+
+// How loud each type is. The explanation of each choice shows in the open list only.
+const LEVELS = { '': ['Normal', 'Em jogo ou no Não perturbe, espera.'], alta: ['Urgente', 'Aparece mesmo em jogo ou no Não perturbe.'], calma: ['Só no histórico', 'Não aparece na tela nem no Discord.'] };
+const levelPick = (e, v) => { const cur = v.calm ? 'calma' : v.through && sheet.pc ? 'alta' : ''; return `<select class="level" data-chg="evLevel" data-ev="${e.key}" aria-label="${T('Prioridade de {a}', { a: esc(e.label) })}"><button><selectedcontent></selectedcontent></button>${Object.entries(LEVELS).filter(([k]) => k !== 'alta' || sheet.pc).map(([k, [t, s]]) => `<option value="${k}" ${k === cur ? 'selected' : ''}><span class="lv"><b>${T(t)}</b><small>${T(!k && !sheet.pc ? 'Chega no Discord na hora.' : s)}</small></span></option>`).join('')}</select>`; };
 
 // First use: two questions, then straight to the new alert, with the screen and Discord set as chosen.
 let startWhere = null;
@@ -414,10 +433,19 @@ const sheets = {
     const where = `<div class="ev" data-key="pc"><div class="row"><span class="ico">${ICONS.tela}</span><div class="grow t">${T('Na tela do PC')}</div>${sw(sheet.pc, 'wherePc', '', T('Na tela do PC'))}</div>${sheet.pc ? `<div class="sub">${line('ajustar', T('Lugar e aparência (todos os avisos)'), `<button class="btn" data-act="screenPage">${T('Ajustar…')}</button>`)}${line('som', T('Som'), `<select data-chg="evSound" aria-label="${T('Som deste aviso')}">${soundOpts(sheet.sound || '', [['', T('O mesmo de todos')], ['none', T('Nenhum')]], false)}</select>`)}</div>` : ''}</div><div class="ev" data-key="dc"><div class="row">${logo('discord', 'sm')}<div class="grow t">${T('No Discord')}</div>${sw(sheet.dc, 'whereDc', '', T('No Discord'))}</div>${dc}</div>`;
     const rows = visibleEvents().map((e) => {
       const v = sheet.events[e.key], locked = !hasAccount(e.needs), on = v.on && !locked;
-      const more = on && sheet.dc && split ? `<div class="sub">${line('canal', T('Canal'), pick('evChannel', v.channelId || sheet.ch, `data-ev="${e.key}"`, e.label))}${line('marcar', T('Marcar'), markBtn(v.mention, `data-ev="${e.key}"`, e.label))}</div>` : '';
-      return `<div class="ev" data-key="${e.key}"><div class="row"><div class="grow t">${esc(e.label)}</div>${locked ? `<button class="btn" data-act="account" data-id="${e.needs}">${T('Entrar {a}…', { a: esc(no(net(e.needs))) })}</button>` : sw(on, 'ev', `data-ev="${e.key}"`, e.label)}</div>${more}</div>`;
+      const more = on && sheet.dc && split && !v.calm ? `<div class="sub">${line('canal', T('Canal'), pick('evChannel', v.channelId || sheet.ch, `data-ev="${e.key}"`, e.label))}${line('marcar', T('Marcar'), markBtn(v.mention, `data-ev="${e.key}"`, e.label))}</div>` : '';
+      return `<div class="ev" data-key="${e.key}"><div class="row"><div class="grow t">${esc(e.label)}</div>${on ? levelPick(e, v) : ''}${locked ? `<button class="btn" data-act="account" data-id="${e.needs}">${T('Entrar {a}…', { a: esc(no(net(e.needs))) })}</button>` : sw(on, 'ev', `data-ev="${e.key}"`, e.label)}</div>${more}</div>`;
     }).join('');
-    return `<div class="sh">${sheet.id ? '' : `<button type="button" class="tool" data-act="back" aria-label="${T('Voltar')}" data-dica="${T('Voltar')}">${ICONS.voltar}</button>`}${who(n.id, t)}<h3 id="sheet-title" class="one">${esc(name)}</h3></div><div class="sb step" data-key="${stepKey()}"><div class="h4"><h4>${T('Onde avisar')}</h4><button class="btn" data-act="draftTest" ${sheet.busy ? 'disabled' : ''}>${T('Testar')}</button></div><div class="card" data-key="onde">${where}</div><h4>${T('O que avisar')}</h4><div class="card" data-key="oque">${rows}</div>${sheet.pc && onTypes().length ? `<h4 data-key="t-furam">${T('Avisar mesmo em jogo ou no Não perturbe')}</h4><div class="chips" data-key="furam">${chips({ network: n.id, events: Object.fromEntries(onTypes().map((e) => [e.key, sheet.events[e.key]])) }, 'evThrough')}</div>` : ''}</div>${foot(mainBtn(sheet.id ? T('Salvar') : T('Adicionar'), '', 'data-act="saveSource"'), { err: sheet.err, cancel: !!sheet.id, left: sheet.id ? `<button class="btn red" data-act="removeSource">${T('Remover…')}</button>` : '' })}`;
+    const joins = visibleEvents().some((e) => e.joins && sheet.events[e.key]?.on && hasAccount(e.needs)), field = (k, chg, label, eg) => `<label class="row filtro" data-key="${k}"><span class="grow t">${label}</span><input class="inline wide" data-chg="${chg}" maxlength="600" placeholder="${esc(eg)}" value="${esc(sheet[k])}" aria-label="${esc(label)}" autocomplete="off" spellcheck="false"></label>`;
+    // The switch shows only when something that can be grouped is on.
+    // A new key for each opening: the page reuses elements, and a typed field would keep the text of the last alert opened.
+    const sieve = `<div class="card filtro" data-key="filtro-${sheet.fk ??= ++filterN}">${field('only', 'filterOnly', T('Só avisar com'), T('ex.: arte, @bia'))}${field('never', 'filterNever', T('Nunca avisar com'), T('ex.: spoiler, @bot'))}${joins ? `<div class="row" data-key="juntar"><div class="grow"><div class="t">${T('Juntar avisos parecidos')}</div><div class="s">${T(JOIN_EG[n.id] || JOIN_EG[''])}</div></div>${sw(sheet.group, 'groupFlip', '', T('Juntar avisos parecidos'))}</div>` : ''}</div>`;
+    return `<div class="sh">${sheet.id ? '' : `<button type="button" class="tool" data-act="back" aria-label="${T('Voltar')}" data-dica="${T('Voltar')}">${ICONS.voltar}</button>`}${who(n.id, t)}<h3 id="sheet-title" class="one">${esc(name)}</h3></div><div class="sb step" data-key="${stepKey()}"><div class="h4"><h4>${T('Onde avisar')}</h4><button class="btn" data-act="draftTest" ${sheet.busy ? 'disabled' : ''}>${T('Testar')}</button></div><div class="card" data-key="onde">${where}</div><h4>${T('O que avisar')}</h4><div class="card" data-key="oque">${rows}</div><h4>${T('Filtro')}</h4>${sieve}</div>${foot(mainBtn(sheet.id ? T('Salvar') : T('Adicionar'), '', 'data-act="saveSource"'), { err: sheet.err, cancel: !!sheet.id, left: sheet.id ? `<button class="btn red" data-act="removeSource">${T('Remover…')}</button>` : '' })}`;
+  },
+  // What arrived while the user was out, by network. Opening it already counts as seen: everything is also in the history.
+  resumo() {
+    const by = new Map(); for (const a of sheet.items) by.set(a.network, [...(by.get(a.network) || []), a]);
+    return head(T('Enquanto você esteve fora')) + `<div class="sb step" data-key="resumo">${[...by].sort((a, b) => b[1].length - a[1].length).map(([id, list]) => `<h4>${esc(id ? net(id)?.name || id : 'Flare')} · ${list.length}</h4><div class="card">${list.map((a) => { const inner = `${logo(id)}<div class="grow"><div class="t one">${esc(a.title)}</div><div class="s one">${a.label ? esc(a.label.split(' · ').at(-1)) + ', ' : ''}${ago(a.at)}</div></div>`; return a.url ? `<button type="button" class="row" data-act="open" data-url="${esc(a.url)}">${inner}</button>` : `<div class="row">${inner}</div>`; }).join('')}</div>`).join('')}</div>` + foot(`<button type="button" class="btn main" data-act="close">${T('Pronto')}</button>`, { cancel: false });
   },
   apps: () => head(T('Com certos apps abertos')) + `<div class="sb step" data-key="apps">${!sheet.list ? `<p class="note">${T('Procurando…')}</p>` : !sheet.list.length ? `<p class="note">${T('Nenhum outro app aberto.')}</p>` : `<div class="card">${sheet.list.map((a) => `<button type="button" class="row" data-key="${esc(a.exe)}" data-act="appAdd" data-exe="${esc(a.exe)}">${a.icon ? `<img class="app" src="${esc(a.icon)}" alt="">` : ''}<span class="grow t one">${esc(a.name)}</span><span class="s">${ICONS.mais}</span></button>`).join('')}</div>`}</div>` + foot('', { err: sheet.err, left: `<button type="button" class="btn" data-act="appAdd">${T('Outro app…')}</button>` }),
   screen: () => head(T('Na tela do PC'), true) + stage() + `<div class="sb step" data-key="screen">${screenCards()}</div>` + foot(`<button class="btn main" data-act="back">${T('Pronto')}</button>`, { cancel: false, left: `<button class="btn" data-act="screenTest">${T('Testar')}</button>` }),
@@ -539,13 +567,13 @@ async function work(fn) {
 // A new alert starts ready to work: on screen if there is no Discord (or if already in use), and in the last used channel.
 const blank = (n) => {
   const used = S.sources.flatMap((s) => Object.values(s.events)).find((e) => e.on && e.channelId)?.channelId, ch = channelName(used) ? used : S.channels[0]?.id || '';
-  if (startWhere) return { pc: startWhere.pc, dc: startWhere.dc && !!ch, split: false, ch, mention: '', events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through }])) };
-  return { pc: anyStyle() || !ch, dc: !!ch, split: false, ch, mention: '', events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through }])) };
+  if (startWhere) return { pc: startWhere.pc, dc: startWhere.dc && !!ch, split: false, ch, mention: '', only: '', never: '', group: true, events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through }])) };
+  return { pc: anyStyle() || !ch, dc: !!ch, split: false, ch, mention: '', only: '', never: '', group: true, events: Object.fromEntries(n.events.map((e) => [e.key, { on: e.def && hasAccount(e.needs), channelId: '', mention: '', through: !!e.through }])) };
 };
 // What will be saved: when not split by type, all of them use the same channel and mention.
-const outEvents = () => Object.fromEntries(Object.entries(sheet.events).map(([k, v]) => [k, { on: v.on, channelId: !sheet.dc ? '' : (sheet.split && v.channelId) || sheet.ch, mention: sheet.split ? v.mention : sheet.mention, through: !!v.through }]));
+const outEvents = () => Object.fromEntries(Object.entries(sheet.events).map(([k, v]) => [k, { on: v.on, channelId: !sheet.dc ? '' : (sheet.split && v.channelId) || sheet.ch, mention: sheet.split ? v.mention : sheet.mention, through: !!v.through, calm: !!v.calm }]));
 const onTypes = () => visibleEvents().filter((e) => sheet.events[e.key].on && hasAccount(e.needs));
-const missing = () => (!onTypes().length ? T('Ligue pelo menos um tipo de aviso.') : !sheet.pc && !(sheet.dc && sheet.ch) ? T('Escolha onde avisar.') : '');
+const missing = () => (!onTypes().length ? T('Ligue pelo menos um tipo de aviso.') : !sheet.pc && !(sheet.dc && sheet.ch) && onTypes().some((e) => !sheet.events[e.key].calm) ? T('Escolha onde avisar.') : '');
 async function findTarget(network, input) {
   const from = sheet;
   const r = await call('resolve', { network, input });
@@ -572,9 +600,9 @@ function editSource(id) {
   const base = Object.fromEntries(net(s.network).events.map((e) => [e.key, { on: false, channelId: '', mention: '' }]));
   const on = Object.values(s.events).filter((e) => e.on), first = on.find((e) => e.channelId) || on[0] || {};
   const dc = on.some((e) => e.channelId), split = dc && on.some((e) => e.channelId !== first.channelId || e.mention !== first.mention);
-  open({ kind: 'events', id, net: s.network, target: s.target, pc: s.pcOn, sound: s.sound || '', dc, split, ch: first.channelId || S.channels[0]?.id || '', mention: first.mention || '', events: structuredClone({ ...base, ...s.events }) });
+  open({ kind: 'events', id, net: s.network, target: s.target, pc: s.pcOn, sound: s.sound || '', dc, split, ch: first.channelId || S.channels[0]?.id || '', mention: first.mention || '', only: (s.filter?.only || []).join(', '), never: (s.filter?.never || []).join(', '), group: s.group !== false, events: structuredClone({ ...base, ...s.events }) });
 }
-// "lony, bia, 123…": known ones are enabled at once; the others become a row asking only for what is missing.
+// "7zone, bia, 123…": known ones are enabled at once; the others become a row asking only for what is missing.
 let pendN = 0;
 function readMarks() {
   const q = $('#sheet [name=q]'), on = new Set(marksOf(sheet.value));
@@ -591,7 +619,11 @@ const result = (r, ch) => toast(r.status === 'entregue' ? (ch ? T('Teste entregu
 const flip = (el) => { const on = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', on); return on; };
 const channelName = (id) => S.channels.find((c) => c.id === id)?.name || '';
 // A control changed: the sample follows before saving.
-function live(k, part) { for (const e of document.querySelectorAll(k === 'glow' ? '.stage[data-fx]' : '.demo[data-fx]')) e.dataset.fx = JSON.stringify({ ...JSON.parse(e.dataset.fx), ...part }); fxSync(document); }
+function live(k, part) {
+  if (part.color && k === 'border') for (const e of document.querySelectorAll('.demo')) e.style.setProperty('--c', part.color);
+  for (const e of document.querySelectorAll(k === 'glow' ? '.stage[data-fx]' : part.color ? '.demo[data-fx]' : '.stage .demo[data-fx]')) e.dataset.fx = JSON.stringify({ ...JSON.parse(e.dataset.fx), ...part });
+  fxSync(document);
+}
 const repaintLive = () => { render(); if (sheet?.kind === 'screen') drawSheet(); };
 async function hear(id, volume = S.settings.screen.volume) { if (id && id !== 'none') await playSound(id, volume, id === 'own' ? (await call('soundData')).data : '').catch(() => toast(T('Esse som não tocou. Use outro arquivo.'))); }
 // First time it closes: says it keeps running. Only once.
@@ -633,7 +665,7 @@ const repaint = () => { $('#page')._html = null; render(); };
 // ---------------------------------------------------------------- actions
 const acts = {
   // Tab switch: new content at once, short entrance using only opacity and transform; fast switching doesn't pile up.
-  go(d) { if (page === d.page) return; const keys = Object.keys(PAGES), down = keys.indexOf(d.page) >= keys.indexOf(page); page = d.page; const p = $('#page'); for (const a of p.getAnimations()) a.cancel(); p.replaceChildren(); repaint(); $('#main').scrollTop = 0; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) p.animate([{ opacity: .35, transform: `translateY(${down ? 8 : -8}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.22,.8,.24,1)' }); askWhy(); },
+  go(d) { if (page === d.page) return; const keys = Object.keys(PAGES), down = keys.indexOf(d.page) >= keys.indexOf(page); page = d.page; const p = $('#page'); for (const a of p.getAnimations()) a.cancel(); p.replaceChildren(); repaint(); $('#main').scrollTop = 0; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) p.animate([{ opacity: .35, transform: `translateY(${down ? 8 : -8}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.22,.8,.24,1)' }); askWhy(); if (page === 'comissoes') call('deskOpen'); },
   add: () => open({ kind: 'add' }),
   credit: (_d, el) => call('settings', { credit: flip(el) }),
   // Channel: turning on "Use the default" clears only this channel's name and picture; turning it off opens the fields.
@@ -649,7 +681,7 @@ const acts = {
     const s = S.sources.find((x) => x.id === d.id); if (!s || el.disabled) return;
     el.disabled = true; const was = el.textContent;
     let t = T('Enviado');
-    try { const r = await call('draftTest', { id: s.id, network: s.network, events: s.events, pc: s.pcOn, sound: s.sound || '' }); if (r.status !== 'entregue') { t = T('Não chegou'); toast(r.error || T('O teste ficou na fila.')); } }
+    try { const r = await call('draftTest', { id: s.id, network: s.network, events: s.events, pc: s.pcOn, sound: s.sound || '' }); if (r.calm) { t = T('Só no histórico'); toast(T('Estes avisos vão só para o histórico.')); } if (r.status !== 'entregue') { t = T('Não chegou'); toast(r.error || T('O teste ficou na fila.')); } }
     catch (e) { t = T('Não deu'); toast(e.message); }
     el.textContent = t; setTimeout(() => { el.textContent = was; el.disabled = false; }, 1800);
   },
@@ -672,6 +704,7 @@ const acts = {
   screenPage: () => open({ kind: 'screen', prev: sheet }),
   follow: (_d, el) => call('settings', { screen: { monitor: flip(el) ? 'cursor' : '' } }),
   screenSet: (d, el) => call('settings', { screen: { [d.k]: flip(el) } }),
+  theme: (d) => call('settings', { screen: { theme: d.theme } }),
   screenTest: () => call('screenTest', { network: demoOf() }),
   async exportFile() {
     if (S.channels.length && !(await ask(T('Exportar?'), T('O arquivo leva os links dos seus canais do Discord. Não mande para ninguém.'), T('Exportar'), true))) return;
@@ -703,7 +736,8 @@ const acts = {
   timeAdd() { const t = S.settings.quiet.times, free = [1, 2, 3, 4, 5, 6, 0].filter((n) => !t.some((x) => x.days.includes(n))); return call('quietSet', { times: [...t, { days: free, from: '12:00', to: '14:00' }] }).then(askWhy); },
   timeDrop: (d) => call('quietSet', { times: S.settings.quiet.times.filter((_, i) => i !== +d.i) }).then(askWhy),
   through: (d, el) => { const on = el.getAttribute('aria-pressed') !== 'true'; el.setAttribute('aria-pressed', on); return call('through', { id: d.id, event: d.ev, on }); },
-  evThrough(d) { const v = sheet.events[d.ev]; v.through = !v.through; drawSheet(); },
+  awayOpen() { if (!S.away) return; const { items } = S.away; S.away = null; call('awaySeen'); open({ kind: 'resumo', items }); render(); },
+  awaySeen: () => call('awaySeen'),
   async apps() { open({ kind: 'apps', list: null }); const mine = sheet; mine.list = await call('appsOpen'); if (sheet === mine) drawSheet(); },
   async appAdd(d) { const mine = sheet, r = await call('appAdd', { exe: d.exe }); if (r.added && sheet === mine) { close(); askWhy(); } },
   appDrop: (d) => call('appRemove', { exe: d.exe }).then(askWhy),
@@ -714,6 +748,7 @@ const acts = {
   colorReset: (d) => call('settings', { color: { id: d.id, value: '' }, screen: { net: { id: d.id, k: 'all', value: '' } } }),
   // On: each network with its own color. Off: one color for all, starting from the sample's network.
   fxNetColor: (d) => call('settings', { screen: { [d.k]: { color: S.settings.screen[d.k].color ? '' : net(demoOf()).color } } }),
+  deskOn: (_d, el) => call('deskOn', { on: flip(el) }),
   autoupdate: (_d, el) => call('settings', { autoUpdate: flip(el) }),
   autostart: (_d, el) => call('settings', { autoStart: flip(el) }),
   ev(d) { const v = sheet.events[d.ev]; v.on = !v.on; sheet.err = ''; drawSheet(); },
@@ -724,18 +759,19 @@ const acts = {
     if (!p.dc && !p.ch) return open({ kind: 'channel', prev: p, done: (id) => { p.ch = id; p.dc = true; } });
     p.dc = !p.dc; drawSheet();
   },
+  groupFlip() { sheet.group = !sheet.group; drawSheet(); },
   split() { const p = sheet; p.split = !p.split; if (p.split) for (const v of Object.values(p.events)) { v.channelId = p.ch; v.mention = p.mention; } drawSheet(); },
   draftTest() {
     const err = missing();
     if (err) { sheet.err = err; return drawSheet(); }
-    return work(async () => { const r = await call('draftTest', { id: sheet.id, network: sheet.net, events: outEvents(), pc: sheet.pc, sound: sheet.sound || '' }); if (r.status !== 'entregue') toast(r.error || T('O teste ficou na fila.')); else if (r.discord) toast(T('Teste enviado')); });
+    return work(async () => { const r = await call('draftTest', { id: sheet.id, network: sheet.net, events: outEvents(), pc: sheet.pc, sound: sheet.sound || '' }); if (r.status !== 'entregue') toast(r.error || T('O teste ficou na fila.')); else if (r.calm) toast(T('Estes avisos vão só para o histórico.')); else if (r.discord) toast(T('Teste enviado')); });
   },
   async saveSource() {
     sheet.err = missing();
     if (sheet.err) return drawSheet();
-    const { id, pc, sound = '' } = sheet, network = sheet.net, events = outEvents();
+    const { id, pc, sound = '', only, never, group } = sheet, network = sheet.net, events = outEvents();
     await work(async () => {
-      await call('sourceSave', { id, network, events, pc, sound });
+      await call('sourceSave', { id, network, events, pc, sound, only, never, group });
       close();
       if (page !== 'avisos') acts.go({ page: 'avisos' });
       toast(id ? T('Alterações salvas') : T('Aviso adicionado')); startWhere = null;
@@ -842,8 +878,12 @@ const changes = {
     await call('settings', { screen: { sound: v } }); hear(v);
   },
   volume: async (_d, v) => { await call('settings', { screen: { volume: +v } }); hear(S.settings.screen.sound, +v); },
+  filterOnly(_d, v) { sheet.only = v; },
+  filterNever(_d, v) { sheet.never = v; },
   evSound(_d, v) { sheet.sound = v; hear(v || S.settings.screen.sound); },
   obs: (_d, v) => call('quietSet', { obs: v }).then(askWhy),
+  evLevel(d, v) { const e = sheet.events[d.ev]; e.through = v === 'alta'; e.calm = v === 'calma'; sheet.err = ''; drawSheet(); },
+  quietAway: (_d, v) => call('quietSet', { away: v === 'sum' }).then(askWhy),
   quietGame: (_d, v) => call('quietSet', { game: v === 'wait' }).then(askWhy),
   time(d, v) { if (!v) return repaint(); const t = structuredClone(S.settings.quiet.times); t[d.i][d.p] = v; return call('quietSet', { times: t }).then(askWhy); },
   lookName: (d, v) => call('discordName', { channelId: d.ch, name: v }),
@@ -865,10 +905,12 @@ document.addEventListener('input', (e) => {
   if (d.chg === 'hq' && d.p === 'q') { hq.q = e.target.value; hFind(); return; }
   if (d.chg === 'lookName') { const n = e.target.closest('.card')?.querySelector('.dc-name'); if (n) n.textContent = e.target.value.trim() || e.target.placeholder.replace(T('Nome da rede'), 'YouTube'); }
   if (d.pend) sheet.pend[d.i][d.pend] = e.target.value;
+  if (d.chg === 'filterOnly') sheet.only = e.target.value;
+  if (d.chg === 'filterNever') sheet.never = e.target.value;
 });
 document.addEventListener('keydown', (e) => {
   if (!e.ctrlKey || e.altKey || e.shiftKey || !S || sheet || $('#alert').open || $('#up').open) return;
-  const to = e.key === ',' ? 'ajustes' : Object.keys(PAGES)[e.key - 1];
+  const to = e.key === ',' ? 'ajustes' : pagesOn()[e.key - 1];
   if (to) acts.go({ page: to });
   else if (e.key === 'n') acts.add();
   else return;
@@ -918,6 +960,8 @@ document.addEventListener('error', (e) => {
   repaint(); drawSheet();
 }, true);
 
+// The user clicked the summary on the screen: its list opens as soon as nothing else is open.
+function showAway() { if (S.away?.show && !sheet && !$('#up').open && !$('#alert').open) acts.awayOpen(); }
 window.app.onState((s) => {
   const had = S;
   S = s;
@@ -926,6 +970,7 @@ window.app.onState((s) => {
   setLang(); render(); showUp(); showTold(); upPct();
   if (hOn() && had && had.activity[0]?.id !== S.activity[0]?.id) hFind(); // a new alert arrived: the search follows
   if (S.start && !sheet && !$('#up').open && !$('#alert').open) open({ kind: 'start' });
+  showAway();
   if (!sheet || !had) return;
   // Connected: if it came from "add alert", go straight to the next step.
   if (sheet.kind === 'account' && !linked(had, sheet.net) && linked(S, sheet.net)) {
@@ -936,4 +981,4 @@ window.app.onState((s) => {
   }
   if (sheet.kind === 'account' || sheet.kind === 'events' || sheet.kind === 'screen' || sheet.kind === 'channel') drawSheet();
 });
-call('snapshot').then((s) => { S = s; document.documentElement.classList.toggle('teste', !!S.test); if (BETA && !$('#brand .beta')) $('#brand').insertAdjacentHTML('beforeend', beta()); setLang(); render(); showUp(); if (S.start && !sheet && !$('#up').open && !$('#alert').open) open({ kind: 'start' }); });
+call('snapshot').then((s) => { S = s; document.documentElement.classList.toggle('teste', !!S.test); if (BETA && !$('#brand .beta')) $('#brand').insertAdjacentHTML('beforeend', beta()); setLang(); render(); showUp(); if (S.start && !sheet && !$('#up').open && !$('#alert').open) open({ kind: 'start' }); showAway(); });

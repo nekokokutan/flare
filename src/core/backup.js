@@ -73,4 +73,4 @@ async function restoreLogins({ dir, session, safeStorage, log = () => {} }) {
   return back;
 }
 
-module.exports = { save, restoreFiles, restoreLogins, latest };
+module.exports = { partitions, save, restoreFiles, restoreLogins, latest };

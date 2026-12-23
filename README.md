@@ -16,7 +16,7 @@
 
 <p align="center"><b>Free · Windows · source code you can read</b> · in English and Portuguese</p>
 <p align="center">Watches <b>VGen, Twitch, YouTube, X, Instagram, Bluesky, Kick, Telegram, Pinterest</b> and any blog. <a href="#-what-it-watches">See more</a></p>
-<p align="center"><b>Good to know:</b> your network logins stay on this PC, but they aren't encrypted there yet. <a href="#-is-it-safe">What that means</a></p>
+<p align="center"><b>Good to know:</b> your network logins stay on this PC, encrypted by Windows for your user. <a href="#-is-it-safe">What that means</a></p>
 <p align="center"><sub>Windows may show a blue "protected your PC" screen, because the installer has no paid signature yet.<br>Click <b>More info → Run anyway</b>, or <a href="#-is-it-safe">check the file first</a>.</sub></p>
 
 <br>
@@ -69,7 +69,13 @@ That's it. Flare starts with Windows (there's a switch for that in **Settings**)
 
 ## ✦ What's new
 
-- **New in 2.18: take it all with you.** In **Settings**, export your alerts, channels and options to a file, then import it on any PC. Network logins stay behind. The file has your Discord channel links, so keep it to yourself.
+- **New in 2.19: encrypted logins.** Your network logins are now locked by Windows on your PC. The ones you already have are converted automatically.
+- **While you were away.** Locked the PC or stepped out? Alerts wait and become one summary when you're back: "12 alerts: X 8, YouTube 3, VGen 1".
+- **Loud or quiet, alert by alert.** Mark each type as Normal, Urgent or History only.
+- **Only what matters.** Filter each alert by words or people, and let 12 likes become a single alert.
+- **VGen desk (optional).** Turn it on in Settings: your commissions by deadline, clients waiting for a reply, and an alert when an artist you follow opens commissions.
+- **Alert themes.** Minimal, Neon, Cute or Pixel, in one click.
+- **Take it all with you.** In **Settings**, export your alerts, channels and options to a file, then import it on any PC. Network logins stay behind. The file has your Discord channel links, so keep it to yourself.
 - **Previews that look like the real thing.** The sample alert shows the name and photo of a profile you added.
 - **Send feedback.** Idea, problem or praise? There's a button in **About**. It goes straight to our Discord, no account needed. Messages are public there, without your name or email.
 - **7ZONE account (optional).** Sign in with a code sent to your email, no password, and your alerts, channels and options come back on any PC. They're locked on your PC before they're uploaded, and not even we can read them. Save your recovery code: without it, or another signed-in PC, the copy can't be recovered, not even by us. What's on your PC stays there. Flare works the same without an account.
@@ -89,7 +95,7 @@ What changed in every version is in the [changelog](CHANGELOG.md).
 
 - **You can read all of it.** The [source code](src) is right here. What you may do with it is in the [license](LICENSE). Made by [Neko_Kokutan](https://github.com/nekokokutan), part of [7ZONE](https://7zone.com.br).
 - **It only reads,** and only what you can already see: public pages, and your own accounts through your own login, the same way your browser does. You log in on the real site, never on a form of ours.
-- **Your network logins stay on your PC,** and so do your webhooks if you don't use the 7ZONE account, in `%APPDATA%\VGen Notifier` (the folder kept an old name). Webhooks are encrypted there. Logins aren't yet, so anyone who can open your Windows account could reach them. Keep that account to yourself. Flare talks to the networks you add, to Discord if you use it, and to GitHub to look for updates. Without the optional 7ZONE account, there's no server of ours in between. With it, a locked copy of your settings, webhooks included, goes to our server. We can't open it, and network logins never go. If you click **Send feedback**, your message goes through our server to our Discord.
+- **Your network logins stay on your PC,** and so do your webhooks if you don't use the 7ZONE account, in `%APPDATA%\VGen Notifier` (the folder kept an old name). Webhooks and login cookies are encrypted there for your Windows user, so a copy of the folder is no use on another PC. Two limits: Telegram keeps its login in the page's own storage, which isn't encrypted, and a program running in your Windows account could still reach them. Keep that account to yourself. Flare talks to the networks you add, to Discord if you use it, and to GitHub to look for updates. Without the optional 7ZONE account, there's no server of ours in between. With it, a locked copy of your settings, webhooks included, goes to our server. We can't open it, and network logins never go. If you click **Send feedback**, your message goes through our server to our Discord.
 - **Updates are checked.** Flare updates itself from this page's Releases, and only opens an installer that has our signature and the right SHA-256 (the file's fingerprint). You can turn automatic updates off. It keeps a copy of your settings and logins before each update.
 - **One thing to know:** sites change, so a network can stop working until an update. And reading some sites this way may go against their terms, so use it with your own accounts and at your own risk.
 - **Your data:** what each app keeps, what goes online and how to delete it, in plain words, is in [Privacy](PRIVACY.md#flare).
@@ -114,7 +120,7 @@ npm run dist     # build the Windows installer into dist/
 <summary><b>🇧🇷 Em português</b></summary>
 <br>
 
-O **Flare** avisa quando chega comissão no VGen, alguém entra ao vivo, manda DM e mais: na tela, no Discord ou nos dois. É grátis, com o código visível para conferir, em português, para Windows. Os logins das redes ficam só no seu PC, mas ainda não são criptografados: não divida seu usuário do Windows.
+O **Flare** avisa quando chega comissão no VGen, alguém entra ao vivo, manda DM e mais: na tela, no Discord ou nos dois. É grátis, com o código visível para conferir, em português, para Windows. Os logins das redes ficam só no seu PC, criptografados pelo Windows para o seu usuário (o do Telegram ainda não). Mesmo assim, não divida seu usuário do Windows.
 
 O código está aqui para você conferir se é seguro, já que o app tem login, e para sugerir melhorias no [Discord da 7ZONE](https://dc.7zone.com.br). **Não é permitido copiar para outros projetos, compartilhar nem vender.**
 

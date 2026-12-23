@@ -1,7 +1,7 @@
 // Sign-in window for Electron apps. Use: abrirConta({ client, lang, parent }) returns a promise with the final state.
 // session: optional, for apps where file:// can't read inside app.asar (fuse grantFileProtocolExtraPrivileges off).
 const { BrowserWindow, ipcMain, clipboard, dialog } = require('electron');
-const path = require('path'), fs = require('fs');
+const path = require('path'), fs = require('fs'), { clickOutside } = require('./fora');
 const GAP = 24;
 let win = null, done = null;
 
@@ -14,7 +14,7 @@ function abrirConta({ client, lang = 'pt', parent, apps = ['flare', 'nowbar', 't
   if (win) { win.focus(); return done; }
   const w = win = new BrowserWindow({ width: 420 + 2 * GAP, height: 510 + 2 * GAP, title: '7ZONE', parent, show: false, center: true, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
     webPreferences: { preload: path.join(__dirname, 'janela-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, ...(session ? { session } : {}) } });
-  w.setLang = (l) => { lang = l === 'en' ? 'en' : 'pt'; };
+  clickOutside(w); w.setLang = (l) => { lang = l === 'en' ? 'en' : 'pt'; };
   // Signed in from another app while this window waited: it closes by itself.
   let mine = ['in', 'locked'].includes(client.status().state); const unwatch = client.watch((s) => { if (s.state === 'in' && !mine && !w.isDestroyed()) w.close(); });
   const left = async (p) => { const r = await p; mine = client.status().state === 'in'; return r; };

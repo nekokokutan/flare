@@ -2,6 +2,20 @@
 
 What changed in each version of Flare, newest first. Dates are day/month/year. [Em português](CHANGELOG.pt-BR.md)
 
+## 2.19.0 (23/12/2026)
+
+- Your network logins are now encrypted on your PC. The ones you already have are converted automatically, with no need to sign in again.
+- While you were away: with the PC locked, asleep or idle, alerts wait and become a single summary when you come back. You can turn it off in Do Not Disturb.
+- Choose how important each alert is: Normal, Urgent (shows even in games or Do Not Disturb) or History only.
+- A filter in each alert: only alert for certain words or people, or never alert for them.
+- Group similar alerts: 12 likes become a single alert. It starts off in the alerts you already have; turn it on in Edit.
+- Commissions page for VGen sellers: deadlines, clients waiting for a reply, and an alert when an artist you follow opens commissions. Turn it on in Settings.
+- Ready-made themes for the on-screen alert: Minimal, Neon, Cute and Pixel. Find them in On Screen, Appearance.
+- History shows Saved while an alert hasn't appeared on screen yet.
+- Alerts with a very long title no longer run past the edge.
+- Updating while Flare is open is more reliable.
+- The icons of our other apps now open each app's page on our website.
+
 ## 2.18.3 (22/12/2026)
 
 - Easier setup: the steps to get a Discord channel link and the ID of a person or role now show inside the app, no need to open the website.

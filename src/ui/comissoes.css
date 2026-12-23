@@ -1,0 +1,9 @@
+/* Commissions page (VGen) */
+h2 .n { margin-left: 4px; font-weight: 400; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.work .inner .grow, .work .inner .t, .work .inner .s { display: block; }
+.btn.date { position: relative; display: flex; align-items: center; overflow: hidden; }
+.btn.date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; }
+.btn.date:focus-within { outline: 3px solid var(--ring); outline-offset: 1px; }
+.btn.date.soon { color: var(--tint); } .btn.date.late { color: var(--red); }
+.btn.date + .undo { margin-left: -6px; }
+#artist { flex: 1; }
