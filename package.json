@@ -6,7 +6,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-timeout=8000 \"tests/*.test.js\"",
+    "test": "node --require ./tests/clean-temp.js --test --test-timeout=8000 \"tests/*.test.js\"",
     "dist": "electron-builder --win"
   },
   "author": "Neko_Kokutan (7ZONE)",
